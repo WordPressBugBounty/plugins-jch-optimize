@@ -14,8 +14,9 @@
 namespace JchOptimize\Core\FeatureHelpers;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
-use JchOptimize\Core\Helper;
+use JchOptimize\Core\Css\Callbacks\ExtractCriticalCss;
 use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings;
 
 use function array_map;
 use function array_merge;
@@ -31,12 +32,14 @@ class DynamicSelectors extends AbstractFeatureHelper
 {
     protected string $dynamicSelectorRegex;
 
+    protected array $dynamicCssSelectors;
+
     public function __construct(Container $container, Registry $params)
     {
         parent::__construct($container, $params);
 
         //Add all CSS containing any specified dynamic CSS to the critical CSS
-        $dynamicSelectors = Helper::getArray($this->params->get('pro_dynamic_selectors', []));
+        $dynamicSelectors = $this->params->getArray(Settings::DYNAMIC_SELECTORS);
         $dynamicSelectors = array_map(
             fn($a) => preg_quote($a, '#'),
             array_unique(
@@ -48,6 +51,13 @@ class DynamicSelectors extends AbstractFeatureHelper
         );
 
         $this->dynamicSelectorRegex = implode('|', $dynamicSelectors);
+        $dynamicCssSelectors = $this->params->getArray(Settings::DYNAMIC_CSS_SELECTORS);
+
+        foreach ($dynamicCssSelectors as $dynamicCssSelector) {
+            $this->dynamicCssSelectors[ExtractCriticalCss::normalizeSelectorList(
+                $dynamicCssSelector
+            )] = $dynamicCssSelector;
+        }
     }
 
     public function ruleHasDynamicToken(string $selectorList): bool
@@ -57,5 +67,10 @@ class DynamicSelectors extends AbstractFeatureHelper
         }
 
         return false;
+    }
+
+    public function selectorIsDynamic(string $selector): bool
+    {
+        return isset($this->dynamicCssSelectors[ExtractCriticalCss::normalizeSelectorList($selector)]);
     }
 }

@@ -20,8 +20,10 @@ use Exception;
 use FilesystemIterator;
 use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\HtmlElementInterface;
-use JchOptimize\Core\Uri\Utils;
 use JchOptimize\Core\Platform\PathsInterface;
+use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\Uri\AttributeClassifier;
+use JchOptimize\Core\Uri\Utils;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use SplFileInfo;
@@ -48,7 +50,7 @@ class Helper
     /**
      * Checks if file (can be external) exists
      *
-     * @param   string  $sPath
+     * @param string $sPath
      *
      * @return bool
      */
@@ -91,7 +93,7 @@ class Helper
     /**
      * Determine if document is of XHTML doctype
      *
-     * @param   string  $html
+     * @param string $html
      *
      * @return bool
      */
@@ -103,7 +105,7 @@ class Helper
     /**
      * Determines if document is of html5 doctype
      *
-     * @param   string  $html
+     * @param string $html
      *
      * @return bool        True if doctype is html5
      */
@@ -150,9 +152,9 @@ class Helper
 
     /**
      *
-     * @param   string[]  $needles   Array of excluded values to compare against
-     * @param   string    $haystack  The string we're testing to see if it was excluded
-     * @param   string    $type      (css|js) No longer used
+     * @param string[] $needles Array of excluded values to compare against
+     * @param string $haystack The string we're testing to see if it was excluded
+     * @param string $type (css|js) No longer used
      *
      * @return bool
      */
@@ -176,8 +178,8 @@ class Helper
     }
 
     /**
-     * @param   string[]  $needles
-     * @param   string    $haystack
+     * @param string[] $needles
+     * @param string $haystack
      *
      * @return bool
      */
@@ -186,28 +188,40 @@ class Helper
         return self::findExcludes($needles, $haystack);
     }
 
-    public static function extractUrlsFromSrcset($srcSet): array
+    /**
+     * @return UriInterface[]
+     */
+    public static function extractUrlsFromSrcset(string $srcSet): array
     {
-        $strings = explode(',', $srcSet);
-        $aUrls = array_map(function ($v) {
-            $aUrlString = explode(' ', trim($v));
+        $parts = explode(',', $srcSet);
 
-            return Utils::uriFor(array_shift($aUrlString));
-        }, $strings);
+        return array_filter(
+            array_map(
+                function ($v) {
+                    $urlDescMap = explode(' ', trim($v));
+                    $urlValue = array_shift($urlDescMap);
 
-        return $aUrls;
+                    if (AttributeClassifier::isUriCandidate($urlValue)) {
+                        return Utils::uriFor($urlValue);
+                    }
+
+                    return null;
+                },
+                $parts
+            )
+        );
     }
 
     public static function isScriptDeferred(Script $script): bool
     {
         return $script->getType() == 'module'
-            || ($script->getSrc() !== false && ($script->getDefer() || $script->getAsync()));
+            || ($script->getSrc() instanceof UriInterface && ($script->getDefer() || $script->getAsync()));
     }
 
     /**
      * Utility function to convert a rule set to a unique class. Will retain pseudo-classes or pseudo-elements
      *
-     * @param   string  $selectorGroup
+     * @param string $selectorGroup
      *
      * @return string
      */
@@ -215,15 +229,15 @@ class Helper
     {
         return '_jch-' . preg_replace(
             [
-                '#\##',
-                '#\.#',
-                '#[^0-9a-z_:-]#i',
-            ],
+                    '#\##',
+                    '#\.#',
+                    '#[^0-9a-z_:-]#i',
+                ],
             [
-                'id_',
-                'cl_',
-                '',
-            ],
+                    'id_',
+                    'cl_',
+                    '',
+                ],
             $selectorGroup
         );
     }
@@ -252,7 +266,7 @@ class Helper
     /**
      * Checks if a Uri is valid
      *
-     * @param   UriInterface  $uri
+     * @param UriInterface $uri
      *
      * @return bool
      */
@@ -278,7 +292,7 @@ class Helper
 
     public static function isStaticFile(string $filePath): bool
     {
-        return (bool) preg_match('#\.(?:css|js|png|jpe?g|gif|bmp|webp|svg)$#i', $filePath);
+        return (bool)preg_match('#\.(?:css|js|png|jpe?g|gif|bmp|webp|svg)$#i', $filePath);
     }
 
     public static function createCacheFolder(Container $container): void
@@ -303,7 +317,7 @@ class Helper
         return rtrim($path, '/\\');
     }
 
-    public static function appendLeadingSlash(string $path): string
+    public static function prependLeadingSlash(string $path): string
     {
         return '/' . self::removeLeadingSlash($path);
     }
@@ -316,5 +330,14 @@ class Helper
     public static function getElementWidth(HtmlElementInterface $element): int
     {
         return (int)($element->attributeValue('width') ?: $element->attributeValue('data-width') ?: 0);
+    }
+
+    public static function removeEmptyBackgroundDeclarations($css): string
+    {
+        return preg_replace(
+            ['#background(?:-image)?\s*+:\s*+(?:!important)?\s*+(?:;\s*+|(?=(?:}|$)))#', '#,\s*+;#'],
+            ['', ';'],
+            $css
+        );
     }
 }

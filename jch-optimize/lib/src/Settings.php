@@ -30,7 +30,7 @@ final class Settings
     public const RECACHE_MAX_DEPTH = 'recache_max_depth';
     public const COMBINE_FILES_ENABLE = 'combine_files_enable';
     public const COMBINE_FILES = 'combine_files';
-    public const TRY_CATCH = 'try_catch';
+    public const SMART_COMBINE = 'smart_combine';
     public const HTML_MINIFY_LEVEL = 'html_minify_level';
     public const HTACCESS = 'htaccess';
     public const GZIP = 'gzip';
@@ -49,6 +49,7 @@ final class Settings
     public const OPTIMIZE_CSS_DELIVERY_ENABLE = 'optimizeCssDelivery_enable';
     public const REDUCE_UNUSED_CSS = 'pro_reduce_unused_css';
     public const DYNAMIC_SELECTORS = 'pro_dynamic_selectors';
+    public const DYNAMIC_CSS_SELECTORS = 'dynamic_css_selectors';
     public const CRITICAL_CSS_CONFIGURE_HELPER = 'critical_css_configure_helper';
     public const CUSTOM_CSS_ENABLE = 'custom_css_enable';
     public const CUSTOM_CSS = 'custom_css';
@@ -82,6 +83,7 @@ final class Settings
     public const CF_ENABLE = 'cf_enable';
     public const CF_API_TOKEN = 'cf_api_token';
     public const CF_ZONE_ID = 'cf_zone_id';
+    public const CF_MODE_SWITCHER_INTEGRATION = 'cf_mode_switcher_integration';
     public const PAGE_CACHE_INTEGRATION = 'pro_page_cache_integration';
     public const PAGE_CACHE_INTEGRATION_ENABLE = 'pro_page_cache_integration_enable';
     public const IMG_ATTRIBUTES_ENABLE = 'img_attributes_enable';
@@ -135,6 +137,7 @@ final class Settings
     public const UNSUPPORTED_BROWSERS_POLICY = 'unsupported_browsers_policy';
     public const GEN_RESPONSIVE_IMAGES = 'pro_gen_responsive_images';
     public const LOAD_RESPONSIVE_IMAGES = 'pro_load_responsive_images';
+    public const RESPONSIVE_IMAGE_WIDTHS = 'responsive_image_widths';
     public const REPLACE_SRCSET_RESPONSIVE = 'replace_srcset_responsive';
     public const CROPGRAVITY = 'cropgravity';
     public const LOSSY = 'lossy';
@@ -158,7 +161,7 @@ final class Settings
         self::CACHE_RANDOM_KEY => '',
         self::DEBUG => '0',
         self::DISABLE_LOGGED_IN_USERS => '1',
-        self::ELEMENTS_ABOVE_FOLD_HOME => '300',
+        self::ELEMENTS_ABOVE_FOLD_HOME => '',
         self::ELEMENTS_ABOVE_FOLD => '300',
         self::ELEMENTS_ABOVE_FOLD_PER_PAGE => [],
         self::ELEMENTS_ABOVE_FOLD_MARKER => '0',
@@ -179,7 +182,7 @@ final class Settings
         self::RECACHE_MAX_DEPTH => '3',
         self::COMBINE_FILES_ENABLE => '1',
         self::COMBINE_FILES => '0',
-        self::TRY_CATCH => '1',
+        self::SMART_COMBINE => '0',
         self::HTML_MINIFY_LEVEL => '0',
         self::HTACCESS => '2',
         self::GZIP => '0',
@@ -198,6 +201,7 @@ final class Settings
         self::OPTIMIZE_CSS_DELIVERY_ENABLE => '0',
         self::REDUCE_UNUSED_CSS => '0',
         self::DYNAMIC_SELECTORS => [],
+        self::DYNAMIC_CSS_SELECTORS => [],
         self::CRITICAL_CSS_CONFIGURE_HELPER => '0',
         self::CUSTOM_CSS_ENABLE => '0',
         self::CUSTOM_CSS => '',
@@ -233,6 +237,7 @@ final class Settings
         self::CF_ENABLE => '0',
         self::CF_API_TOKEN => '',
         self::CF_ZONE_ID => '',
+        self::CF_MODE_SWITCHER_INTEGRATION => '1',
         self::PAGE_CACHE_INTEGRATION => 'jchpagecache',
         self::PAGE_CACHE_INTEGRATION_ENABLE => '1',
         self::IMG_ATTRIBUTES_ENABLE => '0',
@@ -324,6 +329,10 @@ final class Settings
         self::UNSUPPORTED_BROWSERS_POLICY => '0',
         self::GEN_RESPONSIVE_IMAGES => '1',
         self::LOAD_RESPONSIVE_IMAGES => '0',
+        self::RESPONSIVE_IMAGE_WIDTHS => [
+            'mobile' => '480',
+            'tablet' => '768',
+        ],
         self::REPLACE_SRCSET_RESPONSIVE => '0',
         self::CROPGRAVITY => [],
         self::LOSSY => '1',

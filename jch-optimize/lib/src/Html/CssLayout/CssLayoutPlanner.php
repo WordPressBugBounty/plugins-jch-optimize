@@ -28,7 +28,6 @@ final class CssLayoutPlanner
         usort($items, fn(CssItem $a, CssItem $b) => $a->ordinal <=> $b->ordinal);
 
         foreach ($items as $item) {
-            // From this point we know it's a processed group (aCss bucket).
             $placement = new CssPlacementItem(
                 isProcessed: $item->isProcessed,
                 isMarker: $item->isMarker,
@@ -40,50 +39,30 @@ final class CssLayoutPlanner
             // 1) Head-blocking list
             // IEO / removed CSS is handled by FilesManager and never enters the plan.
             // Excluded (non-processed) CSS still participates in "headBlocking" layout.
-            if ((!$optimizeDelivery && !$reduceUnusedCss) || $item->isExcluded) {
+            if (!$optimizeDelivery) {
                 $plan->headBlocking[] = $placement;
 
                 continue;
             }
 
-            // 2) Sensitive CSS handling
-            if ($item->isSensitive) {
-                // Optimize OFF: they just behave as head-blocking CSS already (above).
-                if ($optimizeDelivery) {
-                    // Optimize Delivery ON:
-                    // - use them for critical & dynamic-critical
-                    $plan->headInlineCritical[] = $placement;
-                    $plan->bodyInlineDynamicCritical[] = $placement;
+            // - critical CSS and excluded files in head
+            $plan->headInlineCriticalAndExcluded[] = $placement;
 
-                    // Reduce-unused OFF: also load the original file asynchronously.
-                    if (!$reduceUnusedCss) {
-                        $plan->bodyAsync[] = $placement;
-                    } else {
-                        $plan->bodySensitiveDynamic[] = $placement;
-                    }
-                }
-
-                // Don't fall through into "processed group" logic
+            if ($item->isExcluded) {
                 continue;
             }
 
-            // 3) Normal (non-sensitive) CSS handling
-            if ($optimizeDelivery && !$reduceUnusedCss && $item->isProcessed) {
-                // Optimize CSS Delivery ON, Reduce Unused OFF:
-                // - critical CSS in head
-                // - dynamic critical CSS in body
-                // - full CSS loaded async from body
+            if (!$reduceUnusedCss) {
                 $plan->bodyAsync[] = $placement;
-                $plan->headInlineCritical[] = $placement;
-                $plan->bodyInlineDynamicCritical[] = $placement;
-            } elseif ($optimizeDelivery && $reduceUnusedCss && $item->isProcessed) {
-                // Optimize CSS Delivery ON, Reduce Unused ON:
-                // - critical CSS in head
-                // - dynamic critical CSS in body
-                // - async CSS comes from a *single* combined bundle (not per-group)
-                $plan->headInlineCritical[] = $placement;
-                $plan->bodyInlineDynamicCritical[] = $placement;
-                // NOTE: no per-group bodyAsync entries here.
+
+                continue;
+            }
+
+            //Reduce Unused Css
+            $plan->asyncDynamicCritical[] = $placement;
+
+            if ($item->isSensitive) {
+                $plan->bodySensitiveDynamic[] = $placement;
             }
         }
 

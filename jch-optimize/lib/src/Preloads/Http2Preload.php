@@ -3,10 +3,10 @@
 /**
  * JCH Optimize - Performs several front-end optimizations for fast downloads
  *
- *  @package   jchoptimize/core
- *  @author    Samuel Marshall <samuel@jch-optimize.net>
- *  @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
- *  @license   GNU/GPLv3, or later. See LICENSE file
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
  *
  *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
  */
@@ -15,7 +15,6 @@ namespace JchOptimize\Core\Preloads;
 
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
-use _JchOptimizeVendor\V91\Laminas\EventManager\Event;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Exception;
@@ -26,18 +25,20 @@ use JchOptimize\Core\Html\HtmlManager;
 use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\HooksInterface;
-use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Registry;
-use JchOptimize\Core\Uri\UriComparator;
+use JchOptimize\Core\Settings;
+use JchOptimize\Core\Uri\OriginClassifier;
 use JchOptimize\Core\Uri\UriConverter;
 use JchOptimize\Core\Uri\UriNormalizer;
 use JchOptimize\Core\Uri\Utils;
 use SplObjectStorage;
 
-use function array_merge;
 use function defined;
 use function in_array;
+use function usort;
+
+use const JCH_PRO;
 
 // No direct access
 defined('_JCH_EXEC') or die('Restricted access');
@@ -69,6 +70,11 @@ class Http2Preload implements ContainerAwareInterface
     private int $fontCounter = 0;
 
     private bool $includesAdded = false;
+
+    /**
+     * @var Preload[]
+     */
+    private array $sortedPreloads = [];
 
     public function __construct(
         private Registry $params,
@@ -138,14 +144,11 @@ class Http2Preload implements ContainerAwareInterface
 
     private function normalizeType(string $type): string
     {
-        $typeMap = [
+        return match (strtolower($type)) {
             'js' => 'script',
             'css' => 'style',
-            'font' => 'font',
-            'image' => 'image'
-        ];
-
-        return $typeMap[$type];
+            default => $type
+        };
     }
 
     private function validateType(UriInterface $uri, $type): bool
@@ -193,8 +196,8 @@ class Http2Preload implements ContainerAwareInterface
         $RR_uri = $this->cdn->loadCdnResource(UriNormalizer::normalize($uri));
 
         //If resource not on CDN we can remove scheme and host
-        $paths = $this->getContainer()->get(PathsInterface::class);
-        if (!$this->cdn->isFileOnCdn($RR_uri) && UriComparator::existsLocally($RR_uri, $this->cdn, $paths)) {
+        $classifier = $this->getContainer()->get(OriginClassifier::class);
+        if (!$this->cdn->isOnCdn($RR_uri) && $classifier->isInternal($RR_uri)) {
             $RR_uri = UriConverter::absToNetworkPathReference($RR_uri);
         }
 
@@ -207,30 +210,22 @@ class Http2Preload implements ContainerAwareInterface
         array $attributes = []
     ): void {
         if ($this->isUriValid($uri)) {
-            $this->internalAdd($uri, $type, $attributes);
+            $this->internalAdd($uri, $this->normalizeType($type), $attributes);
         }
     }
 
-    public function addModulePreloadsToHtml(Event $event): void
+    public function renderModulePreloads(HtmlManager $htmlManager): string
     {
+        $modulePreloads = '';
+
         if (
             JCH_PRO
-            && (
-                (
-                    $this->enabled()
-                    && $this->params->get('pro_http2_preload_modules', '1')
-                )
-                || (
-                    $this->params->get('pro_reduce_unused_js_enable', '0')
-                    && !$this->params->get('pro_defer_criticalJs', '1')
-                )
-            )
+            && $this->enabled()
+            && $this->params->isEnabled(Settings::HTTP2_PRELOAD_MODULES)
         ) {
             /** @var HtmlProcessor $htmlProcessor */
             $htmlProcessor = $this->getContainer()->get(HtmlProcessor::class);
             $modules = $htmlProcessor->processModulesForPreload();
-            /** @var HtmlManager $htmlManager */
-            $htmlManager = $event->getTarget();
 
             foreach ($modules as $module) {
                 try {
@@ -239,30 +234,13 @@ class Http2Preload implements ContainerAwareInterface
                     continue;
                 }
 
-                if ($element instanceof Script) {
-                    $link = $htmlManager->getModulePreloadLink($element->getSrc());
-                    try {
-                        $htmlManager->prependChildToHead($link);
-                    } catch (Exception\PregErrorException $e) {
-                    }
+                if ($element instanceof Script && ($src = $element->getSrc()) instanceof UriInterface) {
+                    $modulePreloads .= $htmlManager->getModulePreloadLink($src) . "\n";
                 }
             }
         }
-    }
 
-    public function preloadAssets(Event $event): void
-    {
-        $this->addIncludesToPreload();
-        $this->sendLinkHeaders();
-        $this->addPreloadsToHtml($event);
-    }
-
-    public function addIncludesToPreload(): void
-    {
-        if (JCH_PRO) {
-            /** @see Http2Excludes::addHttp2Includes() */
-            $this->getContainer()->get(Http2Excludes::class)->addHttp2Includes();
-        }
+        return $modulePreloads;
     }
 
     public function sendLinkHeaders(): void
@@ -278,7 +256,7 @@ class Http2Preload implements ContainerAwareInterface
     {
         $preloadHeaders = [];
 
-        foreach ($this->getPreloads() as $preload) {
+        foreach ($this->getSortedPreloads() as $preload) {
             if ($preload instanceof Preload && $preload->supportsLinkHeaders()) {
                 $preloadHeaders[] = $preload->printLinkHeader();
             }
@@ -293,19 +271,15 @@ class Http2Preload implements ContainerAwareInterface
         return $headers;
     }
 
-    public function addPreloadsToHtml(Event $event): void
+    public function renderPreloads(): string
     {
-        /** @var HtmlManager $htmlManager */
-        $htmlManager = $event->getTarget();
+        $output = '';
 
-        foreach ($this->getPreloads() as $preload) {
-            if ($preload instanceof Preload) {
-                try {
-                    $htmlManager->prependChildToHead($preload->renderPreloadLink());
-                } catch (Exception\PregErrorException $e) {
-                }
-            }
+        foreach ($this->getSortedPreloads() as $preload) {
+            $output .= $preload->renderPreloadLink() . "\n";
         }
+
+        return $output;
     }
 
     private function attachPreload(Preload $preload): void
@@ -333,6 +307,22 @@ class Http2Preload implements ContainerAwareInterface
         }
     }
 
+    private function getSortedPreloads(): array
+    {
+        if (empty($this->sortedPreloads)) {
+            foreach ($this->getPreloads() as $preload) {
+                $this->sortedPreloads[] = $preload;
+            }
+
+            usort(
+                $this->sortedPreloads,
+                fn(Preload $a, Preload $b) => $a->getPriorityTier() <=> $b->getPriorityTier()
+            );
+        }
+
+        return $this->sortedPreloads;
+    }
+
     private function getPreloads(): SplObjectStorage
     {
         if ($this->preloads instanceof SplObjectStorage) {
@@ -349,6 +339,8 @@ class Http2Preload implements ContainerAwareInterface
         if (JCH_PRO) {
             /** @var Http2Excludes $httpIncludes */
             $httpIncludes = $this->getContainer()->get(Http2Excludes::class);
+            $httpIncludes->addHttp2Includes();
+
             if ($httpIncludes->getImagePreloads()->count() > 0) {
                 $imagePreloads = $httpIncludes->getImagePreloads();
             }

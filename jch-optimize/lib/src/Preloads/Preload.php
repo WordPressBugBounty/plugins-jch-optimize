@@ -3,10 +3,10 @@
 /**
  * JCH Optimize - Performs several front-end optimizations for fast downloads
  *
- *  @package   jchoptimize/core
- *  @author    Samuel Marshall <samuel@jch-optimize.net>
- *  @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
- *  @license   GNU/GPLv3, or later. See LICENSE file
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
  *
  *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
  */
@@ -15,12 +15,10 @@ namespace JchOptimize\Core\Preloads;
 
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Html\HtmlElementBuilder;
-use JchOptimize\Core\Uri\UriComparator;
+use Psr\Http\Message\UriInterface as GlobalUriInterface;
 
 class Preload
 {
-    private string $as;
-
     private ?string $crossorigin = null;
 
     private ?string $fetchpriority = null;
@@ -35,49 +33,33 @@ class Preload
 
     private ?string $class = null;
 
+    private ?string $onload = null;
+
     public function __construct(
-        private UriInterface|\Psr\Http\Message\UriInterface $href,
-        string $as,
+        private UriInterface|GlobalUriInterface $href,
+        private string $as,
         array $attributes = []
     ) {
-        $this->as = $as;
-
         $this->assignAttributes($attributes);
         $this->setCrossoriginForFonts();
     }
 
     private function assignAttributes(array $attributes): void
     {
-        if (isset($attributes['crossorigin'])) {
-            $this->crossorigin = $attributes['crossorigin'];
-        }
-
         if (isset($attributes['fetchpriority']) && $attributes['fetchpriority'] !== 'auto') {
             $this->fetchpriority = $attributes['fetchpriority'];
         }
 
-        if (isset($attributes['imagesizes'])) {
-            $this->imagesizes = $attributes['imagesizes'];
-        }
-
-        if (isset($attributes['imagesrcset'])) {
-            $this->imagesrcset = $attributes['imagesrcset'];
-        }
-
-        if (isset($attributes['media'])) {
-            $this->media = $attributes['media'];
-        }
-
-        if (isset($attributes['type'])) {
-            $this->type = $attributes['type'];
-        }
-
-        if (isset($attributes['class'])) {
-            $this->class = $attributes['class'];
-        }
+        $this->crossorigin = $attributes['crossorigin'] ?? null;
+        $this->imagesizes = $attributes['imagesizes'] ?? null;
+        $this->imagesrcset = $attributes['imagesrcset'] ?? null;
+        $this->media = $attributes['media'] ?? null;
+        $this->type = $attributes['type'] ?? null;
+        $this->class = $attributes['class'] ?? null;
+        $this->onload = $attributes['onload'] ?? null;
     }
 
-    public function getHref(): UriInterface|\Psr\Http\Message\UriInterface
+    public function getHref(): UriInterface|GlobalUriInterface
     {
         return $this->href;
     }
@@ -94,8 +76,10 @@ class Preload
 
     public function supportsLinkHeaders(): bool
     {
-        return !UriComparator::isCrossOrigin($this->href)
-           && $this->imagesizes == null && $this->imagesrcset === null && $this->media == null && $this->class == null;
+        return $this->imagesizes === null
+            && $this->imagesrcset === null
+            && $this->media === null
+            && $this->href !== null;
     }
 
     private function setCrossoriginForFonts(): void
@@ -107,7 +91,7 @@ class Preload
 
     public function printLinkHeader(): string
     {
-        $url = (string) $this->href;
+        $url = (string)$this->href;
         $type = $this->type !== null ? "; type={$this->type}" : '';
         $fetchpriority = !empty($this->fetchpriority) ? "; fetchpriority={$this->fetchpriority}" : '';
         $crossorigin = $this->crossorigin == 'anonymous' ? '; crossorigin' :
@@ -123,34 +107,63 @@ class Preload
             'as' => $this->as,
         ]);
 
-        if (!empty($this->imagesrcset)) {
-            $link->imagesrcset($this->imagesrcset);
-        }
+        $attributes = array_filter([
+            'imagesrcset' => $this->imagesrcset,
+            'imagesizes' => $this->imagesizes,
+            'media' => $this->media,
+            'type' => $this->type,
+            'fetchpriority' => $this->fetchpriority,
+            'crossorigin' => $this->crossorigin,
+            'class' => $this->class,
+            'onload' => $this->onload,
+        ]);
 
-        if (!empty($this->imagesizes)) {
-            $link->imagesizes($this->imagesizes);
-        }
-
-        if (!empty($this->media)) {
-            $link->media($this->media);
-        }
-
-        if (!empty($this->type)) {
-            $link->type($this->type);
-        }
-
-        if (!empty($this->fetchpriority)) {
-            $link->fetchpriority($this->fetchpriority);
-        }
-
-        if (!empty($this->crossorigin)) {
-            $link->crossorigin($this->crossorigin);
-        }
-
-        if (!empty($this->class)) {
-            $link->class($this->class);
+        foreach ($attributes as $method => $value) {
+            $link->$method($value);
         }
 
         return $link->render();
+    }
+
+    public function getPriorityTier(): int
+    {
+        $as = $this->getAs();
+
+        // Tier 0 — Direct font files (woff2 only)
+        if ($as === 'font') {
+            return 0;
+        }
+
+        // Tier 1 — Local critical CSS
+        if ($as === 'style' && !$this->isExternalFontCss()) {
+            return 1;
+        }
+
+        // Tier 2 — LCP image
+        if ($as === 'image' && $this->getFetchPriority() === 'high') {
+            return 2;
+        }
+
+        // Tier 3 — Other images
+        if ($as === 'image') {
+            return 3;
+        }
+
+        // Tier 4 — Fonts CSS
+        if ($this->isExternalFontCss()) {
+            return 4;
+        }
+
+        // Tier 5 — Scripts
+        if ($as === 'script') {
+            return 5;
+        }
+
+        return 6;
+    }
+
+    private function isExternalFontCss(): bool
+    {
+        return $this->as === 'style' && $this->onload !== null;
     }
 }

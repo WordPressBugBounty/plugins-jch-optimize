@@ -16,8 +16,8 @@ defined('_JCH_EXEC') or die('Restricted Access');
 use _JchOptimizeVendor\V91\Slim\Views\PhpRenderer;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\PluginInterface;
-use JchOptimize\Core\SystemUri;
-use JchOptimize\WordPress\Html\TabContent;
+use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\WordPress\Admin\Settings\SettingsPageLayout;
 
 /**
  * @var PathsInterface  $pathsUtils
@@ -37,15 +37,49 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
 ?>
 
 <form action="options.php" method="post" id="jch-optimize-settings-form">
-    <div class="container-fluid box-sizing-border-box mt-n3">
-        <div class="row box-sizing-border-box">
-            <div id="settings-navigation" class="col-12 col-md-2 box-sizing-border-box">
-                <ul class="nav flex-wrap flex-md-column nav-pills">
+    <div class="jch-dashboard jch-dashboard--configurations">
+        <section class="jch-dashboard-hero">
+            <div>
+                <span class="jch-dashboard-eyebrow"><?= __('Settings Workspace', 'jch-optimize') ?></span>
+                <h2><?= __('Configurations', 'jch-optimize') ?></h2>
+                <p>
+                    <?= __(
+                        'Tune optimization behavior across files, cache, media, CDN, and advanced delivery settings.',
+                        'jch-optimize'
+                    ) ?>
+                </p>
+            </div>
+            <div class="jch-config-status" aria-label="<?= esc_attr__('Configuration summary', 'jch-optimize') ?>">
+                <div>
+                    <span><?= __('Sections', 'jch-optimize') ?></span>
+                    <strong><?= __('10 groups', 'jch-optimize') ?></strong>
+                </div>
+                <div>
+                    <span><?= __('Scope', 'jch-optimize') ?></span>
+                    <strong><?= __('Site wide', 'jch-optimize') ?></strong>
+                </div>
+                <div>
+                    <span><?= __('Saving', 'jch-optimize') ?></span>
+                    <strong><?= __('Manual', 'jch-optimize') ?></strong>
+                </div>
+            </div>
+        </section>
+
+        <div class="jch-config-layout">
+            <aside id="settings-navigation" class="jch-dashboard-panel jch-config-sidebar">
+                <header class="jch-config-sidebar__header">
+                    <span class="jch-dashboard-panel__icon fa fa-sliders-h" aria-hidden="true"></span>
+                    <div>
+                        <h3><?= __('Setting Sections', 'jch-optimize') ?></h3>
+                        <p><?= __('Move between configuration groups.', 'jch-optimize') ?></p>
+                    </div>
+                </header>
+                <ul class="nav nav-pills jch-config-nav">
                     <li class="nav-item">
                         <a class="nav-link active" href="#general-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('General', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('General', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Download ID, Exclude menus, Combine files',
                                     'jch-optimize'
                                 ) ?></small>
@@ -55,8 +89,8 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#combine-files-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('Optimize Files', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('Optimize Files', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Smart Combine, Files delivery, Minify HTML level'
                                 ) ?></small>
                             </div>
@@ -65,8 +99,8 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#css-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('CSS', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('CSS', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Exclude CSS, Google fonts, Optimize CSS delivery, Reduce unused CSS',
                                     'jch-optimize'
                                 ) ?></small>
@@ -76,8 +110,8 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#javascript-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('JavaScript', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('JavaScript', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Optimize JS, Exclude JS, Don\'t move to bottom, Remove JS',
                                     'jch-optimize'
                                 ) ?></small>
@@ -87,8 +121,8 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#page-cache-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('Page Cache', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('Page Cache', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Mobile caching, Cache lifetime, Exclude urls',
                                     'jch-optimize'
                                 ) ?></small>
@@ -98,8 +132,8 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#media-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('Media', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('Media', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Lazy-load, Add image attributes, Sprite generator',
                                     'jch-optimize'
                                 ) ?></small>
@@ -109,8 +143,8 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#preloads-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('Preloads', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('Preloads', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Http/2 preload, Optimize fonts',
                                     'jch-optimize'
                                 ) ?></small>
@@ -120,8 +154,8 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#cdn-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('CDN', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('CDN', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Preconnect domains, Select file types, 3 Domains',
                                     'jch-optimize'
                                 ) ?></small>
@@ -131,8 +165,8 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#optimize-image-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1"><?= __('Optimize Images', 'jch-optimize') ?></div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <div class="jch-config-nav__title"><?= __('Optimize Images', 'jch-optimize') ?></div>
+                                <small><?= __(
                                     'Webp generation, Optimize by page, Optimize by folders',
                                     'jch-optimize'
                                 ) ?></small>
@@ -142,10 +176,10 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                     <li class="nav-item">
                         <a class="nav-link" href="#miscellaneous-tab" data-bs-toggle="tab">
                             <div>
-                                <div class="fs-6 fw-bold mb-1">
+                                <div class="jch-config-nav__title">
                                     <span><?= __('Misc', 'jch-optimize') ?></span><span class="d-md-none d-lg-inline"><?= __('ellaneous', 'jch-optimize') ?></span>
                                 </div>
-                                <small class="text-wrap d-none d-lg-block"><?= __(
+                                <small><?= __(
                                     'Reduce DOM, Mode Switcher',
                                     'jch-optimize'
                                 ) ?></small>
@@ -153,27 +187,26 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                         </a>
                     </li>
                 </ul>
-            </div>
-            <div id="settings-content" class="col-12 col-md-10 box-sizing-border-box position-relative">
-                <?= TabContent::start() ?>
+            </aside>
+            <section id="settings-content" class="jch-dashboard-panel jch-dashboard-panel--workflow jch-config-content position-relative">
+                <?= SettingsPageLayout::start() ?>
 
                 <?php settings_fields('jchOptimizeOptionsPage') ?>
                 <?php do_settings_sections('jchOptimizeOptionsPage') ?>
 
-                <?= TabContent::end() ?>
+                <?= SettingsPageLayout::end() ?>
 
                 <?= $modalRenderer->fetch('critical_js_configure_helper.php', $modalData) ?>
                 <input type="hidden" id="jch-optimize_settings_hidden_api_secret"
                        name="jch-optimize_settings[hidden_api_secret]"
                        value="11e603aa">
 
-                <div id="sticky-submit-button" class="position-sticky bottom-0 pb-1 px-4 border-top border-5"
-                     style="background-color: #f0f0f1; z-index: 100;">
+                <div id="sticky-submit-button" class="jch-config-submit-bar">
                     <?php submit_button('Save Settings', 'primary large', 'jch-optimize_settings_submit') ?>
                 </div>
                 <div id="sticky-overlap-sentinel" class="position-absolute bottom-0 start-0 w-100 pe-none"
                      style="height: 1px"></div>
-            </div>
+            </section>
         </div>
     </div>
 </form>

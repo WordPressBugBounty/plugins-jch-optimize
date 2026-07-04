@@ -22,7 +22,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method string|false getName()
  * @method string|false getReferrerpolicy()
  * @method string|false getSandbox()
- * @method UriInterface|false getSrc()
+ * @method UriInterface|string|false getSrc()
  * @method string|false getSrcdoc()
  * @method string|false getWidth()
  */

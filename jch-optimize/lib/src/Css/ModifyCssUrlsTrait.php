@@ -15,9 +15,9 @@ namespace JchOptimize\Core\Css;
 
 use JchOptimize\Core\Css\Components\CssUrl;
 use JchOptimize\Core\Exception\InvalidArgumentException;
+use JchOptimize\Core\Helper;
 
 use function preg_match;
-use function preg_replace;
 use function preg_replace_callback;
 
 trait ModifyCssUrlsTrait
@@ -40,10 +40,10 @@ trait ModifyCssUrlsTrait
             }
 
             $cssUrl->setImportantContext($this->evaluateImportantContext($css));
-
+            $originalCssUrl = clone $cssUrl;
             $modifiedCssUrl = $cssUrlProcessor->processCssUrls($cssUrl);
 
-            if ($modifiedCssUrl !== $cssUrl) {
+            if ($modifiedCssUrl != $originalCssUrl) {
                 $this->modified = true;
             }
 
@@ -57,11 +57,7 @@ trait ModifyCssUrlsTrait
         }, $css);
 
         //Remove any empty background declarations, or trailing commas from multiple URLs
-        return preg_replace(
-            ['#background(?:-image)?\s*+:\s*+(?:!important)?\s*+(?:;\s*+|(?=(?:}|$)))#', '#,\s*+;#'],
-            ['', ';'],
-            $css
-        );
+        return Helper::removeEmptyBackgroundDeclarations($css);
     }
 
     protected static function cssUrlStringToken(): string

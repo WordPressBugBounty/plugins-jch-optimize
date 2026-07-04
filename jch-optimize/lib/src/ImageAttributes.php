@@ -16,14 +16,15 @@ namespace JchOptimize\Core;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Laminas\EventManager\Event;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
-use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Exception\PregErrorException;
 use JchOptimize\Core\Exception\RuntimeException;
 use JchOptimize\Core\Html\Elements\Img;
 use JchOptimize\Core\Html\HtmlElementBuilder;
 use JchOptimize\Core\Html\HtmlManager;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\Uri\UriComparator;
+use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\Uri\AttributeClassifier;
+use JchOptimize\Core\Uri\OriginClassifier;
 use JchOptimize\Core\Uri\UriConverter;
 use JchOptimize\Core\Uri\Utils;
 
@@ -35,10 +36,14 @@ class ImageAttributes
 
     private bool $isImageAttrEnabled;
 
-    public function __construct(Registry $params, private Cdn $cdn, private PathsInterface $pathsUtils)
-    {
-        $this->isImageAttrEnabled = (bool) $params->get('img_attributes_enable', '0');
+    public function __construct(
+        Registry $params,
+        private OriginClassifier $classifier,
+        private PathsInterface $pathsUtils
+    ) {
+        $this->isImageAttrEnabled = (bool)$params->get('img_attributes_enable', '0');
     }
+
     public function getImageAttributes(array $images): array
     {
         $imageAttributes = [];
@@ -78,11 +83,11 @@ class ImageAttributes
 
         $uri = UriResolver::resolve(SystemUri::currentUri(), $uri);
 
-        if (!UriComparator::existsLocally($uri, $this->cdn, $this->pathsUtils)) {
+        if (!$this->classifier->isInternal($uri)) {
             return false;
         }
 
-        $imagePath = UriConverter::uriToFilePath($uri, $this->pathsUtils, $this->cdn);
+        $imagePath = UriConverter::uriToFilePath($uri, $this->pathsUtils);
 
         if (!is_file($imagePath)) {
             return false;
@@ -99,12 +104,16 @@ class ImageAttributes
         return true;
     }
 
-    private function getUriFromImageObj(Img $imgObj): UriInterface|false
+    private function getUriFromImageObj(Img $imgObj): UriInterface|string|false
     {
-        if ($imgObj->hasAttribute('src')) {
-            return $imgObj->getSrc();
+        if ($imgObj->hasAttribute('src') && ($src = $imgObj->getSrc()) instanceof UriInterface) {
+            return $src;
         } elseif ($imgObj->hasAttribute('data-src')) {
-            return Utils::uriFor($imgObj->attributeValue('data-src'));
+            $dataSrc = $imgObj->attributeValue('data-src');
+
+            if (AttributeClassifier::isUriCandidate($dataSrc)) {
+                return Utils::uriFor($dataSrc);
+            }
         }
 
         return false;
@@ -154,7 +163,7 @@ class ImageAttributes
 
     private function cleanAttrValue(mixed $value, $existingAttr): string
     {
-        $cleanedAttrValue = (string) preg_replace('#[^0-9]#', '', $value, -1, $count);
+        $cleanedAttrValue = (string)preg_replace('#[^0-9]#', '', $value, -1, $count);
 
         if ($count > 0) {
             $this->currentImgObj->attribute($existingAttr, $cleanedAttrValue);
@@ -176,14 +185,14 @@ class ImageAttributes
     private function addOtherAttrByAspectRatio(string $existingAttrValue, string $existingAttr): string
     {
         if ($existingAttr == 'width') {
-            $height = (string) round(
-                ($this->imageSize[1] / $this->imageSize[0]) * (int) $existingAttrValue
+            $height = (string)round(
+                ($this->imageSize[1] / $this->imageSize[0]) * (int)$existingAttrValue
             );
             $this->isImageAttrEnabled
                 ? $this->currentImgObj->height($height) : $this->currentImgObj->data('height', $height);
         } else {
-            $width = (string) round(
-                ($this->imageSize[0] / $this->imageSize[1]) * (int) $existingAttrValue
+            $width = (string)round(
+                ($this->imageSize[0] / $this->imageSize[1]) * (int)$existingAttrValue
             );
             $this->isImageAttrEnabled
                 ? $this->currentImgObj->width($width) : $this->currentImgObj->data('width', $width);

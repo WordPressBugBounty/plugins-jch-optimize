@@ -39,7 +39,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method string|false getLoading()
  * @method string|false getReferrerpolicy()
  * @method string|false getSizes()
- * @method UriInterface|false getSrc()
+ * @method UriInterface|string|false getSrc()
  * @method string|false getSrcset()
  * @method string|false getWidth()
  * @method string|false getUsemap()

@@ -24,17 +24,19 @@ function jchLazyLoadBgImages(root = document) {
 
     // root can be the document or a specific DOM subtree (lazy-loaded block)
     try {
-        const elements = root.querySelectorAll(valid.join(','));
+        if (valid.length > 0) {
+            const elements = root.querySelectorAll(valid.join(','));
 
-        elements.forEach((element) => {
-            if (
-                element
-                && !element.classList.contains('jch-lazyload')
-                && !element.classList.contains('jch-lazyloaded')
-            ) {
-                element.classList.add('jch-lazyload');
-            }
-        });
+            elements.forEach((element) => {
+                if (
+                    element
+                    && !element.classList.contains('jch-lazyload')
+                    && !element.classList.contains('jch-lazyloaded')
+                ) {
+                    element.classList.add('jch-lazyload');
+                }
+            });
+        }
     } catch (e) {
         console.warn('jchLazyLoadBgImages:', e.message);
     }

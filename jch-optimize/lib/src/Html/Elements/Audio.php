@@ -18,7 +18,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method string|false getLoop()
  * @method string|false getMuted()
  * @method string|false getPreload()
- * @method UriInterface|false getSrc()
+ * @method UriInterface|string|false getSrc()
  */
 final class Audio extends BaseElement
 {

@@ -14,6 +14,7 @@
 namespace JchOptimize\Core\Html\Callbacks;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
+use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use Exception;
 use JchOptimize\Core\CacheObject;
 use JchOptimize\Core\Combiner;
@@ -174,7 +175,11 @@ class LazyLoad extends AbstractCallback
                 if (!empty($match[0])) {
                     try {
                         $cssUrl = CssUrl::load($match[0]);
-                        $this->http2Preload->add($cssUrl->getUri(), 'image');
+                        $uri = $cssUrl->getUri();
+
+                        if ($uri instanceof UriInterface) {
+                            $this->http2Preload->add($cssUrl->getUri(), 'image');
+                        }
                     } catch (Exception) {
                     }
                 }
@@ -272,12 +277,14 @@ class LazyLoad extends AbstractCallback
                 }
 
                 $imageUri = $cssUrl->getUri();
-                //We check first for LCP images
-                if (JCH_PRO && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)) {
-                    $lcpImageObj = $this->getContainer()->get(LCPImages::class);
+                if ($imageUri instanceof UriInterface) {
+                    //We check first for LCP images
+                    if (JCH_PRO && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)) {
+                        $lcpImageObj = $this->getContainer()->get(LCPImages::class);
 
-                    if ($lcpImageObj->preloadLcpImagePerViewPort($imageUri)) {
-                        return true;
+                        if ($lcpImageObj->preloadLcpImagePerViewPort($imageUri)) {
+                            return true;
+                        }
                     }
                 }
 
@@ -364,7 +371,7 @@ class LazyLoad extends AbstractCallback
                     $this->getContainer()->get(LCPImages::class)->preloadConfiguredCssLcpImages($lcpImage);
                 }
 
-                $style->replaceChild(0, $cacheObject->getDynamicCriticalCss());
+                $style->replaceChild(0, $cacheObject->getContents());
                 $this->preElement = $style;
                 $this->classes[] = $class;
             }

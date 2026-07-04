@@ -22,7 +22,7 @@ use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use Exception;
-use JchOptimize\Core\Model\CloudflarePurger;
+use JchOptimize\Core\Cloudflare\CloudflareManager;
 use JchOptimize\Core\PageCache\PageCache;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\PathsInterface;
@@ -63,7 +63,7 @@ class ClearExpiredByFactor implements LoggerAwareInterface
         private TaggableInterface $taggableCache,
         private PathsInterface $paths,
         private CacheInterface $cacheUtilities,
-        private ?CloudflarePurger $cloudflarePurger = null,
+        private ?CloudflareManager $cloudflarePurger = null,
     ) {
     }
 

@@ -13,7 +13,8 @@
 
 namespace JchOptimize\Core\Preloads;
 
-use _JchOptimizeVendor\V91\Laminas\EventManager\Event;
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
+use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use JchOptimize\Core\Exception\PregErrorException;
@@ -21,12 +22,10 @@ use JchOptimize\Core\Helper;
 use JchOptimize\Core\Html\ElementObject;
 use JchOptimize\Core\Html\Elements\Link;
 use JchOptimize\Core\Html\HtmlElementBuilder;
-use JchOptimize\Core\Html\HtmlManager;
 use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Html\Parser;
 use JchOptimize\Core\Registry;
 use JchOptimize\Core\Settings;
-use JchOptimize\Core\Uri\Uri;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_column;
@@ -64,15 +63,7 @@ class Preconnector implements LoggerAwareInterface
         $this->googleFontsOptimized = $googleFontsOptimized;
     }
 
-    /**
-     * Listener to prepend all external domains preconnect to the HEAD section of the document
-     * on the postProcessHtml event
-     *
-     * @param Event $event
-     *
-     * @return void
-     */
-    public function addPreConnectsToHead(Event $event): void
+    public function collectPreconnects(): void
     {
         //If google fonts were optimized then add the fonts domain to preconnects if necessary
         if ($this->googleFontsOptimized) {
@@ -91,30 +82,31 @@ class Preconnector implements LoggerAwareInterface
             $this->pushDomainsToPrefetches($prefetchDomains);
         }
 
-        $htmlManager = $event->getTarget();
-
-        if ($htmlManager instanceof HtmlManager) {
-            if ($this->prefetches->count() > 0) {
-                /** @var DnsPrefetch $prefetch */
-                foreach ($this->prefetches as $prefetch) {
-                    try {
-                        $htmlManager->prependChildToHead($prefetch->render());
-                    } catch (PregErrorException $e) {
-                    }
-                }
-            }
-            if ($this->preconnects->count() > 0) {
-                $this->checkPreconnects();
-
-                /** @var Preconnect $preconnect */
-                foreach ($this->preconnects as $preconnect) {
-                    try {
-                        $htmlManager->prependChildToHead($preconnect->render());
-                    } catch (PregErrorException $e) {
-                    }
-                }
-            }
+        if ($this->preconnects->count() > 0) {
+            $this->checkPreconnects();
         }
+    }
+
+    public function renderDnsPrefetches(): string
+    {
+        $output = '';
+
+        foreach ($this->prefetches as $prefetch) {
+            $output .= $prefetch->render() . "\n";
+        }
+
+        return $output;
+    }
+
+    public function renderPreconnects(): string
+    {
+        $output = '';
+
+        foreach ($this->preconnects as $preconnect) {
+            $output .= $preconnect->render() . "\n";
+        }
+
+        return $output;
     }
 
     public function pushDomainsToPreconnects(array $domains): void
@@ -183,13 +175,16 @@ class Preconnector implements LoggerAwareInterface
                 foreach ($existingPreconnects as $preconnect) {
                     /** @var Link $linkObj */
                     $linkObj = HtmlElementBuilder::load($preconnect);
+                    $href = $linkObj->getHref();
 
-                    $this->preconnects->offsetSet(
-                        new Preconnect(
-                            $linkObj->getHref(),
-                            $linkObj->getCrossorigin() === false ? null : $linkObj->getCrossorigin()
-                        )
-                    );
+                    if ($href instanceof UriInterface) {
+                        $this->preconnects->offsetSet(
+                            new Preconnect(
+                                $href,
+                                $linkObj->getCrossorigin() === false ? null : $linkObj->getCrossorigin()
+                            )
+                        );
+                    }
                 }
             }
         } catch (PregErrorException $e) {

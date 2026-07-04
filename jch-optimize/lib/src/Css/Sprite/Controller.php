@@ -24,9 +24,8 @@ use Exception;
 use JchOptimize\Core\Css\Sprite\Handler\AbstractHandler;
 use JchOptimize\Core\Exception\MissingDependencyException;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Registry;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\Core\Uri\UriConverter;
 use JchOptimize\Core\Uri\Utils;
 
@@ -97,7 +96,6 @@ class Controller implements LoggerAwareInterface, ContainerAwareInterface
         private Registry $params,
         LoggerInterface $logger,
         private PathsInterface $paths,
-        private ProfilerInterface $profiler
     ) {
         $this->setLogger($logger);
 
@@ -219,8 +217,6 @@ class Controller implements LoggerAwareInterface, ContainerAwareInterface
         /*                 * **************************************** */
 
         foreach ($aFilePaths as $sFile) {
-            JCH_DEBUG ? $this->profiler->start('CalculateSprite') : null;
-
             $fileUri = Utils::uriFor($sFile);
             $fileUri = UriConverter::absToNetworkPathReference($fileUri);
             $fileUri = UriResolver::resolve(SystemUri::currentUri(), $fileUri);
@@ -459,14 +455,9 @@ class Controller implements LoggerAwareInterface, ContainerAwareInterface
             }
         }
 
-        JCH_DEBUG ? $this->profiler->stop('CalculateSprite', true) : null;
-
         if ($returnValues) {
             return $aValidImages;
         }
-
-        JCH_DEBUG ? $this->profiler->start('CreateSprite') : null;
-
 
         /*                 * **************************************** */
         /* this section generates the sprite image */
@@ -572,8 +563,6 @@ class Controller implements LoggerAwareInterface, ContainerAwareInterface
             } catch (Exception $e) {
                 $this->logger->error($e->getMessage());
             }
-
-            JCH_DEBUG ? $this->profiler->stop('CreateSprite', true) : null;
         }
 
         return null;

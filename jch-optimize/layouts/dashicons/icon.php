@@ -44,7 +44,7 @@ endif;
 
                     </div>
                     <div class="dashicon-title">
-                                  <span class="d-inline-flex align-items-center gap-1 flex-nowrap text-nowrap overflow-visible me-5"><?= $displayData['name']; ?>
+                                  <span class="d-inline-flex align-items-center gap-1 flex-nowrap text-nowrap overflow-visible"><?= $displayData['name']; ?>
 
                                       <?php
                                         if (!empty($displayData['tooltip'])) :

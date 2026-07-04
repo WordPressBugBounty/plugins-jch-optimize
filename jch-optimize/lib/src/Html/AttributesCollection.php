@@ -14,6 +14,8 @@
 namespace JchOptimize\Core\Html;
 
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
+use JchOptimize\Core\Uri\AttributeClassifier;
+use JchOptimize\Core\Uri\HtmlUriPrinter;
 use JchOptimize\Core\Uri\Utils;
 use SplObjectStorage;
 
@@ -118,7 +120,7 @@ class AttributesCollection extends SplObjectStorage
     }
 
     /**
-     * @param   array<string, string|array|bool|UriInterface>  $attributes
+     * @param array<string, string|array|bool|UriInterface> $attributes
      *
      * @return void
      */
@@ -147,13 +149,13 @@ class AttributesCollection extends SplObjectStorage
         }
     }
 
-    private function prepareUrlValue(mixed $value): UriInterface
+    private function prepareUrlValue(mixed $value): UriInterface|string
     {
-        if (!is_string($value) && !$value instanceof UriInterface) {
-            $value = '';
+        if (AttributeClassifier::isUriCandidate($value)) {
+            return Utils::uriFor($value);
         }
 
-        return Utils::uriFor($value);
+        return (string)$value;
     }
 
     private function prepareClassValue(mixed $value, UriInterface|bool|array|string|null $prevValue = null): array
@@ -254,6 +256,10 @@ class AttributesCollection extends SplObjectStorage
 
         if (is_array($value)) {
             return implode(' ', $value);
+        }
+
+        if ($value instanceof UriInterface) {
+            return HtmlUriPrinter::print($value);
         }
 
         return (string)$value;

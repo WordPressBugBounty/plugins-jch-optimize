@@ -94,6 +94,6 @@ class PseudoClassSelector extends BasePseudoClassSelector
         // in critical mode instead of "ignore the pseudo".
         $rendered = parent::render();
 
-        return $rendered !== '' ? $rendered : "[false()]";
+        return $rendered !== '' ? $rendered : "false()";
     }
 }

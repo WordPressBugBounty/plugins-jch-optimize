@@ -13,39 +13,39 @@
 
 namespace JchOptimize\Core\Html;
 
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use CodeAlfa\Minify\Css;
 use CodeAlfa\Minify\Js;
-use JchOptimize\Core\Cdn\Cdn;
-use JchOptimize\Core\Exception\ExcludeException;
 use JchOptimize\Core\Exception\PropertyNotFoundException;
 use JchOptimize\Core\FeatureHelpers\Fonts;
 use JchOptimize\Core\FileInfo;
 use JchOptimize\Core\Helper;
+use JchOptimize\Core\Html\CssLayout\CssDecision;
 use JchOptimize\Core\Html\CssLayout\CssItem;
 use JchOptimize\Core\Html\Elements\Link;
 use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\Elements\Style;
 use JchOptimize\Core\Html\Excludes\SectionExcludes;
 use JchOptimize\Core\Html\JsLayout\JsItem;
+use JchOptimize\Core\Html\JsLayout\ScriptDecision;
 use JchOptimize\Core\Platform\ExcludesInterface;
-use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Registry;
-use JchOptimize\Core\SystemUri;
-use JchOptimize\Core\Uri\Uri;
-use JchOptimize\Core\Uri\UriComparator;
+use JchOptimize\Core\Settings;
+use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\Uri\OriginClassifier;
 
-use function array_column;
-use function array_filter;
 use function defined;
 use function extension_loaded;
 use function get_class;
 use function in_array;
 use function preg_match;
 use function str_contains;
+
+use const JCH_PRO;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -57,34 +57,6 @@ class FilesManager implements ContainerAwareInterface
 {
     use ContainerAwareTrait;
 
-    /**
-     * @var bool Flagged when a CSS file is excluded PEO
-     */
-    public bool $cssExcludedPeo = false;
-
-    /**
-     * @var bool Flagged when a CSS file is excluded IEO
-     */
-    public bool $cssExcludedIeo = false;
-    /**
-     * @var bool Flagged anytime JavaScript files are excluded PEO
-     */
-    public bool $jsExcludedPeo = false;
-
-    /**
-     * @var bool Flagged when a JavaScript file is excluded IEO
-     */
-    public bool $jsExcludedIeo = false;
-
-    /**
-     * @var bool Flagged when a sensitive CSS file is encountered
-     */
-    protected bool $cssSensitive = false;
-
-    /**
-     * @var bool Flagged when a sensitive JS file is encountered
-     */
-    protected bool $jsSensitive = false;
     /**
      * @var array $aCss Multidimensional array of css files to combine
      */
@@ -125,16 +97,6 @@ class FilesManager implements ContainerAwareInterface
     protected string|HtmlElementInterface $replacement = '';
 
     /**
-     * @var string $sCssExcludeType Type of exclude being processed (peo|ieo)
-     */
-    protected string $sCssExcludeType = '';
-
-    /**
-     * @var string $sJsExcludeType Type of exclude being processed (peo|ieo)
-     */
-    protected string $sJsExcludeType = '';
-
-    /**
      * @var array  Array to hold files to check for duplicates
      */
     protected array $aUrls = [];
@@ -145,12 +107,25 @@ class FilesManager implements ContainerAwareInterface
     /** @var JsItem[] */
     public array $jsTimeLine = [];
 
+    private array $emittedCssGroups = [];
+
+    private array $emittedJsGroups = [];
+
+    private int $currentJsBundleSize = 0;
+
+    private int $currentCssBundleSize = 0;
+
+    private ?int $currentSize = 0;
+
     /**
      * Private constructor, need to implement a singleton of this class
      */
     public function __construct(
         private Registry $params,
         private ExcludesInterface $platformExcludes,
+        private OriginClassifier $classifier,
+        private FileSizeResolverInterface $fileSizeResolver,
+        private SmartCombinePlanner $smartCombinePlanner
     ) {
     }
 
@@ -161,6 +136,7 @@ class FilesManager implements ContainerAwareInterface
 
     /**
      * @param HtmlElementInterface $element
+     *
      * @return string
      */
     public function processFiles(HtmlElementInterface $element): string
@@ -169,25 +145,14 @@ class FilesManager implements ContainerAwareInterface
         //By default, we'll return the match and save info later and what is to be removed
         $this->replacement = $element;
 
-        try {
-            $this->checkUrls($element);
+        if ($this->isDataUri($element)) {
+            return (string)$element;
+        }
 
-            if ($element instanceof Script) {
-                if ($element->hasAttribute('src')) {
-                    $this->processJsUrl($element);
-                } elseif ($element->hasChildren()) {
-                    $this->processJsContent($element);
-                }
-            }
-
-            if ($element instanceof Link) {
-                $this->processCssUrl($element);
-            }
-
-            if ($element instanceof Style && $element->hasChildren()) {
-                $this->processCssContent($element);
-            }
-        } catch (ExcludeException) {
+        if ($element instanceof Script) {
+            $this->processScript($element);
+        } elseif ($element instanceof Style || $element instanceof Link) {
+            $this->processCss($element);
         }
 
         return (string)$this->replacement;
@@ -202,10 +167,7 @@ class FilesManager implements ContainerAwareInterface
         throw new PropertyNotFoundException('HTMLElement not set in ' . get_class($this));
     }
 
-    /**
-     * @throws ExcludeException
-     */
-    private function checkUrls(HtmlElementInterface $element): void
+    private function isDataUri(HtmlElementInterface $element): bool
     {
         //Exclude invalid urls
         if (
@@ -213,101 +175,110 @@ class FilesManager implements ContainerAwareInterface
             && ($uri = $element->getSrc()) instanceof UriInterface
             && $uri->getScheme() == 'data'
         ) {
-            $this->excludeJsIEO($element);
+            return true;
         } elseif (
             $element instanceof Link
             && ($uri = $element->getHref()) instanceof UriInterface
             && $uri->getScheme() == 'data'
         ) {
-            $this->excludeCssIEO();
+            return true;
         }
+
+        return false;
     }
 
-    /**
-     * @throws ExcludeException
-     */
-    private function processCssUrl(Link $link): void
+    private function processCss(Link|Style $cssEl): void
     {
-        $uri = $link->getHref();
-
-        if (!$uri instanceof UriInterface) {
-            $this->excludeCssIEO();
-        }
-
-        //Get media value if attribute set
-        $media = $this->getMediaAttribute();
-
-        if ($media == 'none' || $this->mediaValueWillChangeOnLoad($link)) {
-            $this->excludeCssIEO();
-        }
-
-        //process google font files or other CSS files added to be optimized
-        if (
-            $uri->getHost() == 'fonts.googleapis.com'
-            || Helper::findExcludes(
-                Helper::getArray($this->params->get('pro_optimize_font_files', [])),
-                (string)$uri
-            )
-        ) {
-            if (JCH_PRO) {
-                /** @see Fonts::pushFileToFontsArray() */
-                $this->container->get(Fonts::class)->pushFileToFontsArray($uri, $media);
-                $this->replacement = '';
+        if ($cssEl instanceof Link) {
+            $uri = $cssEl->getHref();
+            if (!$uri instanceof UriInterface) {
+                return;
             }
 
-            //if Optimize Fonts not enabled just return Google Font files. Google fonts will serve a different version
-            //for different browsers and creates problems when we try to cache it.
-            if ($uri->getHost() == 'fonts.googleapis.com' && !$this->params->get('pro_optimizeFonts_enable', '0')) {
-                $this->replacement = $this->getElement();
+            //Get media value if attribute set
+            $media = $this->getMediaAttribute();
+
+            if ($media == 'none' || $this->mediaValueWillChangeOnLoad($cssEl)) {
+                return;
             }
 
-            $this->excludeCssIEO();
-        }
+            //process google font files or other CSS files added to be optimized
+            if (
+                $uri->getHost() == 'fonts.googleapis.com'
+                || Helper::findExcludes($this->params->getArray(Settings::OPTIMIZE_FONT_FILES), (string)$uri)
+            ) {
+                if (JCH_PRO) {
+                    /** @see Fonts::pushFileToStylesheetPreloads() */
+                    $this->container->get(Fonts::class)->pushFileToStylesheetPreloads($uri, $media);
+                    $this->replacement = '';
+                }
 
-        if ($this->isSensitiveExternal($link, $uri)) {
-            $this->recordSensitiveCss($link, $media);
+                //if Optimize Fonts not enabled just return Google Font files.
+                // Google fonts will serve a different version
+                //for different browsers and creates problems when we try to cache it.
+                if (
+                    $uri->getHost() == 'fonts.googleapis.com'
+                    && !$this->params->isEnabled(Settings::OPTIMIZE_FONTS_ENABLE)
+                ) {
+                    $this->replacement = $this->getElement();
+                }
 
-            // No PEO/IEO excludes, no adding to $aCss; planner will later:
-            // - use it for critical CSS extraction
-            // - schedule original href async/dynamic
+                return;
+            }
+        } elseif (!$cssEl->hasChildren()) {
             return;
         }
 
-        //process excludes for css urls
-        if (
-            $this->excludeGenericUrls($uri)
-            || (
+        $decision = $this->analyzeCss($cssEl);
+        $this->applyCssDecision($cssEl, $decision);
+    }
+
+    private function analyzeCss(Link|Style $cssEl): CssDecision
+    {
+        $decision = new CssDecision();
+
+        if ($cssEl instanceof Link) {
+            $uri = $cssEl->getHref();
+
+            $decision->isSensitive = $this->isSensitiveExternal($cssEl, $uri);
+
+            //process excludes for css urls
+            if (
+                $this->excludeGenericUrls($uri)
+                || (
+                    $this->sectionExcludes !== null
+                    && Helper::findExcludes($this->sectionExcludes->peo->cssUrls, (string)$uri)
+                )
+            ) {
+                $decision->isExcluded = true;
+
+                return $decision;
+            }
+        } else {
+            $decision->isInline = true;
+            $content = $cssEl->getChildren()[0];
+            $contentOpt = Css::optimize($content);
+            if (
                 $this->sectionExcludes !== null
-                && Helper::findExcludes($this->sectionExcludes->peo->cssUrls, (string)$uri)
-            )
-        ) {
-            //If Optimize CSS Delivery enabled, always exclude IEO
-            if ($this->params->get('optimizeCssDelivery_enable', '0')) {
-                $this->excludeCssIEO();
-            } else {
-                $this->excludeCssPEO($link, $media);
+                && Helper::findExcludes($this->sectionExcludes->peo->cssScriptPatterns, $contentOpt, 'css')
+                || !$this->params->isEnabled(Settings::INLINE_STYLE)
+                || $this->params->isEnabled(Settings::EXCLUDE_ALL_STYLES)
+            ) {
+                $decision->isExcluded = true;
+
+                return $decision;
             }
         }
 
-        $this->processCssElement($link, $media);
+        $decision->isProcessed = true;
+
+        return $decision;
     }
+
 
     private function getMediaAttribute(): string
     {
         return (string)($this->getElement()->attributeValue('media') ?: '');
-    }
-
-    /**
-     * @return never
-     * @throws ExcludeException
-     *
-     */
-    private function excludeCssIEO()
-    {
-        $this->cssExcludedIeo = true;
-        $this->sCssExcludeType = 'ieo';
-
-        throw new ExcludeException();
     }
 
     private function excludeGenericUrls(UriInterface $uri): bool
@@ -318,13 +289,11 @@ class FilesManager implements ContainerAwareInterface
         }
 
         $resolvedUri = UriResolver::resolve(SystemUri::currentUri(), $uri);
-        $cdn = $this->getContainer()->get(Cdn::class);
-        $path = $this->getContainer()->get(PathsInterface::class);
 
         //Exclude files from external extensions if parameter not set (PEO)
-        if (!$this->params->get('includeAllExtensions', '0')) {
+        if (!$this->params->isEnabled(Settings::INCLUDE_ALL_EXTENSIONS)) {
             if (
-                UriComparator::existsLocally($resolvedUri, $cdn, $path)
+                $this->classifier->isInternal($resolvedUri)
                 && preg_match('#' . $this->platformExcludes->extensions() . '#i', (string)$uri)
             ) {
                 return true;
@@ -332,9 +301,9 @@ class FilesManager implements ContainerAwareInterface
         }
 
         //Exclude all external and dynamic files
-        if (!$this->params->get('phpAndExternal', '0')) {
+        if (!$this->params->isEnabled(Settings::PHP_AND_EXTERNAL)) {
             if (
-                !UriComparator::existsLocally($resolvedUri, $cdn, $path)
+                !$this->classifier->isInternal($resolvedUri)
                 || !Helper::isStaticFile($uri->getPath())
             ) {
                 return true;
@@ -342,34 +311,6 @@ class FilesManager implements ContainerAwareInterface
         }
 
         return false;
-    }
-
-    /**
-     * Called when current match should be excluded PEO, which means, if index not already incremented, do so now.
-     *
-     * @return never
-     * @throws ExcludeException
-     */
-    private function excludeCssPEO(Link|Style $element, ?string $media = null)
-    {
-        $this->cssExcludedPeo = true;
-        $this->sCssExcludeType = 'peo';
-
-        $ordinal = count($this->cssTimeLine);
-
-        $this->cssTimeLine[] = new CssItem(
-            ordinal: count($this->cssTimeLine),
-            groupIndex: null,
-            isProcessed: false,
-            isExcluded: true,
-            isInline: $element instanceof Style,
-            isMarker: $ordinal === 0,
-            isSensitive: false,
-            media: $media,
-            node: $element
-        );
-
-        throw new ExcludeException();
     }
 
     /**
@@ -392,263 +333,160 @@ class FilesManager implements ContainerAwareInterface
         return $return;
     }
 
-    private function updateIndex(): void
+    private function updateIndex(ScriptDecision|CssDecision $decision): void
     {
-        $combineFiles = $this->params->get('combine_files', '0');
+        $combineFiles = $this->params->isEnabled(Settings::COMBINE_FILES);
+        $smartCombine = $this->params->isEnabled(Settings::SMART_COMBINE);
+
         $element = $this->getElement();
+        $lastItem = null;
+        $index = null;
+        $bundleSize = null;
 
         if ($element instanceof Script && !empty($this->aJs[$this->iIndex_js] ?? [])) {
-            if (!$combineFiles) {
-                $this->iIndex_js++;
-            } elseif ($this->jsExcludedPeo || $this->jsSensitive) {
-                $this->iIndex_js++;
-            }
+            $lastItem = end($this->jsTimeLine);
+            $index =& $this->iIndex_js;
+            $bundleSize =& $this->currentJsBundleSize;
         } elseif (
             ($element instanceof Link || $element instanceof Style)
             && !empty($this->aCss[$this->iIndex_css] ?? [])
         ) {
-            // Same logic for CSS
-            if (!$combineFiles) {
-                $this->iIndex_css++;
-            } elseif ($this->cssExcludedPeo || $this->cssSensitive) {
-                $this->iIndex_css++;
-            }
-        }
-    }
-
-    /**
-     * @throws ExcludeException
-     */
-    private function processCssContent(Style $style): void
-    {
-        $content = $style->getChildren()[0];
-        $contentOpt = Css::optimize($content);
-        if (
-            $this->sectionExcludes !== null
-            && Helper::findExcludes($this->sectionExcludes->peo->cssScriptPatterns, $contentOpt, 'css')
-            || !$this->params->get('inlineStyle', '0')
-            || $this->params->get('excludeAllStyles', '0')
-        ) {
-            if ($this->params->get('optimizeCssDelivery_enable', '0')) {
-                $this->excludeCssIEO();
-            } else {
-                $this->excludeCssPEO($style);
-            }
+            $lastItem = end($this->cssTimeLine);
+            $index =& $this->iIndex_css;
+            $bundleSize =& $this->currentCssBundleSize;
         }
 
-        $this->processCssElement($style);
-    }
-
-    /**
-     * @throws ExcludeException
-     */
-    private function processJsUrl(Script $script): void
-    {
-        $uri = $script->getSrc();
-
-        if (!$uri instanceof UriInterface) {
-            $this->excludeJsIEO($script);
-        }
-
-        if ($this->isDuplicated($uri)) {
-            $this->replacement = '';
+        if ($index === null || $bundleSize === null) {
             return;
         }
 
-        // --- sensitivity check for external JS ---
-        if ($this->isSensitiveExternal($script, $uri)) {
-            $this->recordSensitiveJs($script);
-
-            // We don't process or exclude it; just keep it in the timeline for the planner.
-            return;
-        }
-
-        if ($this->sectionExcludes !== null) {
-            // Process PEO / IEO excludes for JS URLs (including dontmove)
-            foreach ($this->sectionExcludes->peo->jsUrlRules as $rule) {
-                if ($rule->url !== null && Helper::findExcludes([$rule->url], (string)$uri)) {
-                    $dontMove = $rule->dontMove;
-
-                    // Handle IEO
-                    if ($rule->ignoreExecutionOrder) {
-                        $this->excludeJsIEO($script, $dontMove);
-                    } else {
-                        // Normal PEO excludes
-                        $this->excludeJsPEO($script, $dontMove);
-                    }
-                }
-            }
-        }
-
-        if ($this->excludeGenericUrls($uri)) {
-            $this->excludeJsPEO($script);
-        }
-
-        $this->maybeProcessScript($script);
-    }
-
-    /**
-     * @return never
-     * @throws ExcludeException
-     */
-    public function excludeJsIEO(Script $script, $dontMove = false)
-    {
-        $this->jsExcludedIeo = true;
-        $this->sJsExcludeType = 'ieo';
-
-        $this->jsTimeLine[] = new JsItem(
-            ordinal: count($this->jsTimeLine),
-            groupIndex: null,
-            isProcessed: false,
-            isExcluded: true,
-            isGate: $dontMove,
-            isIeo: true,
-            isDeferred: Helper::isScriptDeferred($script),
-            isSensitive: false,
-            node: $script
-        );
-
-        throw new ExcludeException();
-    }
-
-    /**
-     * @return never
-     * @throws ExcludeException
-     */
-    private function excludeJsPEO(Script $script, $dontMove = false)
-    {
-        $this->jsExcludedPeo = true;
-        $this->sJsExcludeType = 'peo';
-
-        $this->jsTimeLine[] = new JsItem(
-            ordinal: count($this->jsTimeLine),
-            groupIndex: null,
-            isProcessed: false,
-            isExcluded: true,
-            isGate: $dontMove,
-            isIeo: false,
-            isDeferred: Helper::isScriptDeferred($script),
-            isSensitive: false,
-            node: $script
-        );
-
-        throw new ExcludeException();
-    }
-
-    /**
-     * @throws ExcludeException
-     */
-    private function processJsContent(Script $script): void
-    {
-        $content = $script->getChildren()[0];
-
-        //Exclude all scripts if options set
         if (
-            !$this->params->get('inlineScripts', '0')
-            || $this->params->get('excludeAllScripts', '0')
+            $this->smartCombinePlanner->shouldStartNewBundle(
+                hasExistingItems: true,
+                combineFiles: $combineFiles,
+                smartCombine: JCH_PRO && $smartCombine,
+                hasGroupBoundary: $this->hasGroupBoundary($lastItem, $decision),
+                currentBundleSize: $bundleSize,
+                nextFileSize: $this->currentSize
+            )
         ) {
-            $this->excludeJsPEO($script);
+            $index++;
+            $bundleSize = 0;
+        }
+    }
+
+    private function hasGroupBoundary(mixed $lastItem, ScriptDecision|CssDecision $decision): bool
+    {
+        if ($lastItem instanceof JsItem && $decision instanceof ScriptDecision) {
+            return $lastItem->isGroupBoundary($decision);
         }
 
-        if ($this->sectionExcludes !== null) {
-            foreach ($this->sectionExcludes->peo->jsScriptRules as $rule) {
-                if ($rule->script !== null && Helper::findExcludes([$rule->script], Js::optimize($content))) {
-                    //If 'dontmove', don't add to excludes
-                    $dontMove = $rule->dontMove;
+        if ($lastItem instanceof CssItem) {
+            return $lastItem->isGroupBoundary();
+        }
 
-                    if ($rule->ignoreExecutionOrder) {
-                        //process IEO excludes for js scripts
-                        $this->excludeJsIEO($script, $dontMove);
-                    } else {
-                        //Prepare PEO excludes for js scripts
-                        $this->excludeJsPEO($script, $dontMove);
-                    }
-                }
+        return false;
+    }
+
+    private function processScript(Script $script): void
+    {
+        if ($script->hasAttribute('src')) {
+            $uri = $script->getSrc();
+
+            if (!$uri instanceof UriInterface) {
+                return;
+            }
+
+            if ($this->isDuplicated($uri)) {
+                $this->replacement = '';
+
+                return;
             }
         }
 
-        $this->maybeProcessScript($script);
+        $decision = $this->analyzeScript($script);
+        $this->applyScriptDecision($script, $decision);
+    }
+
+    private function analyzeScript(Script $script): ScriptDecision
+    {
+        $decision = new ScriptDecision();
+        $decision->isDeferred = Helper::isScriptDeferred($script);
+
+        if ($script->hasAttribute('src')) {
+            $uri = $script->getSrc();
+            $decision->isSensitive = $this->isSensitiveExternal($script, $uri);
+
+            if ($this->sectionExcludes !== null) {
+                $url = (string)$uri;
+                // Process PEO / IEO excludes for JS URLs (including dontmove)
+                foreach ($this->sectionExcludes->peo->jsUrlRules as $rule) {
+                    if ($rule->url !== null && Helper::findExcludes([$rule->url], $url)) {
+                        $decision->isExcluded = true;
+                        $decision->isGate = $rule->dontMove;
+                        $decision->isIeo = $rule->ignoreExecutionOrder;
+
+                        return $decision;
+                    }
+                }
+
+                foreach ($this->sectionExcludes->criticalJs->urls as $criticalJs) {
+                    //Don't return; may also be processed
+                    if (Helper::findExcludes([$criticalJs], $url)) {
+                        $decision->isCritical = true;
+                    }
+                }
+            }
+
+            if ($this->excludeGenericUrls($uri)) {
+                $decision->isExcluded = true;
+
+                return $decision;
+            }
+        } else {
+            $content = implode('', $script->getChildren());
+
+            if ($this->sectionExcludes !== null) {
+                $content = Js::optimize($content);
+
+                foreach ($this->sectionExcludes->peo->jsScriptRules as $rule) {
+                    if ($rule->script !== null && Helper::findExcludes([$rule->script], $content)) {
+                        //If 'dontmove', don't add to excludes
+                        $decision->isExcluded = true;
+                        $decision->isGate = $rule->dontMove;
+                        $decision->isIeo = $rule->ignoreExecutionOrder;
+
+                        return $decision;
+                    }
+                }
+
+                foreach ($this->sectionExcludes->criticalJs->scripts as $criticalScript) {
+                    //Don't return; may also be processed
+                    if (Helper::findExcludes([$criticalScript], $content)) {
+                        $decision->isCritical = true;
+                    }
+                }
+            }
+
+            //Exclude all scripts if options set
+            if (
+                !$this->params->isEnabled(Settings::INLINE_SCRIPTS)
+                || $this->params->isEnabled(Settings::EXCLUDE_ALL_SCRIPTS)
+            ) {
+                $decision->isExcluded = true;
+
+                return $decision;
+            }
+        }
+
+        $decision->isProcessed = !$decision->isDeferred;
+
+        return $decision;
     }
 
     private function mediaValueWillChangeOnLoad(Link $link): bool
     {
-        return str_contains((string)$link->attributeValue('onload'), 'media');
-    }
-
-    /**
-     * @param Script $script
-     * @return void
-     */
-    private function maybeProcessScript(Script $script): void
-    {
-        $isDeferred = Helper::isScriptDeferred($script);
-        $isProcessed = false;
-        $groupIndex = null;
-
-        if (!$isDeferred) {
-            $this->updateIndex();
-            $this->aJs[$this->iIndex_js][] = new FileInfo(clone $script);
-            $this->jsReplacements[$this->iIndex_js][] = $script;
-            $isProcessed = true;
-            $groupIndex = $this->iIndex_js;
-        }
-
-        //These properties must only be set after index is (maybe) updated
-        $this->jsExcludedPeo = false;
-        $this->jsExcludedIeo = false;
-        $this->cssSensitive = false;
-
-        $existingGroupIndexes = array_filter(
-            array_column($this->jsTimeLine, 'groupIndex'),
-            fn($a) => $a !== null
-        );
-
-        if ($groupIndex === null || !in_array($groupIndex, $existingGroupIndexes)) {
-            $this->jsTimeLine[] = new JsItem(
-                ordinal: count($this->jsTimeLine),
-                groupIndex: $groupIndex,
-                isProcessed: $isProcessed,
-                isExcluded: false,
-                isGate: false,
-                isIeo: false,
-                isDeferred: $isDeferred,
-                isSensitive: false,
-                node: !$this->params->get('combine_files', 0) ? clone $script : null
-            );
-        }
-    }
-
-    private function processCssElement(Link|Style $element, ?string $media = null): void
-    {
-        $this->updateIndex();
-        //These properties must be set only after index is updated
-        $this->cssExcludedPeo = false;
-        $this->cssExcludedIeo = false;
-        $this->cssSensitive = false;
-
-        $this->aCss[$this->iIndex_css][] = new FileInfo(clone $element);
-        $this->cssReplacements[$this->iIndex_css][] = $element;
-        $groupIndex = $this->iIndex_css;
-        $ordinal = count($this->cssTimeLine);
-
-        $existingGroupIndexes = array_filter(
-            array_column($this->cssTimeLine, 'groupIndex'),
-            fn($a) => $a !== null
-        );
-
-        if (!in_array($groupIndex, $existingGroupIndexes)) {
-            $this->cssTimeLine[] = new CssItem(
-                ordinal: $ordinal,
-                groupIndex: $groupIndex,
-                isProcessed: true,
-                isExcluded: false,
-                isInline: false,
-                isMarker: $ordinal === 0,
-                isSensitive: false,
-                media: $media,
-                node: !$this->params->get('combine_files', 0) ? clone $element : null
-            );
-        }
+        return str_contains((string)($link->attributeValue('onload') ?: ''), 'media');
     }
 
     private function hasSensitiveAttributes(HtmlElementInterface $element): bool
@@ -662,10 +500,7 @@ class FilesManager implements ContainerAwareInterface
     {
         $resolvedUri = UriResolver::resolve(SystemUri::currentUri(), $uri);
 
-        $cdn = $this->getContainer()->get(Cdn::class);
-        $path = $this->getContainer()->get(PathsInterface::class);
-
-        return !UriComparator::existsLocally($resolvedUri, $cdn, $path);
+        return !$this->classifier->isInternal($resolvedUri);
     }
 
     private function isSensitiveExternal(HtmlElementInterface $element, UriInterface $uri): bool
@@ -673,40 +508,145 @@ class FilesManager implements ContainerAwareInterface
         return $this->hasSensitiveAttributes($element) && $this->isExternal($uri);
     }
 
-    private function recordSensitiveJs(Script $script): void
+    private function applyScriptDecision(Script $script, ScriptDecision $decision): void
     {
-        $this->jsSensitive = true;
-        $this->replacement = '';
+        $ordinal = count($this->jsTimeLine);
 
-        $this->jsTimeLine[] = new JsItem(
-            ordinal: count($this->jsTimeLine),
-            groupIndex: null,               // not part of any processed group
-            isProcessed: false,
-            isExcluded: false,
-            isGate: false,
-            isIeo: false,
-            isDeferred: Helper::isScriptDeferred($script),
-            isSensitive: true,
-            node: clone $script
-        );
+        if ($decision->isExcluded) {
+            $this->jsTimeLine[] = JsItem::excluded(
+                ordinal: $ordinal,
+                isGate: $decision->isGate,
+                isIeo: $decision->isIeo,
+                isDeferred: $decision->isDeferred,
+                isSensitive: $decision->isSensitive,
+                node: clone $script
+            );
+
+            return;
+        }
+
+        if ($decision->isSensitive) {
+            $this->jsTimeLine[] = JsItem::sensitive(
+                ordinal: $ordinal,
+                isExcluded: $decision->isExcluded,
+                isGate: $decision->isGate,
+                isIeo: $decision->isIeo,
+                isDeferred: $decision->isDeferred,
+                isCritical: $decision->isCritical,
+                node: clone $script
+            );
+
+            return;
+        }
+
+        if ($decision->isDeferred) {
+            $this->jsTimeLine[] = JsItem::deferred(
+                ordinal: $ordinal,
+                isCritical: $decision->isCritical,
+                node: clone $script
+            );
+
+            return;
+        }
+
+        if (
+            JCH_PRO
+            && $this->params->isEnabled(Settings::COMBINE_FILES)
+            && $this->params->isEnabled(Settings::SMART_COMBINE)
+        ) {
+            $this->currentSize = $this->fileSizeResolver->resolve($script);
+        }
+
+        $this->updateIndex($decision);
+        $groupIndex = $this->iIndex_js;
+        $this->aJs[$this->iIndex_js][] = new FileInfo(clone $script);
+        $this->jsReplacements[$this->iIndex_js][] = $script;
+
+        if (!isset($this->emittedJsGroups[$groupIndex])) {
+            $this->jsTimeLine[] = JsItem::processed(
+                ordinal: $ordinal,
+                groupIndex: $groupIndex,
+                isCritical: $decision->isCritical,
+                node: !$this->params->isEnabled(Settings::COMBINE_FILES) ? clone $script : null
+            );
+
+            $this->emittedJsGroups[$groupIndex] = true;
+        }
+
+        if (
+            JCH_PRO
+            && $this->params->isEnabled(Settings::COMBINE_FILES)
+            && $this->params->isEnabled(Settings::SMART_COMBINE)
+            && $this->currentSize !== null
+        ) {
+            $this->currentJsBundleSize += $this->currentSize;
+        }
     }
 
-    private function recordSensitiveCss(Link $link, ?string $media): void
+    private function applyCssDecision(Link|Style $cssEl, CssDecision $decision): void
     {
-        $this->cssSensitive = true;
-        $this->replacement = '';
         $ordinal = count($this->cssTimeLine);
+        $decision->isMarker = $ordinal === 0;
+        $media = $cssEl->getMedia() ?: null;
 
-        $this->cssTimeLine[] = new CssItem(
-            ordinal: $ordinal,
-            groupIndex: null,               // not part of any processed group
-            isProcessed: false,
-            isExcluded: false,
-            isInline: false,
-            isMarker: $ordinal === 0,
-            isSensitive: true,
-            media: $media,
-            node: clone $link
-        );
+        if ($decision->isExcluded) {
+            $this->cssTimeLine[] = CssItem::excluded(
+                ordinal: $ordinal,
+                isInline: $decision->isInline,
+                isMarker: $decision->isMarker,
+                isSensitive: $decision->isSensitive,
+                media: $media,
+                node: clone $cssEl
+            );
+
+            return;
+        }
+
+        if ($decision->isSensitive) {
+            $this->cssTimeLine[] = CssItem::sensitive(
+                ordinal: $ordinal,
+                isInline: $decision->isInline,
+                isMarker: $decision->isMarker,
+                media: $media,
+                node: clone $cssEl
+            );
+
+            return;
+        }
+
+        if (
+            JCH_PRO
+            && $this->params->isEnabled(Settings::COMBINE_FILES)
+            && $this->params->isEnabled(Settings::SMART_COMBINE)
+        ) {
+            $this->currentSize = $this->fileSizeResolver->resolve($cssEl);
+        }
+
+        $this->updateIndex($decision);
+        $this->aCss[$this->iIndex_css][] = new FileInfo(clone $cssEl);
+        $this->cssReplacements[$this->iIndex_css][] = $cssEl;
+        $groupIndex = $this->iIndex_css;
+
+        if (!isset($this->emittedCssGroups[$groupIndex])) {
+            $this->cssTimeLine[] = CssItem::processed(
+                ordinal: $ordinal,
+                groupIndex: $groupIndex,
+                isInline: $decision->isInline,
+                isMarker: $decision->isMarker,
+                media: $media,
+                node: !$this->params->isEnabled(Settings::COMBINE_FILES) ? clone $cssEl : null
+            );
+
+            $this->emittedCssGroups[$groupIndex] = true;
+        }
+
+        if (
+            JCH_PRO
+            && $this->params->isEnabled(Settings::COMBINE_FILES)
+            && $this->params->isEnabled(Settings::SMART_COMBINE)
+            && $this->currentSize !== null
+        ) {
+            $this->currentCssBundleSize += $this->currentSize;
+        }
     }
 }

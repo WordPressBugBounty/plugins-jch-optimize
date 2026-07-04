@@ -3,10 +3,10 @@
 /**
  * JCH Optimize - Performs several front-end optimizations for fast downloads
  *
- *  @package   jchoptimize/core
- *  @author    Samuel Marshall <samuel@jch-optimize.net>
- *  @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
- *  @license   GNU/GPLv3, or later. See LICENSE file
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
  *
  *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
  */
@@ -14,23 +14,20 @@
 namespace JchOptimize\Core\Cdn;
 
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
+use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use Exception;
-use JchOptimize\Core\Exception\RuntimeException;
 use JchOptimize\Core\FeatureHelpers\CdnDomains;
 use JchOptimize\Core\Helper;
-use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\Preloads\Preconnector;
 use JchOptimize\Core\Registry;
+use JchOptimize\Core\Uri\Origin;
 use JchOptimize\Core\Uri\UriComparator;
 use JchOptimize\Core\Uri\UriConverter;
-use SplObjectStorage;
 
 use function array_merge;
 use function array_unique;
-use function preg_match;
 use function trim;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -41,30 +38,18 @@ class Cdn implements ContainerAwareInterface
 
     private ?string $scheme = null;
 
-    protected SplObjectStorage $domains ;
-
-    /**
-     * @var SplObjectStorage $domainsClone Used only in selectDomains to ensure the internal counter isn't moved
-     *                                     by another function.
-     */
-    protected SplObjectStorage $domainsClone;
+    /** @var CdnDomain[] */
+    private array $cdnDomains = [];
 
     /** @var array<string, UriInterface> */
-    protected array $filePaths = [];
+    private array $pathMap = [];
 
-    /** @var string[]|null */
-    protected ?array $cdnFileTypes = null;
+    private int $roundRobinIndex = 0;
 
-    private bool $initialized = false;
-
-    private string $startHtaccessLine = '## BEGIN CDN CORS POLICY - JCH OPTIMIZE ##';
-
-    private string $endHtaccessLine = '## END CDN CORS POLICY - JCH OPTIMIZE ##';
-
-
-    public function __construct(private Registry $params)
+    public function __construct(private Registry $params, Container $container)
     {
-        $this->domains = new SplObjectStorage();
+        $this->setContainer($container);
+        $this->initialize();
     }
 
     public function enabled(): bool
@@ -74,144 +59,136 @@ class Cdn implements ContainerAwareInterface
 
     public function getScheme(): string
     {
-        if ($this->scheme === null) {
-            $this->scheme = match ((string)$this->params->get('cdn_scheme', '0')) {
-                '1' => 'http',
-                '2' => 'https',
-                default => '',
-            };
+        if ($this->scheme !== null) {
+            return $this->scheme;
         }
 
-        return $this->scheme;
+        return $this->scheme = match ((string)$this->params->get('cdn_scheme', '0')) {
+            '1' => 'http',
+            '2' => 'https',
+            default => '',
+        };
     }
 
-    /**
-     * Returns an array of file types that will be loaded by CDN
-     *
-     * @return string[]
-     * @throws RuntimeException
-     */
-    public function getCdnFileTypes(): array
+    public function loadCdnResource(UriInterface $uri, ?UriInterface $original = null): UriInterface
     {
-        $this->initialize();
+        $original ??= $uri;
 
-        if ($this->cdnFileTypes !== null) {
-            return $this->cdnFileTypes;
+        if (!$this->enabled() || empty($this->cdnDomains)) {
+            return $original;
         }
 
-        throw new RuntimeException('CDN file types not initialized');
+        // Already on CDN?
+        if ($this->isOnCdn($uri)) {
+            return $original;
+        }
+
+        if (UriComparator::isCrossOrigin($uri)) {
+            return $original;
+        }
+
+        $path = $uri->getPath();
+
+        if (!$this->matchesCdnFileType($path)) {
+            return $original;
+        }
+
+        // Memoize selected CDN per path
+        return $this->pathMap[$path] ??= $this->selectDomain($uri);
     }
 
     private function initialize(): void
     {
-        if ($this->initialized) {
-            return;
+        $staticFiles = $this->params->get('staticfiles', self::getStaticFiles());
+        $customExt = $this->params->get('pro_customcdnextensions', []);
+
+        $extensions = array_unique(array_merge($staticFiles, $customExt));
+
+        $domain1 = trim((string)$this->params->get('cookielessdomain', ''));
+
+        if ($domain1 !== '') {
+            $this->cdnDomains[] = new CdnDomain($domain1, $extensions, $this->getScheme());
         }
 
-        /** @var string[] $staticFiles1Array */
-        $staticFiles1Array = $this->params->get('staticfiles', self::getStaticFiles());
-        $this->cdnFileTypes = [];
+        if (JCH_PRO) {
+            $this->getContainer()
+                ->get(CdnDomains::class)
+                ->setCdn($this)
+                ->addCdnDomains($this->cdnDomains);
+        }
+    }
 
-        if ($this->enabled()) {
-            /** @var string $domain1 */
-            $domain1 = $this->params->get('cookielessdomain', '');
+    private function selectDomain(UriInterface $uri): UriInterface
+    {
+        if (empty($this->cdnDomains)) {
+            return $uri;
+        }
 
-            if (trim($domain1) != '') {
-                /** @var string[] $customExtArray */
-                $customExtArray = $this->params->get('pro_customcdnextensions', []);
-                $staticFiles1Array = array_merge($staticFiles1Array, $customExtArray);
+        $eligible = array_values(
+            array_filter(
+                $this->cdnDomains,
+                fn(CdnDomain $domain) => $domain->matches($uri->getPath())
+            )
+        );
 
-                $this->domains->offsetSet(new CdnDomain($domain1, $staticFiles1Array, $this->getScheme()));
-            }
+        if (empty($eligible)) {
+            return $uri;
+        }
 
-            if (JCH_PRO) {
-                /** @see CdnDomains::addCdnDomains() */
-                $this->container->get(CdnDomains::class)->addCdnDomains($this->domains);
-            }
+        $count = count($eligible);
+        // Round-robin selection
+        $domain = $eligible[$this->roundRobinIndex % $count];
+        $this->roundRobinIndex++;
 
-            if (JCH_PRO && $this->params->get('pro_preconnect_domains_enable', '0')) {
-                /** @var CdnDomain $cdnDomain */
-                foreach ($this->domains as $cdnDomain) {
-                    $domain = $cdnDomain->getUri()->withPath('')->withQuery('')->withFragment('');
-                    /** @see Preconnector::pushDomainsToPrefetches() */
-                    $this->container->get(Preconnector::class)->pushDomainsToPrefetches([$domain]);
+        $cdnBase = $domain->getUri();
+
+        $newPath = Helper::appendTrailingSlash($cdnBase->getPath())
+            . Helper::removeLeadingSlash($uri->getPath());
+
+        $uri = $uri->withPath($newPath);
+
+        return UriResolver::resolve(
+            $cdnBase,
+            UriConverter::absToNetworkPathReference($uri)
+        );
+    }
+
+    public function isOnCdn(UriInterface $uri): bool
+    {
+        try {
+            $origin = Origin::fromUri($uri);
+
+            foreach ($this->cdnDomains as $domain) {
+                if ($origin->equals($domain->getOrigin())) {
+                    return true;
                 }
             }
+        } catch (Exception $e) {
         }
 
-        if (!empty($this->domains)) {
-            /** @var CdnDomain $domain */
-            foreach ($this->domains as $domain) {
-                $this->cdnFileTypes = array_merge($this->cdnFileTypes, $domain->getFileExtRegexArray());
-            }
-
-            $this->cdnFileTypes = array_unique($this->cdnFileTypes);
-        }
-
-        $this->domainsClone = clone $this->domains;
-
-        $this->initialized = true;
+        return false;
     }
 
     public static function getStaticFiles(): array
     {
-        return ['css', 'js', 'jpe?g', 'gif', 'png', 'ico', 'bmp', 'pdf', 'webp', 'svg'];
+        return [
+            'css',
+            'js',
+            'jpe?g',
+            'gif',
+            'png',
+            'ico',
+            'bmp',
+            'pdf',
+            'webp',
+            'svg'
+        ];
     }
 
-    /**
-     * @param UriInterface $uri
-     * @param UriInterface|null $origPath
-     *
-     * @return UriInterface
-     */
-    public function loadCdnResource(UriInterface $uri, ?UriInterface $origPath = null): UriInterface
+    private function matchesCdnFileType(string $path): bool
     {
-        $this->initialize();
-
-        if (empty($origPath)) {
-            $origPath = $uri;
-        }
-
-        if (!$this->enabled() || $this->domains->count() == 0) {
-            return $origPath;
-        }
-
-        $paths = $this->getContainer()->get(PathsInterface::class);
-        if (!UriComparator::existsLocally($uri, $this, $paths)) {
-            return $origPath;
-        }
-
-        //If file already loaded on CDN return
-        if ($this->isFileOnCdn($uri)) {
-            return $origPath;
-        }
-
-        //We're now ready to load path on CDN but let's remove query first
-        $path = $uri->getPath();
-        //If we haven't matched a cdn domain to this file yet then find one.
-        if (!isset($this->filePaths[$path])) {
-            $this->filePaths[$path] = $this->selectDomain($uri);
-        }
-
-        if ((string)$this->filePaths[$path] === '') {
-            return $origPath;
-        }
-
-        return $this->filePaths[$path];
-    }
-
-    public function getCdnDomains(): SplObjectStorage
-    {
-        $this->initialize();
-
-        return $this->domains;
-    }
-
-    public function isFileOnCdn(UriInterface $uri): bool
-    {
-        /** @var CdnDomain $cdnDomain */
-        foreach ($this->getCdnDomains() as $cdnDomain) {
-            if ($uri->getHost() === $cdnDomain->getUri()->getHost()) {
+        foreach ($this->cdnDomains as $domain) {
+            if ($domain->matches($path)) {
                 return true;
             }
         }
@@ -219,49 +196,19 @@ class Cdn implements ContainerAwareInterface
         return false;
     }
 
-    private function selectDomain(UriInterface $uri, int $depth = 1): UriInterface
+    public function getCdnDomains(): array
     {
-        //If no domain is matched to a configured file type then we'll just return the file
-        if ($depth > $this->domainsClone->count()) {
-            return $uri;
-        }
-
-        try {
-            $cdnDomain = $this->getCurrentDomain();
-        } catch (RuntimeException) {
-            return $uri;
-        }
-
-        $this->domainsClone->next();
-
-        if (preg_match("#\.{$cdnDomain->getFileExtRegexString()}$#i", $uri->getPath())) {
-           //Some CDNs like Cloudinary includes path to the CDN domain to be prepended to the asset
-            $uri = $uri->withPath(
-                Helper::appendTrailingSlash($cdnDomain->getUri()->getPath())
-                . Helper::removeLeadingSlash($uri->getPath())
-            );
-
-            return UriResolver::resolve($cdnDomain->getUri(), UriConverter::absToNetworkPathReference($uri));
-        } else {
-            return $this->selectDomain($uri, $depth + 1);
-        }
+        return $this->cdnDomains;
     }
 
-    private function getCurrentDomain(): CdnDomain
+    public function getCdnFileTypes(): array
     {
-        if ($this->domainsClone->count() == 0) {
-            throw new RuntimeException('No CDN domains found');
+        $extensions = [];
+
+        foreach ($this->cdnDomains as $cdnDomain) {
+            $extensions = array_merge($extensions, $cdnDomain->getExtensions());
         }
 
-        if (!$this->domainsClone->valid()) {
-            $this->domainsClone->rewind();
-        }
-
-        return $this->domainsClone->current();
-    }
-
-    public function reset(): void
-    {
-        $this->initialized = false;
+        return array_unique($extensions);
     }
 }

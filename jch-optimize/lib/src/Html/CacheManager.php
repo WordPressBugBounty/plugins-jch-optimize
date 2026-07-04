@@ -27,7 +27,6 @@ use Exception;
 use JchOptimize\Core\CacheObject;
 use JchOptimize\Core\Combiner;
 use JchOptimize\Core\Css\Callbacks\Dependencies\CriticalCssDependencies;
-use JchOptimize\Core\Css\Callbacks\Dependencies\CriticalCssDomainProfiler;
 use JchOptimize\Core\Css\CssProcessor;
 use JchOptimize\Core\Exception\ExceptionInterface;
 use JchOptimize\Core\Exception\PregErrorException;
@@ -40,19 +39,26 @@ use JchOptimize\Core\Html\CssLayout\CssLayoutPlanner;
 use JchOptimize\Core\Html\Elements\Link;
 use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\JsLayout\JsLayoutPlanner;
+use JchOptimize\Core\Html\OptimizeCssDelivery\OptimizeCssDeliveryCacheKeyPayload;
 use JchOptimize\Core\ImageAttributes;
 use JchOptimize\Core\PageCache\PageCache;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\Registry;
 use JchOptimize\Core\SerializableTrait;
+use JchOptimize\Core\Settings;
+use JchOptimize\Core\SystemUri\SystemUri;
 use Serializable;
 
 use function array_key_last;
 use function array_merge;
+use function array_key_exists;
 use function defined;
+use function hash;
 use function in_array;
 use function is_array;
+use function is_string;
+use function json_encode;
 use function str_starts_with;
 use function ucfirst;
 
@@ -77,7 +83,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         private Http2Preload $http2Preload,
         private HtmlProcessor $processor,
         private ImageAttributes $imageAttributes,
-        private ProfilerInterface $profiler,
+        private ProfilerInterface $jProfiler,
         private CssLayoutPlanner $cssLayoutPlanner,
         private JsLayoutPlanner $jsLayoutPlanner
     ) {
@@ -98,11 +104,11 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         $aCssLinksArray = $this->filesManager->aCss;
         $aJsLinksArray = $this->filesManager->aJs;
 
-        $section = $this->params->get('bottom_js', '0') == '1' ? 'body' : 'head';
+        $section = $this->params->isEnabled(Settings::BOTTOM_JS) ? 'body' : 'head';
 
-        if ($this->params->get('combine_files_enable', '1')) {
-            $bCombineCss = (bool)$this->params->get('css', 1);
-            $bCombineJs = (bool)$this->params->get('javascript', 1);
+        if ($this->params->isEnabled(Settings::COMBINE_FILES_ENABLE)) {
+            $bCombineCss = $this->params->isEnabled(Settings::CSS);
+            $bCombineJs = $this->params->isEnabled(Settings::JAVASCRIPT);
 
             if ($bCombineCss && !empty($aCssLinksArray[0])) {
                 $this->handleCss($aCssLinksArray);
@@ -124,12 +130,14 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         $cssFileInfos = [];
         $combinedByGroup = [];
         $cacheObjByGroup = [];
+        $dynamicCriticalCssByGroup = [];
+        $sensitiveDynamicCriticalCssByOrds = [];
         $sensitiveCacheObjByOrds = [];
         $belowFoldFontsEl = null;
         $reducedBundleEl = null;
 
-        $optimizeDelivery = $this->params->get('optimizeCssDelivery_enable', '0');
-        $reduceUnusedCss = $this->params->get('pro_reduce_unused_css', '0');
+        $optimizeDelivery = $this->params->isEnabled(Settings::OPTIMIZE_CSS_DELIVERY_ENABLE);
+        $reduceUnusedCss = $this->params->isEnabled(Settings::REDUCE_UNUSED_CSS);
 
         $cssTimeLine = $this->filesManager->cssTimeLine;
         $layoutPlanner = $this->cssLayoutPlanner->plan($cssTimeLine, $optimizeDelivery, $reduceUnusedCss);
@@ -140,6 +148,9 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
                     $fileInfo = new FileInfo(clone $item->node);
                     $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css', false, $hit);
                     $this->updateOptimizeCssDelivery($cacheObj, $item->node, $hit, false);
+                    if ($cacheObj->getDynamicCriticalCss() !== '') {
+                        $sensitiveDynamicCriticalCssByOrds[$item->ordinal] = $this->getDynamicCriticalCssEl($cacheObj);
+                    }
                     $sensitiveCacheObjByOrds[$item->ordinal] = $cacheObj;
                 }
             }
@@ -154,7 +165,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
             $this->combiner->setIsLastKey($isLastKey);
 
             $cssCacheObj = $this->getCombinedFiles($cssInfosArray, $cssCacheId, 'css', $isLastKey, $hit);
-            $element = $this->getElementFromCacheId($cssCacheId, $cssInfosArray[0], $cssCacheObj);
+            $element = $this->getElementFromCacheId($cssCacheId, $cssInfosArray, $cssCacheObj);
             $combinedByGroup[$cssLinksKey] = $element;
             $cacheObjByGroup[$cssLinksKey] = $cssCacheObj;
 
@@ -162,7 +173,10 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
             //the combined css file in the HTML
             if ($optimizeDelivery) {
                 $this->updateOptimizeCssDelivery($cssCacheObj, $element, $hit, $isLastKey);
-                $this->htmlManager->preloadStyleSheet($element, 'low');
+                if ($cssCacheObj->getDynamicCriticalCss() !== '') {
+                    $dynamicCriticalCssByGroup[$cssLinksKey] = $this->getDynamicCriticalCssEl($cssCacheObj);
+                }
+                $this->htmlManager->preloadStyleSheet($element);
                 if (JCH_PRO && $reduceUnusedCss) {
                     $cssCacheIds[] = $cssCacheId;
                 }
@@ -198,19 +212,14 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
             $layoutPlanner,
             $combinedByGroup,
             $cacheObjByGroup,
+            $dynamicCriticalCssByGroup,
             $sensitiveCacheObjByOrds,
+            $sensitiveDynamicCriticalCssByOrds,
             $belowFoldFontsEl,
             $reducedBundleEl
         );
 
-        $cssProfiler = $this->getContainer()->get(CriticalCssDomainProfiler::class);
-        $stats = $cssProfiler->snapshot();
-
-        if ($stats) {
-            $this->logger->debug(
-                'Critical CSS profiling: ' . json_encode($stats, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
-            );
-        }
+        !JCH_DEBUG ?: $this->jProfiler->stop('HandleCombineCss', true);
     }
 
     private function handleJs(array $aJsLinksArray, string $section): void
@@ -227,13 +236,15 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
                 $jsCacheObj = $this->getCombinedFiles($jsInfosArray, $sJsCacheId, 'js');
                 $combinedByGroup[$aJsLinksKey] = $this->getElementFromCacheId(
                     $sJsCacheId,
-                    $jsInfosArray[0],
+                    $jsInfosArray,
                     $jsCacheObj
                 );
             }
         }
 
         $this->htmlManager->applyJsPlan($layoutPlan, $combinedByGroup, $section);
+
+        !JCH_DEBUG ?: $this->jProfiler->stop('HandleCombineJs', true);
     }
 
     /**
@@ -246,8 +257,6 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         bool $isLastKey = false,
         ?bool &$hit = null
     ): CacheObject {
-        !JCH_DEBUG ?: $this->profiler->start('GetCombinedFiles - ' . $type);
-
         $aArgs = [$fileInfosArray, $isLastKey];
 
         /**
@@ -256,11 +265,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
          */
         $aFunction = [$this->combiner, 'get' . ucfirst($type) . 'Contents'];
 
-        $aCachedContents = $this->loadCache($aFunction, $aArgs, $id, $hit);
-
-        !JCH_DEBUG ?: $this->profiler->stop('GetCombinedFiles - ' . $type, true);
-
-        return $aCachedContents;
+        return $this->loadCache($aFunction, $aArgs, $id, $hit);
     }
 
     /**
@@ -295,18 +300,83 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         return $deps->getHtmlKey();
     }
 
+    protected function getOptimizeCssDeliveryCacheKeyPayload(
+        CacheObject $cssCacheObj,
+        bool $isLastKey
+    ): OptimizeCssDeliveryCacheKeyPayload {
+        /** @var CriticalCssDependencies $deps */
+        $deps = $this->getContainer()->get(CriticalCssDependencies::class);
+
+        return new OptimizeCssDeliveryCacheKeyPayload(
+            $isLastKey ? 'extract-and-post-process' : 'extract',
+            $this->hashString($cssCacheObj->getContents()),
+            $this->hashString($cssCacheObj->getImports()),
+            $this->hashString($cssCacheObj->getPotentialCriticalCssAtRules()),
+            $deps->getDomSignature(),
+            $this->getCriticalCssSettingsSignature(),
+            $this->getAssetRewriteEnvironmentSignature(),
+            $isLastKey ? [
+                'criticalCssAggregate' => $this->hashString($deps->getCriticalCssAggregate()),
+                'dynamicCriticalCssAggregate' => $this->hashString($deps->getDynamicCriticalCssAggregate()),
+                'potentialCriticalCssAtRules' => $this->hashString($deps->getPotentialCriticalCssAtRules()),
+            ] : []
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getCriticalCssSettingsSignature(): array
+    {
+        $settings = [
+            Settings::OPTIMIZE_CSS_DELIVERY_ENABLE,
+            Settings::REDUCE_UNUSED_CSS,
+            Settings::DYNAMIC_SELECTORS,
+            Settings::DYNAMIC_CSS_SELECTORS,
+            Settings::LCP_IMAGES_ENABLE,
+            Settings::LCP_IMAGES,
+            Settings::LCP_IMAGES_MOBILE,
+            Settings::LCP_IMAGES_DESKTOP,
+            Settings::LOAD_AVIF_WEBP_IMAGES,
+            Settings::LOAD_WEBP_IMAGES,
+            Settings::LOAD_AVIF_IMAGES,
+            Settings::CDN_SCHEME,
+            Settings::CUSTOMCDNEXTENSIONS,
+        ];
+
+        $signature = [];
+
+        foreach ($settings as $setting) {
+            $signature[$setting] = $this->params->get($setting);
+        }
+
+        return $signature;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function getAssetRewriteEnvironmentSignature(): array
+    {
+        $currentUri = SystemUri::currentUri();
+
+        return [
+            'scheme' => $currentUri->getScheme(),
+            'authority' => $currentUri->getAuthority(),
+        ];
+    }
+
+    private function hashString(string $value): string
+    {
+        return hash('sha256', $value);
+    }
+
     public function getAppendedFiles(array $ids, array $fileInfos, ?string &$id, string $type = 'js'): CacheObject
     {
-        !JCH_DEBUG ?: $this->profiler->start('GetAppendedFiles');
-
         $args = [$ids, $fileInfos, $type];
         $function = [$this->combiner, 'appendFiles'];
 
-        $cachedContents = $this->loadCache($function, $args, $id);
-
-        !JCH_DEBUG ?: $this->profiler->stop('GetAppendedFiles', true);
-
-        return $cachedContents;
+        return $this->loadCache($function, $args, $id);
     }
 
     /**
@@ -315,7 +385,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
     public function handleImgAttributes(): void
     {
         if (!empty($this->processor->images)) {
-            !JCH_DEBUG ?: $this->profiler->start('AddImgAttributes');
+            !JCH_DEBUG ?: $this->jProfiler->start('AddImgAttributes');
 
             try {
                 $aImgAttributes = $this->loadCache([
@@ -329,9 +399,9 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
             if (!empty($aImgAttributes)) {
                 $this->htmlManager->setImgAttributes($aImgAttributes);
             }
-        }
 
-        !JCH_DEBUG ?: $this->profiler->stop('AddImgAttributes', true);
+            !JCH_DEBUG ?: $this->jProfiler->stop('AddImgAttributes', true);
+        }
     }
 
     public function getCachedImgAttributes(array $images): array
@@ -339,17 +409,21 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         return $this->imageAttributes->getImageAttributes($images);
     }
 
-    private function getElementFromCacheId(string $cacheId, FileInfo $fileInfo, CacheObject $cacheObj): Link|Script
+
+    /**
+     * @param FileInfo[] $fileInfos
+     */
+    private function getElementFromCacheId(string $cacheId, array $fileInfos, CacheObject $cacheObj): Link|Script
     {
-        $type = $fileInfo->getType();
+        $type = $fileInfos[0]->getType();
         $uri = $this->htmlManager->buildUrl($cacheId, $type, $cacheObj);
 
         /** @see HtmlManager::getNewCssLink() */
         /** @see HtmlManager::getNewJsLink() */
         $node = $this->htmlManager->{'getNew' . ucfirst($type) . 'Link'}($uri);
 
-        if (!$this->params->get('combine_files', '0')) {
-            $el = $fileInfo->getElement();
+        if (!$this->params->isEnabled(Settings::COMBINE_FILES)) {
+            $el = $fileInfos[0]->getElement();
 
             if ($el instanceof HtmlElementInterface) {
                 foreach ($el->getAttributes() as $attr) {
@@ -358,7 +432,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
 
                     if (
                         in_array($name, ['id', 'class', 'nonce'])
-                        || (str_starts_with('data-', $name))
+                        || str_starts_with($name, 'data-')
                     ) {
                         $node->attribute($name, $value);
                     }
@@ -366,7 +440,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
             }
         }
 
-        return $this->htmlManager->addDataFileToElement($node, $fileInfo);
+        return $this->htmlManager->addDataFileToElement($node, $fileInfos);
     }
 
     private function handleHttp2Preloads(CacheObject $cssCacheObj): void
@@ -442,16 +516,16 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         $cssProcessor = $this->getContainer()->get(CssProcessor::class);
         $cssProcessor->setCacheObj($cssCacheObj);
         $cssProcessor->setIsLastKey($isLastKey);
-        $htmlKey = $this->getHtmlKey();
+        $keyPayload = $this->getOptimizeCssDeliveryCacheKeyPayload($cssCacheObj, $isLastKey);
 
         $function = [$this, 'updateCriticalCss'];
-        $args = [$element, $cssProcessor, $htmlKey];
-        $criticalCssId = $this->callbackCache->generateKey($function, $args);
-        $cssCacheObj->setCriticalCssId($criticalCssId);
+        $args = [$element, $cssProcessor, $keyPayload];
+        $inputCssId = $keyPayload->toCacheId();
+        $cssCacheObj->setCriticalCssId($inputCssId);
 
         if ($cssPreviouslyCached) {
             /** @var CacheObject $criticalCssObj */
-            $criticalCssObj = $this->loadCache($function, $args, $id, $criticalCssAlreadyExisted);
+            $criticalCssObj = $this->loadCriticalCssCache($inputCssId, $function, $args, $criticalCssAlreadyExisted);
 
             if ($criticalCssAlreadyExisted) {
                 $this->getContainer()->get(CriticalCssDependencies::class)
@@ -462,20 +536,24 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
 
             $cssCacheObj->setCriticalCss($criticalCssObj->getImports() . $criticalCssObj->getCriticalCss());
             $cssCacheObj->setDynamicCriticalCss($criticalCssObj->getDynamicCriticalCss());
+            $cssCacheObj->setCriticalCssId($criticalCssObj->getCriticalCssId());
         } else {
-            $this->callbackCache->getStorage()->setItem($criticalCssId, [$cssCacheObj]);
-            $this->tagStorage($criticalCssId);
+            $criticalCssAlreadyExisted = false;
         }
 
         if ($isLastKey) {
             $cssProcessor->postProcessCriticalCss();
+        }
+
+        if (!$criticalCssAlreadyExisted) {
+            $this->storeCriticalCssOutput($inputCssId, $cssCacheObj);
         }
     }
 
     public function updateCriticalCss(
         HtmlElementInterface $element,
         CssProcessor $cssProcessor,
-        string $htmlKey
+        OptimizeCssDeliveryCacheKeyPayload $keyPayload
     ): CacheObject {
         $cssProcessor->setCssInfos(new FileInfo($element));
         $this->getContainer()->get(CriticalCssDependencies::class)
@@ -485,13 +563,119 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         return $cssProcessor->getCacheObj();
     }
 
+    /**
+     * @throws RuntimeException
+     */
+    private function loadCriticalCssCache(
+        string $id,
+        callable $function,
+        array $args,
+        ?bool &$hit = null
+    ): mixed {
+        try {
+            $storage = $this->callbackCache->getStorage();
+            $hit = $storage->hasItem($id);
+
+            if ($hit) {
+                $cached = $storage->getItem($id);
+                $cached = $this->resolveCriticalCssAlias($cached);
+                $storage->touchItem($id);
+                $this->tagStorage($id);
+
+                $cacheObj = $this->extractCriticalCssCacheObject($cached);
+
+                if ($cacheObj instanceof CacheObject) {
+                    return $cacheObj;
+                }
+
+                $hit = false;
+            }
+
+            return $function(...$args);
+        } catch (Exception | LaminasCacheExceptionInterface $e) {
+            throw new RuntimeException('Error creating critical CSS cache: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    private function storeCriticalCssOutput(string $inputId, CacheObject $cacheObj): void
+    {
+        try {
+            $contentId = $this->getCriticalCssOutputId($cacheObj);
+            $cacheObj->setCriticalCssId($contentId);
+            $storage = $this->callbackCache->getStorage();
+
+            if (!$storage->hasItem($contentId)) {
+                $storage->setItem($contentId, [$cacheObj]);
+            }
+
+            $storage->setItem($inputId, ['alias' => $contentId]);
+            $this->tagStorage($contentId);
+            $this->tagStorage($inputId);
+        } catch (Exception | LaminasCacheExceptionInterface $e) {
+            throw new RuntimeException('Error storing critical CSS cache: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * @throws LaminasCacheExceptionInterface
+     */
+    private function resolveCriticalCssAlias(mixed $cached): mixed
+    {
+        if (!is_array($cached) || !isset($cached['alias']) || !is_string($cached['alias'])) {
+            return $cached;
+        }
+
+        $contentId = $cached['alias'];
+        $storage = $this->callbackCache->getStorage();
+        if (!$storage->hasItem($contentId)) {
+            return null;
+        }
+
+        $content = $storage->getItem($contentId);
+        $storage->touchItem($contentId);
+        $this->tagStorage($contentId);
+
+        return $content;
+    }
+
+    private function extractCriticalCssCacheObject(mixed $cached): ?CacheObject
+    {
+        if ($cached instanceof CacheObject) {
+            return $cached;
+        }
+
+        if (is_array($cached) && ($cached[0] ?? null) instanceof CacheObject) {
+            return $cached[0];
+        }
+
+        return null;
+    }
+
+    private function getCriticalCssOutputId(CacheObject $cacheObj): string
+    {
+        $payload = [
+            'version' => 1,
+            'imports' => $cacheObj->getImports(),
+            'criticalCss' => $cacheObj->getCriticalCss(),
+            'dynamicCriticalCss' => $cacheObj->getDynamicCriticalCss(),
+            'potentialCriticalCssAtRules' => $cacheObj->getPotentialCriticalCssAtRules(),
+            'belowFoldFontsKeyFrame' => $cacheObj->getBelowFoldFontsKeyFrame(),
+            'http2Preloads' => $cacheObj->getHttp2Preloads(),
+        ];
+
+        return 'ocd_content_' . hash('sha256', json_encode($payload, JSON_UNESCAPED_SLASHES) ?: '');
+    }
+
     private function getBelowFoldFontsKeyFrame(CacheObject $cssCacheObj): Link
     {
         $fileInfo = $this->getBelowFoldFontsFileInfo($cssCacheObj);
         $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css');
         $url = $this->htmlManager->buildUrl($id, 'css', $cacheObj);
         $link = $this->htmlManager->getNewCssLink($url);
-        $this->htmlManager->preloadStyleSheet($link, 'low');
+        $this->htmlManager->preloadStyleSheet($link);
 
         return $link;
     }
@@ -504,5 +688,20 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         $fileInfo->setAlreadyProcessed(true);
 
         return $fileInfo;
+    }
+
+    private function getDynamicCriticalCssEl(CacheObject $cssCacheObj): Link
+    {
+        $style = HtmlElementBuilder::style()
+            ->addChild($cssCacheObj->getDynamicCriticalCss());
+        $fileInfo = new FileInfo($style);
+        $fileInfo->setAlreadyProcessed(true);
+
+        $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css');
+        $url = $this->htmlManager->buildUrl($id, 'css', $cacheObj);
+        $link = $this->htmlManager->getNewCssLink($url);
+        $this->htmlManager->preloadStyleSheet($link);
+
+        return $link;
     }
 }

@@ -13,29 +13,36 @@
 
 namespace JchOptimize\Core\Uri;
 
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUri;
 
+use function rawurldecode;
 use function str_replace;
 
 final class UriConverter
 {
-    public static function uriToFilePath(UriInterface $uri, PathsInterface $pathsUtils, Cdn $cdn): string
+    public static function uriToFilePath(UriInterface $uri, PathsInterface $paths): string
     {
         $resolvedUri = UriResolver::resolve(SystemUri::currentUri(), $uri);
+        $normalizedUri = UriNormalizer::systemUriNormalize($resolvedUri);
+        $root = Helper::appendTrailingSlash($paths->rootPath());
 
-        $path = str_replace(
-            array_map(fn ($domain) => (string)$domain, Utils::originDomains($pathsUtils, $cdn)),
-            Helper::appendTrailingSlash($pathsUtils->rootPath()),
-            (string)$resolvedUri->withQuery('')->withFragment('')
-        );
+        $basePath = Helper::removeTrailingSlash(SystemUri::homePagePathReference($paths));
+        $uriPath = $normalizedUri->getPath();
+
+        if ($basePath !== '' && str_starts_with($uriPath, $basePath)) {
+            $uriPath = substr($uriPath, strlen($basePath));
+        }
+
+        $path = $root . Helper::removeLeadingSlash(rawurldecode($uriPath));
 
         //convert all directory to unix style
-        return strtr(rawurldecode($path), '\\', '/');
+        return strtr($path, '\\', '/');
     }
 
     public static function absToNetworkPathReference(UriInterface $uri): UriInterface

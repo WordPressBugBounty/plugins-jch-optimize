@@ -16,6 +16,7 @@ namespace JchOptimize\Core\Service\Provider;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
 use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
+use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Pattern\CallbackCache;
 use _JchOptimizeVendor\V91\Laminas\Cache\Pattern\CaptureCache;
 use _JchOptimizeVendor\V91\Laminas\Cache\Pattern\PatternOptions;
@@ -26,6 +27,7 @@ use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\Filesystem;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\Memcached;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\Redis;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\IterableInterface;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Plugin\ExceptionHandler;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
 use _JchOptimizeVendor\V91\Laminas\EventManager\LazyListener;
@@ -47,12 +49,18 @@ use Throwable;
 use function defined;
 use function file_exists;
 use function max;
-use function md5;
+use function ucfirst;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
 class LaminasCache implements ServiceProviderInterface
 {
+    private array $adapterStatus = [];
+
+    private bool $connectionError = false;
+
+    private ?Container $laminasCacheContainer = null;
+
     public function register(Container $container): void
     {
         $container->share(StorageInterface::class, [$this, 'getStorageInterfaceService']);
@@ -78,7 +86,7 @@ class LaminasCache implements ServiceProviderInterface
             'preProcessHtml',
             new LazyListener([
                 'listener' => ClearExpiredByFactor::class,
-                'method' => 'clearExpiredByFactor',
+                'method'   => 'clearExpiredByFactor',
             ], $container)
         );
     }
@@ -98,44 +106,82 @@ class LaminasCache implements ServiceProviderInterface
 
     private function getCacheAdapter(Container $container, string $adapter): StorageInterface
     {
-        if ($adapter == 'filesystem') {
-            Helper::createCacheFolder($container);
+        // If we already know this adapter failed, go straight to filesystem
+        if (($this->adapterStatus[$adapter] ?? null) === false && $adapter !== 'filesystem') {
+            $adapter = 'filesystem';
         }
 
-        $laminasContainer = CacheConfigurationContainerFactory::create($container);
-
         try {
-            //if adapter is blackhole we create that manually
-            if ($adapter == 'blackhole') {
-                $cache = new BlackHole();
-            } else {
-                $factory = new StorageCacheAbstractServiceFactory();
-                /** @var StorageInterface $cache */
-                $cache = $factory($laminasContainer, $adapter);
-                $cache->getOptions()
-                      ->setNamespace($container->get(CacheInterface::class)->getGlobalCacheNamespace());
-                //Let's make sure we can connect
-                $cache->addItem(md5('__ITEM__'), '__ITEM__');
+            $cache = $this->createAdapter($container, $adapter);
+
+            // Only test connection once per adapter
+            if ($adapter !== 'filesystem' && !isset($this->adapterStatus[$adapter])) {
+                $this->testAdapterConnection($cache);
+                $this->adapterStatus[$adapter] = true;
             }
 
             return $cache;
         } catch (Throwable $e) {
-            $logger = $container->get(LoggerInterface::class);
-            $message = 'Error in JCH Optimize retrieving configured storage adapter with message: ' . $e->getMessage();
+            $this->adapterStatus[$adapter] = false;
+            $this->connectionError = true;
 
-            if ($adapter != 'filesystem') {
+            $logger = $container->get(LoggerInterface::class);
+
+            $message = 'Error in JCH Optimize retrieving ' . ucfirst($adapter) . ' storage adapter with message: '
+                       . $e->getMessage();
+
+            if ($adapter !== 'filesystem') {
                 $message .= ': Using the filesystem storage instead';
             }
 
             $logger->error($message);
-
             $container->get(UtilityInterface::class)->publishAdminMessages($message, 'error');
 
-            if ($adapter != 'filesystem') {
-                return $this->getCacheAdapter($container, 'filesystem');
+            if ($adapter === 'filesystem') {
+                throw new Exception\RuntimeException($message);
             }
 
-            throw new Exception\RuntimeException($message);
+            // fallback without recursion loop risk
+            return $this->getCacheAdapter($container, 'filesystem');
+        }
+    }
+
+    private function createAdapter(Container $container, string $adapter): StorageInterface
+    {
+        if ($adapter === 'filesystem') {
+            Helper::createCacheFolder($container);
+        }
+
+        $laminasContainer = $this->laminasCacheContainer ??= CacheConfigurationContainerFactory::create($container);
+        $factory = new StorageCacheAbstractServiceFactory();
+
+        /** @var StorageInterface $cache */
+        $cache = $factory($laminasContainer, $adapter);
+        $cache->getOptions()
+              ->setNamespace($container->get(CacheInterface::class)->getGlobalCacheNamespace());
+
+        return $cache;
+    }
+
+    /**
+     * @throws ExceptionInterface
+     */
+    private function testAdapterConnection(StorageInterface $cache): void
+    {
+        foreach ($cache->getPluginRegistry() as $plugin) {
+            if ($plugin instanceof ExceptionHandler) {
+                $options = $plugin->getOptions();
+                $throwException = $options->getThrowExceptions();
+
+                $options->setThrowExceptions(true);
+
+                try {
+                    $cache->addItem('__jch_test__', '__jch_test__');
+                } finally {
+                    $options->setThrowExceptions($throwException);
+                }
+                break;
+            }
         }
     }
 

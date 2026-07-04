@@ -17,24 +17,9 @@ defined('_JCH_EXEC') or die('Restricted Access');
 
 <!-- Header row -->
 <tr>
-    <th scope="col">
+    <th scope="col" class="jch-page-cache-check">
         <input type="checkbox" class="form-check-input" id="check-all" data-bs-toggle="tooltip"
-               title="Select all items">
-        <script>
-            document.getElementById('check-all').addEventListener('click', function (event) {
-                const checkboxes = document.querySelectorAll('input[name="cid[]"]')
-                if (this.checked) {
-                    checkboxes.forEach((checkbox) => {
-                        checkbox.checked = 'checked'
-                    })
-                } else {
-                    checkboxes.forEach((checkbox) => {
-                        checkbox.checked = ''
-                    })
-                }
-
-            })
-        </script>
+               title="<?= esc_attr__('Select all items', 'jch-optimize') ?>">
     </th>
     <th scope="col">
         <?= __('Last modified time', 'jch-optimize') ?>

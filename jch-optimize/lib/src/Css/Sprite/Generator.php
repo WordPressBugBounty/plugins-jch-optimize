@@ -21,7 +21,6 @@ use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Exception;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Registry;
 use JchOptimize\Core\Uri\Utils;
 
@@ -45,7 +44,6 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
     public function __construct(
         private Registry $params,
         private PathsInterface $paths,
-        private ProfilerInterface $profiler,
         private ?Controller $spriteController
     ) {
     }
@@ -85,8 +83,6 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
      */
     public function processCssUrls(string $css, bool $isBackend = false): array
     {
-        JCH_DEBUG ? $this->profiler->start('ProcessCssUrls') : null;
-
         $aRegexStart = array();
         $aRegexStart[0] = '
                         #(?:{
@@ -184,8 +180,6 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
             return $aImages;
         }
 
-        JCH_DEBUG ? $this->profiler->stop('ProcessCssUrls', true) : null;
-
         return $aMatches;
     }
 
@@ -199,8 +193,6 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
      */
     public function generateSprite(array $matches): array
     {
-        JCH_DEBUG ? $this->profiler->start('GenerateSprite') : null;
-
         $aDeclaration = $matches[0];
         $aImages = $matches[1];
 
@@ -243,8 +235,6 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
                 $aSearch['replacements'][] = $sReplacement;
             }
         }
-
-        JCH_DEBUG ? $this->profiler->stop('GenerateSprite', true) : null;
 
         return $aSearch;
     }

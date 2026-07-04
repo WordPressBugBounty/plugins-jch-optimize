@@ -34,7 +34,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method string|false getNomodule()
  * @method string|false getNonce()
  * @method string|false getReferrerpolicy()
- * @method UriInterface|false getSrc()
+ * @method UriInterface|string|false getSrc()
  * @method string|false getType()
  */
 final class Script extends BaseElement

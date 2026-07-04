@@ -39,6 +39,11 @@ class Registry extends \_JchOptimizeVendor\V91\Joomla\Registry\Registry
         return Helper::getArray($this->get($setting));
     }
 
+    public function getString($setting): string
+    {
+        return (string)$this->get($setting);
+    }
+
     public function isEnabled($setting): bool
     {
         return $this->getBool($setting);

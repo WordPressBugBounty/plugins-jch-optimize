@@ -27,10 +27,10 @@ use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Contracts\WillEnqueueAssets;
 use JchOptimize\WordPress\Controller\PageCache;
 use JchOptimize\WordPress\ControllerResolver;
-use JchOptimize\WordPress\Html\Helper;
-use JchOptimize\WordPress\Html\Renderer\Section;
-use JchOptimize\WordPress\Html\Renderer\Setting;
-use JchOptimize\WordPress\Html\TabSettings;
+use JchOptimize\WordPress\Admin\Settings\ControlRenderer;
+use JchOptimize\WordPress\Admin\Settings\SectionCallbacks;
+use JchOptimize\WordPress\Admin\Settings\FieldCallbacks;
+use JchOptimize\WordPress\Admin\Settings\ConfigurationSchema;
 use JetBrains\PhpStorm\NoReturn;
 
 use function __;
@@ -211,9 +211,9 @@ HTML;
         wp_enqueue_style('jch-admin');
         wp_enqueue_style('jch-fonts');
         //wp_enqueue_style('jch-choices-base');
-        wp_enqueue_style('jch-wordpress');
         wp_enqueue_style('jch-dashicons-wordpress');
         wp_enqueue_style('jch-dashicons');
+        wp_enqueue_style('jch-wordpress');
 
         wp_enqueue_script('jch-platform-wordpress');
         wp_enqueue_script('jch-bootstrap');
@@ -235,7 +235,7 @@ HTML;
         wp_register_style('jch-admin', JCH_PLUGIN_URL . 'media/core/css/admin.css', [], JCH_VERSION);
         wp_register_style('jch-fonts', 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css');
         //wp_register_style('jch-choices-base', JCH_PLUGIN_URL . 'media/choices.js/styles/base.css', [], JCH_VERSION);
-        wp_register_style('jch-wordpress', JCH_PLUGIN_URL . 'media/css/wordpress.css', [], JCH_VERSION);
+        wp_register_style('jch-wordpress', JCH_PLUGIN_URL . 'media/css/wordpress.css', ['jch-dashicons'], JCH_VERSION);
         wp_register_style(
             'jch-dashicons-wordpress',
             JCH_PLUGIN_URL . 'media/css/dashicons-wordpress.css',
@@ -301,11 +301,11 @@ JS;
         wp_add_inline_script('jch-bootstrap', $popoverJs);
 
         /** @psalm-var array<string, array<string, array{0:string, 1:string, 2?:bool}>> $aSettingsArray */
-        $aSettingsArray = TabSettings::getSettingsArray();
+        $aSettingsArray = ConfigurationSchema::getSettingsArray();
 
         foreach ($aSettingsArray as $section => $aSettings) {
             add_settings_section('jch-optimize_' . $section . '_section', '', [
-                Section::class,
+                SectionCallbacks::class,
                 $section
             ], 'jchOptimizeOptionsPage');
 
@@ -314,7 +314,7 @@ JS;
                 list($title, $description, $new, $class) = array_pad($args, 4, false);
 
                 $id = 'jch-optimize_' . $setting;
-                $title = Helper::description($title, $description, $new);
+                $title = ControlRenderer::description($title, $description, $new);
                 $args = [];
 
                 if ($class !== false) {
@@ -322,7 +322,7 @@ JS;
                 }
 
                 add_settings_field($id, $title, [
-                    Setting::class,
+                    FieldCallbacks::class,
                     $setting
                 ], 'jchOptimizeOptionsPage', 'jch-optimize_' . $section . '_section', $args);
             }

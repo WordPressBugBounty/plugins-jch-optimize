@@ -2,10 +2,10 @@
 
 Contributors: codealfa
 Tags: performance, pagespeed, cache, optimize, seo
-Tested up to: 6.9
-Stable tag: 5.1.4
+Tested up to: 7.0
+Stable tag: 6.0.0
 License: GPLv3 or later
-Requires at least: 6.5.0
+Requires at least: 6.7.0
 Requires PHP: 8.0
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -79,6 +79,21 @@ The combined files are accessed by the browser via a jscss.php file in the `/wp-
 Simply deactivate or uninstall the plugin to reverse any changes it has made. The plugin doesn't modify any existing file or code but merely manipulates the HTML before it is sent to the browser. Any apparent persistent change after the plugin is deactivated is due to caching so ensure to flush all your WordPress, third party or browser cache.
 
 == Changelog ==
+= 6.0.0 =
+* Redesigned the Dashboard, Configurations, Page Cache and Optimize Images admin pages for the updated WordPress 7.0 admin UI.
+* Updated WordPress compatibility metadata to test up to WordPress 7.0 and require at least WordPress 6.7.
+* Added dashboard optimization snapshot.
+* Added new Dynamic CSS Selectors setting.
+* Added Cloudflare development mode edit support.
+* Re-added Smart Combine optimized bundling for Pro.
+* Improved Optimize CSS Delivery, including dynamic selector handling, pseudo-element support, dynamic hydration scheduling, cache-key stability and stale cache alias handling.
+* Improved image optimization and LCP handling, including responsive image width configuration, auto-LCP lazy-load cleanup, retry diagnostics and websocket disconnect handling.
+* Refactored page cache architecture and improved page cache list output, cache adapter error messaging and page URL escaping.
+* Improved URI handling and validation, including malformed server values, URI candidate transformations and HTTP_HOST hardening.
+* [MEDIUM] Fixed JavaScript Configure Helper issues with Smart Combine and container setup.
+* [MEDIUM] Fixed lazy-load CSS empty URL handling, multiline URL attributes, failed external combine assets and scoped Bootstrap source map handling.
+* [LOW] Fixed Bootstrap toggle focus styling, dashboard icon CSS, dynamic selector detection and Optimize CSS Delivery excluded CSS handling.
+
 = 5.1.4 =
 * [HIGH] Fixed issue with plugin sometimes mutating .htaccess files causing errors on some servers.
 * More Bootstrap usage on Configurations page.

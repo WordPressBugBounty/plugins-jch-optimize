@@ -19,6 +19,8 @@ use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use CodeAlfa\Minify\Html;
+use JchOptimize\Core\Debug\JchProfiler;
+use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Exception\ExceptionInterface;
 use JchOptimize\Core\Html\CacheManager;
 use JchOptimize\Core\Html\HtmlManager;
@@ -30,7 +32,11 @@ use JchOptimize\Core\Preloads\Http2Preload;
 use function defined;
 use function ini_get;
 use function ini_set;
+use function json_encode;
 use function version_compare;
+
+use const JSON_PRETTY_PRINT;
+use const JSON_UNESCAPED_SLASHES;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -54,7 +60,7 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
         private CacheManager $cacheManager,
         private HtmlManager $htmlManager,
         private Http2Preload $http2Preload,
-        private ProfilerInterface $profiler,
+        private ProfilerInterface $jProfiler,
         private UtilityInterface $utility
     ) {
         $this->jit = ini_get('pcre.jit');
@@ -75,7 +81,7 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
 
     public function process(string $html): string
     {
-        !JCH_DEBUG ?: $this->profiler->start('Process', true);
+        !JCH_DEBUG ?: $this->jProfiler->start('Process', true);
 
         try {
             $this->htmlProcessor->setHtml($html);
@@ -93,13 +99,25 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
 
             $optimizedHtml = $this->minifyHtml($this->htmlProcessor->getHtml());
 
-            !JCH_DEBUG ?: $this->profiler->stop('Process', true);
+            !JCH_DEBUG ?: $this->jProfiler->stop('Process', true);
 
-            !JCH_DEBUG ?: $this->profiler->attachProfiler($optimizedHtml, $this->htmlProcessor->isAmpPage);
+            !JCH_DEBUG ?: $this->jProfiler->attachProfiler($optimizedHtml, $this->htmlProcessor->isAmpPage);
         } catch (ExceptionInterface $e) {
             $this->logger->error((string)$e);
 
             $optimizedHtml = $html;
+        }
+
+        $profiler = $this->getContainer()->get(JchProfilerInterface::class);
+
+        if ($profiler instanceof JchProfiler) {
+            $stats = $profiler->snapshot();
+
+            if ($stats) {
+                $this->logger?->debug(
+                    json_encode($stats, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
+                );
+            }
         }
 
         ini_set('pcre.jit', (string)$this->jit);
@@ -111,32 +129,34 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
      * If parameter is set will minify HTML before sending to browser;
      * Inline CSS and JS will also be minified if respective parameters are set
      *
-     * @param   string  $html
+     * @param string $html
      *
      * @return string                       Optimized HTML
      */
     public function minifyHtml(string $html): string
     {
-        !JCH_DEBUG ?: $this->profiler->start('MinifyHtml');
+        !JCH_DEBUG ?: $this->jProfiler->start('MinifyHtml');
 
-
-        if ($this->params->get('combine_files_enable', '1') && $this->params->get('html_minify', 0)) {
-            $aOptions = array();
+        if (
+            $this->params->get('combine_files_enable', '1')
+            && $this->params->get('html_minify', 0)
+        ) {
+            $options = [];
 
             if ($this->params->get('css_minify', 0)) {
-                $aOptions['cssMinifier'] = array('CodeAlfa\Minify\Css', 'optimize');
+                $options['cssMinifier'] = array('CodeAlfa\Minify\Css', 'optimize');
             }
 
             if ($this->params->get('js_minify', 0)) {
-                $aOptions['jsMinifier'] = array('CodeAlfa\Minify\Js', 'optimize');
+                $options['jsMinifier'] = array('CodeAlfa\Minify\Js', 'optimize');
             }
 
-            $aOptions['jsonMinifier'] = array('CodeAlfa\Minify\Json', 'optimize');
-            $aOptions['minifyLevel'] = $this->params->get('html_minify_level', 0);
-            $aOptions['isXhtml'] = Helper::isXhtml($html);
-            $aOptions['isHtml5'] = Helper::isHtml5($html);
+            $options['jsonMinifier'] = array('CodeAlfa\Minify\Json', 'optimize');
+            $options['minifyLevel'] = $this->params->get('html_minify_level', 0);
+            $options['isXhtml'] = Helper::isXhtml($html);
+            $options['isHtml5'] = Helper::isHtml5($html);
 
-            $htmlMin = Html::optimize($html, $aOptions);
+            $htmlMin = Html::optimize($html, $options);
 
             if ($htmlMin == '') {
                 $this->logger->error('Error while minifying HTML');
@@ -145,9 +165,9 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
             }
 
             $html = $htmlMin;
-
-            !JCH_DEBUG ?: $this->profiler->stop('MinifyHtml', true);
         }
+
+        !JCH_DEBUG ?: $this->jProfiler->stop('MinifyHtml', true);
 
         return $html;
     }

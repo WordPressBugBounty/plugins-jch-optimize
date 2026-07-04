@@ -24,7 +24,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method string|false getReadonly()
  * @method string|false getRequired()
  * @method string|false getHeight()
- * @method UriInterface|false getSrc()
+ * @method UriInterface|string|false getSrc()
  * @method string|false getType()
  * @method string|false getWidth()
  */

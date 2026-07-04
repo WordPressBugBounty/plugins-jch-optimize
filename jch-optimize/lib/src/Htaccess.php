@@ -13,7 +13,6 @@
 
 namespace JchOptimize\Core;
 
-use JchOptimize\Core\Exception\FileNotFoundException;
 use JchOptimize\Core\Platform\PathsInterface;
 use RuntimeException;
 use Throwable;
@@ -37,8 +36,14 @@ abstract class Htaccess
         array $lineDelimiters,
         string $position = 'prepend'
     ): bool {
+        $file = self::getHtaccessFile($pathsUtils);
+
+        if (!file_exists($file)) {
+            throw new Exception\FileNotFoundException('Htaccess file doesn\'t exist');
+        }
+
         return self::withLockedHtaccess(
-            $pathsUtils,
+            $file,
             [self::class, 'updateHtaccessContent'],
             $lineDelimiters,
             $directives,
@@ -94,7 +99,11 @@ abstract class Htaccess
      */
     public static function cleanHtaccess(PathsInterface $pathsUtils, array $lineDelimiters): void
     {
-        self::withLockedHtaccess($pathsUtils, [self::class, 'cleanHtaccessContents'], $lineDelimiters);
+        $file = self::getHtaccessFile($pathsUtils);
+
+        if (file_exists($file)) {
+            self::withLockedHtaccess($file, [self::class, 'cleanHtaccessContents'], $lineDelimiters);
+        }
     }
 
     private static function cleanHtaccessContents(string $existingContents, array $delimiters): string
@@ -104,6 +113,11 @@ abstract class Htaccess
         $regex = "#[\r\n]*?\s*?{$delimiter0}.*?{$delimiter1}\s*[\r\n]*?#s";
 
         $cleaned = preg_replace($regex, PHP_EOL . PHP_EOL, $existingContents, -1, $count);
+
+        if ($cleaned === null) {
+            return $existingContents;
+        }
+
         $cleaned = preg_replace("/\R{3,}/", PHP_EOL . PHP_EOL, $cleaned);
 
         if ($cleaned === null) {
@@ -117,17 +131,12 @@ abstract class Htaccess
      * @throws Throwable
      */
     private static function withLockedHtaccess(
-        PathsInterface $pathsUtils,
+        string $file,
         callable $callback,
         array $delimiters,
         ?string $directives = null,
         ?string $position = null
     ): bool {
-        $file = self::getHtaccessFile($pathsUtils);
-        if (!file_exists($file)) {
-            throw new Exception\FileNotFoundException('Htaccess file doesn\'t exist');
-        }
-
         $fp = fopen($file, 'c+');
         if ($fp === false) {
             throw new Exception\FileNotFoundException('Htaccess File not writable');

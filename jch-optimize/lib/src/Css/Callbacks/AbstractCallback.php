@@ -17,10 +17,10 @@ use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use JchOptimize\Core\CacheObject;
-use JchOptimize\Core\Css\Callbacks\Dependencies\CriticalCssDomainProfiler;
 use JchOptimize\Core\Css\Components\NestingAtRule;
 use JchOptimize\Core\Css\CssComponents;
 use JchOptimize\Core\Css\Parser;
+use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Exception\InvalidArgumentException;
 use JchOptimize\Core\Exception\PregErrorException;
 use JchOptimize\Core\Exception\PropertyNotFoundException;
@@ -54,17 +54,18 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
     protected CacheObject $cacheObject;
 
+    protected JchProfilerInterface $profiler;
+
     private FileInfo|null $cssInfo = null;
 
     private array $supportedComponents;
-
-    private ?CriticalCssDomainProfiler $profiler = null;
 
     private string $conditionalAtRulesRegex;
 
     public function __construct(Container $container, protected Registry $params)
     {
         $this->container = $container;
+        $this->profiler = $container->get(JchProfilerInterface::class);
         $this->cacheObject = new CacheObject();
         $this->supportedComponents = $this->supportedCssComponents();
         $this->conditionalAtRulesRegex = '^@(?:' . implode('|', $this->conditionalAtRules) . ')';
@@ -73,13 +74,6 @@ abstract class AbstractCallback implements ContainerAwareInterface
     public function setCssInfo(FileInfo $cssInfo): static
     {
         $this->cssInfo = $cssInfo;
-
-        return $this;
-    }
-
-    public function setProfiler(?CriticalCssDomainProfiler $profiler): static
-    {
-        $this->profiler = $profiler;
 
         return $this;
     }
@@ -103,10 +97,7 @@ abstract class AbstractCallback implements ContainerAwareInterface
         }
 
         if (preg_match("#{$this->conditionalAtRulesRegex}#", $matches[0])) {
-            $n = 'nesting_at_rule_load';
-            $this->profiler?->start($n);
             $nestingAtRule = NestingAtRule::loadFromMatch($matches);
-            $this->profiler?->stop($n);
 
             $this->incrementRecursion();
             $processedContent = $this->getParser()->processMatchesWithCallback(
@@ -120,14 +111,11 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
         foreach ($this->supportedComponents as $component) {
             try {
-                $d = 'component_load';
-                $this->profiler?->start($d);
                 if (method_exists($component, 'loadFromMatch')) {
                     $cssComponent = $component::loadFromMatch($matches);
                 } else {
                     $cssComponent = $component::load($matches[0]);
                 }
-                $this->profiler?->stop($d);
             } catch (InvalidArgumentException) {
                 continue;
             }

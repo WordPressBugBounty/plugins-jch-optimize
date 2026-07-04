@@ -15,7 +15,7 @@ namespace JchOptimize\WordPress\View;
 
 use JchOptimize\Core\Mvc\View;
 use JchOptimize\Core\Registry;
-use JchOptimize\WordPress\Html\Helper;
+use JchOptimize\WordPress\Admin\Settings\ControlRenderer;
 
 use function wp_add_inline_script;
 
@@ -46,7 +46,7 @@ class PageCacheHtml extends View
         ];
         /** @var string|null $filterTime1State */
         $filterTime1State = $state->get('filter_time-1');
-        $filterTime1OptionsHtml = Helper::option($filterTime1Options, $filterTime1State);
+        $filterTime1OptionsHtml = ControlRenderer::option($filterTime1Options, $filterTime1State);
         $filterTime1SelectHtml  = $this->selectListGenerator('filter', $filterTime1OptionsHtml, 'time-1');
         $this->addData('filterTime1SelectHtml', $filterTime1SelectHtml);
 
@@ -66,7 +66,7 @@ class PageCacheHtml extends View
         ];
         /** @var string|null $filterTime2State */
         $filterTime2State = $state->get('filter_time-2');
-        $filterTime2OptionsHtml = Helper::option($filterTime2Options, $filterTime2State);
+        $filterTime2OptionsHtml = ControlRenderer::option($filterTime2Options, $filterTime2State);
         $filterTime2SelectHtml  = $this->selectListGenerator('filter', $filterTime2OptionsHtml, 'time-2');
         $this->addData('filterTime2SelectHtml', $filterTime2SelectHtml);
 
@@ -78,7 +78,7 @@ class PageCacheHtml extends View
         ];
         /** @var string|null $filterDeviceState */
         $filterDeviceState = $state->get('filter_device');
-        $filterDeviceOptionsHtml = Helper::option($deviceOptions, $filterDeviceState);
+        $filterDeviceOptionsHtml = ControlRenderer::option($deviceOptions, $filterDeviceState);
         $filterDeviceSelectHtml  = $this->selectListGenerator('filter', $filterDeviceOptionsHtml, 'device');
         $this->addData('filterDeviceSelectHtml', $filterDeviceSelectHtml);
 
@@ -93,7 +93,7 @@ class PageCacheHtml extends View
         ];
         /** @var string|null $filterAdapterState */
         $filterAdapterState = $state->get('filter_adapter');
-        $filterAdapterOptionsHtml = Helper::option($filterAdapterOptions, $filterAdapterState);
+        $filterAdapterOptionsHtml = ControlRenderer::option($filterAdapterOptions, $filterAdapterState);
         $filterAdapterSelectHtml  = $this->selectListGenerator('filter', $filterAdapterOptionsHtml, 'adapter');
         $this->addData('filterAdapterSelectHtml', $filterAdapterSelectHtml);
 
@@ -106,7 +106,7 @@ class PageCacheHtml extends View
             ];
             /** @var string|null $filterHttpRequestState */
             $filterHttpRequestState = $state->get('filter_http-request');
-            $filterHttpRequestOptionsHtml = Helper::option(
+            $filterHttpRequestOptionsHtml = ControlRenderer::option(
                 $filterHttpRequestOptions,
                 $filterHttpRequestState
             );
@@ -128,7 +128,7 @@ class PageCacheHtml extends View
         ];
         /** @var string|null $listFullOrderingState */
         $listFullOrderingState = $state->get('list_fullordering');
-        $orderOptionsHtml = Helper::option($orderOptions, $listFullOrderingState);
+        $orderOptionsHtml = ControlRenderer::option($orderOptions, $listFullOrderingState);
 
         $this->addData('orderOptionsHtml', $orderOptionsHtml);
 
@@ -148,7 +148,7 @@ class PageCacheHtml extends View
         ];
         /** @var string $listLimitState */
         $listLimitState = $state->get('list_limit', '20');
-        $limitOptionsHtml = Helper::option($limitOptions, $listLimitState);
+        $limitOptionsHtml = ControlRenderer::option($limitOptions, $listLimitState);
 
         $this->addData('limitOptionsHtml', $limitOptionsHtml);
     }

@@ -20,6 +20,8 @@ use JchOptimize\WordPress\Log\WordpressNoticeLogger;
 
 use function __;
 use function JchOptimize\WordPress\base64_decode_url;
+use function time;
+use function update_option;
 use function wp_redirect;
 
 class CleanCache extends Controller
@@ -37,6 +39,7 @@ class CleanCache extends Controller
         $input = $this->getInput();
 
         if ($this->cacheMaintainer->cleanCache()) {
+            update_option('jch_optimize_cache_last_cleared', time(), false);
             $logger->success(__('Cache deleted successfully!', 'jch-optimize'));
 
             $result = true;

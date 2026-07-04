@@ -15,12 +15,15 @@ namespace JchOptimize\Core;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container as VendoredContainer;
 use _JchOptimizeVendor\V91\Psr\Container\ContainerInterface as VendoredContainerInterface;
+use JchOptimize\Core\Debug\Debugger;
 use JchOptimize\Core\Html\HtmlElementBuilder;
 use JchOptimize\Core\Service\Provider\Admin;
 use JchOptimize\Core\Service\Provider\Callbacks;
 use JchOptimize\Core\Service\Provider\Core;
 use JchOptimize\Core\Service\Provider\FeatureHelpers;
 use JchOptimize\Core\Service\Provider\LaminasCache;
+use JchOptimize\Core\Service\Provider\OptimizeImages;
+use JchOptimize\Core\Service\Provider\PageCache;
 use JchOptimize\Core\Service\Provider\SharedEvents;
 use JchOptimize\Core\Service\Provider\Spatie;
 use Joomla\DI\Container as JoomlaContainer;
@@ -54,21 +57,23 @@ abstract class AbstractContainerFactory
     }
 
     /**
-     * @param   VendoredContainer  $container
+     * @param VendoredContainer $container
      *
      * @return void
      */
     public function registerCoreServiceProviders(VendoredContainer $container): void
     {
         $container->registerServiceProvider(new SharedEvents())
-                  ->registerServiceProvider(new Core())
-                  ->registerServiceProvider(new Callbacks())
-                  ->registerServiceProvider(new LaminasCache())
-                  ->registerServiceProvider(new Admin());
+            ->registerServiceProvider(new Core())
+            ->registerServiceProvider(new Callbacks())
+            ->registerServiceProvider(new LaminasCache())
+            ->registerServiceProvider(new PageCache())
+            ->registerServiceProvider(new Admin());
 
         if (JCH_PRO) {
             $container->registerServiceProvider(new FeatureHelpers())
-                      ->registerServiceProvider(new Spatie());
+                ->registerServiceProvider(new OptimizeImages())
+                ->registerServiceProvider(new Spatie());
         }
     }
 
@@ -97,7 +102,7 @@ abstract class AbstractContainerFactory
     /**
      * To be implemented by JchOptimize/Container to attach service providers specific to the particular platform
      *
-     * @param   VendoredContainer  $container
+     * @param VendoredContainer $container
      *
      * @return void
      */

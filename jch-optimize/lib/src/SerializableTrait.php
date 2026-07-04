@@ -13,6 +13,8 @@ namespace JchOptimize\Core;
 use Exception;
 use JchOptimize\Core\FeatureHelpers\AvifWebp;
 
+use JchOptimize\Core\SystemUri\SystemUri;
+
 use function defined;
 use function json_encode;
 

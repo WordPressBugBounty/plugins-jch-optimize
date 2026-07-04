@@ -27,7 +27,7 @@ use JchOptimize\Core\PageCache\CaptureCache;
 use JchOptimize\Core\PageCache\PageCache;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Registry;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Model\ReCache;
 use WP_Admin_Bar;

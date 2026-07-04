@@ -98,7 +98,9 @@ interface PathsInterface
     /**
      * Returns path to the directory where combined css/js files are saved.
      *
-     * @param bool $isRootRelative If true, returns root relative path, otherwise, the absolute path
+     * @param bool $isRootRelative If true, returns the public URL/reference used in HTML; this may be
+     *                             absolute or root-relative depending on platform. If false, returns
+     *                             the absolute filesystem path.
      *
      * @return string
      */

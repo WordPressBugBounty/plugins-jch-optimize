@@ -17,6 +17,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use CodeAlfa\RegexTokenizer\Css;
 use JchOptimize\Core\Css\CssComponents;
 use JchOptimize\Core\Exception;
+use JchOptimize\Core\Uri\AttributeClassifier;
 use JchOptimize\Core\Uri\Utils;
 
 use function preg_match;
@@ -25,13 +26,13 @@ class CssUrl implements CssComponents
 {
     use Css;
 
-    protected UriInterface $uri;
+    protected UriInterface|string $uri;
 
     protected string $delimiter;
 
     protected bool $importantContext = false;
 
-    final public function __construct(UriInterface $uri, string $delimiter = '"')
+    final public function __construct(UriInterface|string $uri, string $delimiter = '"')
     {
         $this->uri = $uri;
         $this->delimiter = $delimiter;
@@ -51,12 +52,12 @@ class CssUrl implements CssComponents
         $delimiter = $matches['delimiter'] ?? '';
         $urlString = $matches['url'];
 
-        $uri = Utils::uriFor($urlString);
+        $uri = AttributeClassifier::isUriCandidate($urlString) ? Utils::uriFor($urlString) : $urlString;
 
         return new static($uri, $delimiter);
     }
 
-    public function getUri(): UriInterface
+    public function getUri(): UriInterface|string
     {
         return $this->uri;
     }
@@ -79,8 +80,8 @@ class CssUrl implements CssComponents
         $esc = self::cssEscapedString();
 
         return "url\(\s*+(?<delimiter>['\"]?)(?<url>"
-         . "(?<=\")(?>[^\"\\\\]++|{$esc})++|(?<=')(?>[^'\\\\]++|{$esc})++|(?>[^)\\\\]++|{$esc})*?"
-        . ")['\"]?\s*+\)";
+            . "(?<=\")(?>[^\"\\\\]++|{$esc})++|(?<=')(?>[^'\\\\]++|{$esc})++|(?>[^)\\\\]++|{$esc})*?"
+            . ")['\"]?\s*+\)";
     }
 
     public function setImportantContext(bool $importantContext): static

@@ -3,10 +3,10 @@
 /**
  * JCH Optimize - Performs several front-end optimizations for fast downloads
  *
- *  @package   jchoptimize/core
- *  @author    Samuel Marshall <samuel@jch-optimize.net>
- *  @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
- *  @license   GNU/GPLv3, or later. See LICENSE file
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
  *
  *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
  */
@@ -14,43 +14,64 @@
 namespace JchOptimize\Core\Cdn;
 
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
+use JchOptimize\Core\Uri\Origin;
 use JchOptimize\Core\Uri\Utils;
 
 use function implode;
 
-class CdnDomain
+final class CdnDomain
 {
-    private UriInterface $uri;
+    private UriInterface $baseUri;
 
-    private array $fileExtRegexArray;
+    private Origin $origin;
 
-    public function __construct(string|UriInterface $url, array $fileExtRegexArray, string $scheme)
-    {
-        $this->uri = $this->prepareDomain($url, $scheme);
-        $this->fileExtRegexArray = $fileExtRegexArray;
+    private string $extensionPattern;
+
+    public function __construct(
+        string|UriInterface $url,
+        private array $extensions,
+        string $scheme
+    ) {
+        $this->baseUri = $this->prepareDomain($url, $scheme);
+        $this->origin = Origin::fromUri($this->baseUri);
+
+        $this->extensionPattern = $this->compileExtensionPattern($extensions);
     }
 
-    private function prepareDomain(UriInterface|string $url, string $scheme): UriInterface
+    private function prepareDomain(string|UriInterface $url, string $scheme): UriInterface
     {
         if (is_string($url)) {
+            // Strip any scheme and force network-path
             $url = '//' . preg_replace('#^(?:[^:/]++://)#', '', trim($url));
         }
 
         return Utils::uriFor($url)->withScheme($scheme);
     }
 
+    private function compileExtensionPattern(array $extensions): string
+    {
+        $extensions = array_unique(array_filter($extensions));
+
+        return '#\.(' . implode('|', $extensions) . ')$#i';
+    }
+
     public function getUri(): UriInterface
     {
-        return $this->uri;
+        return $this->baseUri;
     }
 
-    public function getFileExtRegexArray(): array
+    public function getOrigin(): Origin
     {
-        return $this->fileExtRegexArray;
+        return $this->origin;
     }
 
-    public function getFileExtRegexString(): string
+    public function matches(string $path): bool
     {
-        return implode('|', $this->getFileExtRegexArray());
+        return (bool)preg_match($this->extensionPattern, $path);
+    }
+
+    public function getExtensions(): array
+    {
+        return $this->extensions;
     }
 }

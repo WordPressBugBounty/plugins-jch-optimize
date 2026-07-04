@@ -23,9 +23,9 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method string|false getLoop()
  * @method string|false getMuted()
  * @method string|false getPlaysinline()
- * @method UriInterface|false getPoster()
+ * @method UriInterface|string|false getPoster()
  * @method string|false getPreload()
- * @method UriInterface|false getSrc()
+ * @method UriInterface|string|false getSrc()
  * @method string|false getWidth()
  */
 final class Video extends BaseElement

@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Css\Callbacks;
 
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
@@ -26,18 +27,18 @@ use JchOptimize\Core\FeatureHelpers\AvifWebp;
 use JchOptimize\Core\FeatureHelpers\LazyLoadExtended;
 use JchOptimize\Core\FeatureHelpers\LCPImages;
 use JchOptimize\Core\FeatureHelpers\ResponsiveImages;
-use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\Registry;
 use JchOptimize\Core\Settings;
-use JchOptimize\Core\SystemUri;
-use JchOptimize\Core\Uri\Uri;
-use JchOptimize\Core\Uri\UriComparator;
+use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\Uri\OriginClassifier;
 
 use function defined;
 use function in_array;
 use function str_contains;
+
+use const JCH_PRO;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -95,7 +96,11 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
 
     public function processCssUrls(CssUrl $cssUrl): CssUrl
     {
-        $cssUrl->setUri($this->processUri($cssUrl->getUri()));
+        $uri = $cssUrl->getUri();
+
+        if ($uri instanceof UriInterface) {
+            $cssUrl->setUri($this->processUri($uri));
+        }
 
         return $cssUrl;
     }
@@ -110,9 +115,9 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
         }
 
         $imageUri = $this->resolveImageToFileUrl($originalUri);
-        $paths = $this->getContainer()->get(PathsInterface::class);
+        $classifier = $this->getContainer()->get(OriginClassifier::class);
 
-        if (UriComparator::existsLocally($imageUri, $this->cdn, $paths)) {
+        if ($classifier->isInternal($imageUri)) {
             $this->cacheImageForAdminUsers($imageUri);
             $imageUri = $this->cdn->loadCdnResource($imageUri);
         } elseif ($this->params->get('pro_preconnect_domains_enable', '0')) {
@@ -160,31 +165,36 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
 
     private function applyFeatureHelpers(UriInterface $imageUri): UriInterface
     {
-        $responsiveImages = [];
-        //We need to get responsive images before URI is converted to WEBP
-        if (JCH_PRO && $this->params->get('pro_load_responsive_images', '0')) {
-            $responsiveImages = $this->getContainer()->get(ResponsiveImages::class)
-                /** @see ResponsiveImages::getResponsiveImages() */
-                                     ->getResponsiveImages($imageUri);
+        if (!JCH_PRO) {
+            return $imageUri;
         }
 
-        if (JCH_PRO && $this->params->get('load_avif_webp_images', '0')) {
+        $responsiveImages = [];
+        $c = $this->getContainer();
+        /** @var ResponsiveImages $responsiveObj */
+        $responsiveObj = $c->get(ResponsiveImages::class);
+
+        //We need to get responsive images before URI is converted to WEBP
+        if ($this->params->isEnabled(Settings::LOAD_RESPONSIVE_IMAGES)) {
+            $responsiveImages = $responsiveObj->getResponsiveImages($imageUri);
+        }
+
+        if ($this->params->isEnabled(Settings::LOAD_AVIF_WEBP_IMAGES)) {
             /** @see AvifWebp::getAvifWebpImages() */
-            $avifWebpImageUri = $this->getContainer()->get(AvifWebp::class)->getAvifWebpImages($imageUri);
+            $avifWebpImageUri = $c->get(AvifWebp::class)->getAvifWebpImages($imageUri);
 
             //If Webp were generated, add them to ResponsiveImages, so we can identify them later
             if ($avifWebpImageUri !== $imageUri && !empty($responsiveImages)) {
-                $this->getContainer()->get(ResponsiveImages::class)
-                    ->responsiveImages[(string)$avifWebpImageUri] = $responsiveImages;
+                $responsiveObj->responsiveImages[(string)$avifWebpImageUri] = $responsiveImages;
             }
 
             $imageUri = $avifWebpImageUri;
         }
 
-        if (JCH_PRO && $this->handlingCriticalCss && $this->params->get('pro_lcp_images_enable', '0')) {
-            $this->getContainer()->get(LCPImages::class)
+        if ($this->handlingCriticalCss && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)) {
+            $c->get(LCPImages::class)
                 /** @see LCPImages::prepareBackgroundLcpImages() */
-                 ->prepareBackgroundLcpImages($imageUri, $this->cacheObject);
+                ->prepareBackgroundLcpImages($imageUri, $this->cacheObject);
         }
 
         return $imageUri;
@@ -200,11 +210,11 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
         ) {
             $this->getContainer()->get(LazyLoadExtended::class)
                 /** @see LazyLoadExtended::handleCssBgImages() */
-                 ->handleCssBgImages(
-                     $this,
-                     $cssRule,
-                     $lazyLoaded
-                 );
+                ->handleCssBgImages(
+                    $this,
+                    $cssRule,
+                    $lazyLoaded
+                );
         }
     }
 
@@ -218,7 +228,7 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
     public function addHttpPreloadsToCacheObject(UriInterface $imageUri): void
     {
         if (
-            $this->params->get('http2_push_enable', '0')
+            $this->params->isEnabled(Settings::HTTP2_PUSH_ENABLE)
             && $this->handlingCriticalCss
         ) {
             $fileType = match ($this->context) {
@@ -230,13 +240,13 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
             $cacheItems = [
                 [
                     'src' => $imageUri,
-                    'as'  => $fileType
+                    'as' => $fileType
                 ]
             ];
-            if (JCH_PRO && $this->params->get('pro_load_responsive_images', '0') && $fileType == 'image') {
+            if (JCH_PRO && $this->params->isEnabled(Settings::LOAD_RESPONSIVE_IMAGES) && $fileType == 'image') {
                 $cacheItems = $this->getContainer()->get(ResponsiveImages::class)
                     /** @see ResponsiveImages::mergeResponsiveImageCacheItems() */
-                                   ->mergeResponsiveImageCacheItems($cacheItems);
+                    ->mergeResponsiveImageCacheItems($cacheItems);
             }
             foreach ($cacheItems as $cacheItem) {
                 $this->cacheObject->addHttp2Preloads($cacheItem);
@@ -258,10 +268,10 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
 
     private function makeCssRuleResponsive(CssRule $cssRule): void
     {
-        if (JCH_PRO && $this->params->get('pro_load_responsive_images', '0')) {
+        if (JCH_PRO && $this->params->isEnabled(Settings::LOAD_RESPONSIVE_IMAGES)) {
             $this->getContainer()->get(ResponsiveImages::class)
                 /** @see ResponsiveImages::makeCssRuleResponsive() */
-                 ->makeCssRuleResponsive($cssRule);
+                ->makeCssRuleResponsive($cssRule);
         }
     }
 }

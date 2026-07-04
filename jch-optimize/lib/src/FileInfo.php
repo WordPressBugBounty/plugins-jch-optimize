@@ -52,12 +52,13 @@ class FileInfo
             if (($src = $element->getSrc()) instanceof UriInterface) {
                 $this->uri = $src;
             } else {
-                $this->content = $element->getChildren()[0];
+                $this->content = $element->getChildren()[0] ?? '';
             }
         }
 
         if ($element instanceof Link) {
-            if (($href = $element->getHref()) instanceof UriInterface) {
+            $href = $element->getHref();
+            if ($href instanceof UriInterface) {
                 $this->uri = $href;
             }
 
@@ -67,7 +68,7 @@ class FileInfo
         }
 
         if ($element instanceof Style) {
-            $this->content = $element->getChildren()[0];
+            $this->content = $element->getChildren()[0] ?? '';
 
             if (!empty($media = $element->getMedia())) {
                 $this->media = $media;

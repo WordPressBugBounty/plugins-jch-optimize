@@ -14,8 +14,8 @@
 // Protect from unauthorized access
 defined('_JCH_EXEC') or die;
 
-const JCH_VERSION  = '5.1.4';
-const JCH_DATE     = '2026-01-16';
+const JCH_VERSION  = '6.0.0';
+const JCH_DATE     = '2026-07-04';
 const JCH_PRO      = '0';
 const JCH_DEVELOP  = '0';
 const JCH_PLATFORM = 'WordPress';

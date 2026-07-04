@@ -16,19 +16,22 @@ namespace JchOptimize\Core\Css\Callbacks\Dependencies;
 use DOMAttr;
 use DOMDocument;
 use DOMXPath;
+use JchOptimize\Core\Debug\JchProfiler;
+use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Exception\PregErrorException;
 use JchOptimize\Core\Html\HtmlProcessor;
 
 use function libxml_clear_errors;
 use function libxml_use_internal_errors;
+use function md5;
+use function json_encode;
+use function ksort;
 
 class CriticalCssDependencies
 {
     private DOMXPath $DOMXPath;
 
     private DOMDocument $dom;
-
-    private ?CriticalCssDomainProfiler $profiler = null;
 
     private string $criticalCssAggregate = '';
 
@@ -51,7 +54,7 @@ class CriticalCssDependencies
     private array $attrs = [];           // ['data-foo' => ['bar' => true, '*' => true]]
 
 
-    public function __construct(HtmlProcessor $processor)
+    public function __construct(HtmlProcessor $processor, private JchProfilerInterface $profiler)
     {
         $loadedDOMDocument = $this->loadHtmlInDom($processor);
 
@@ -166,28 +169,39 @@ HTML;
 
     public function getHtmlKey(): string
     {
+        return md5(json_encode($this->getDomSignature(), JSON_UNESCAPED_SLASHES) ?: '');
+    }
+
+    /**
+     * Returns a canonical summary of the above-fold DOM facts used by the critical CSS extractor.
+     *
+     * @return array<string, array<mixed>>
+     */
+    public function getDomSignature(): array
+    {
         $tags = array_keys($this->tagNames);
         sort($tags);
-
-        $classes = array_keys($this->classes);
-        sort($classes);
-
-        $attrNames = array_keys($this->attrs);
-        sort($attrNames);
 
         $ids = array_keys($this->ids);
         sort($ids);
 
-        $summary = [
-            'tags:' . implode(',', $tags),
-            'classes:' . implode(',', $classes),
-            'attrs:' . implode(',', $attrNames),
-            'ids:' . implode(',', $ids),
+        $classes = array_keys($this->classes);
+        sort($classes);
+
+        $attributes = [];
+        foreach ($this->attrs as $name => $values) {
+            $attrValues = array_keys($values);
+            sort($attrValues);
+            $attributes[$name] = $attrValues;
+        }
+        ksort($attributes);
+
+        return [
+            'tags' => $tags,
+            'ids' => $ids,
+            'classes' => $classes,
+            'attributes' => $attributes,
         ];
-
-        $signature = implode('|', $summary);
-
-        return md5($signature);
     }
 
     public function getCriticalCssAggregate(): string
@@ -238,15 +252,8 @@ HTML;
         $this->potentialCriticalCssAtRules = '';
     }
 
-    public function getProfiler(): ?CriticalCssDomainProfiler
+    public function getProfiler(): JchProfilerInterface
     {
         return $this->profiler;
-    }
-
-    public function setProfiler(?CriticalCssDomainProfiler $profiler): static
-    {
-        $this->profiler = $profiler;
-
-        return $this;
     }
 }

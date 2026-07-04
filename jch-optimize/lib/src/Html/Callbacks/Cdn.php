@@ -21,20 +21,24 @@ use JchOptimize\Core\Css\Components\CssUrl;
 use JchOptimize\Core\Css\Parser as CssParser;
 use JchOptimize\Core\Exception\InvalidArgumentException;
 use JchOptimize\Core\Exception\PropertyNotFoundException;
+use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\Elements\Style;
 use JchOptimize\Core\Html\Elements\Video;
 use JchOptimize\Core\Html\HtmlElementInterface;
 use JchOptimize\Core\Registry;
 use JchOptimize\Core\Uri\Utils;
 
+use function array_walk_recursive;
 use function defined;
 use function get_class;
-use function implode;
 use function in_array;
+use function json_decode;
 use function preg_match_all;
 use function preg_replace_callback;
 use function str_replace;
 
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
 use const PREG_SET_ORDER;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -45,13 +49,10 @@ class Cdn extends AbstractCallback
     protected ?UriInterface $baseUri = null;
     protected string $searchRegex = '';
     protected string $localhost = '';
-    private string $fileExtRegex;
 
     public function __construct(Container $container, Registry $params, private CdnCore $cdn)
     {
         parent::__construct($container, $params);
-
-        $this->fileExtRegex = implode('|', $cdn->getCdnFileTypes());
     }
 
     protected function internalProcessMatches(HtmlElementInterface $element): string
@@ -61,6 +62,14 @@ class Cdn extends AbstractCallback
 
             if (!empty($content)) {
                 $element->replaceChild(0, $this->loadCdnInCssStyle($content));
+            }
+        }
+
+        if ($element instanceof Script && $element->getType() == 'application/ld+json') {
+            $content = $element->getChildren()[0];
+
+            if (!empty($content)) {
+                $element->replaceChild(0, $this->loadCdnInJson($content));
             }
         }
 
@@ -80,8 +89,8 @@ class Cdn extends AbstractCallback
             $element->attribute('data-srcset', $this->handleSrcSetValues($element->attributeValue('data-srcset')));
         }
 
-        if ($element->hasAttribute('src')) {
-            $element->attribute('src', $this->srcValueToCdnValue($element->attributeValue('src')));
+        if (($src = $element->attributeValue('src')) instanceof UriInterface) {
+            $element->attribute('src', $this->srcValueToCdnValue($src));
         }
 
         if ($element->hasAttribute('data-src')) {
@@ -93,12 +102,16 @@ class Cdn extends AbstractCallback
             );
         }
 
-        if ($element->hasAttribute('href')) {
-            $element->attribute('href', $this->srcValueToCdnValue($element->attributeValue('href')));
+        if ($element->hasAttribute('href') && ($href = $element->attributeValue('href')) instanceof UriInterface) {
+            $element->attribute('href', $this->srcValueToCdnValue($href));
         }
 
-        if ($element instanceof Video && $element->hasAttribute('poster')) {
-            $element->attribute('poster', $this->srcValueToCdnValue($element->attributeValue('poster')));
+        if (
+            $element instanceof Video
+            && $element->hasAttribute('poster')
+            && ($poster = $element->attributeValue('poster')) instanceof UriInterface
+        ) {
+            $element->attribute('poster', $this->srcValueToCdnValue($poster));
         }
 
         if ($element->hasAttribute('content')) {
@@ -121,8 +134,14 @@ class Cdn extends AbstractCallback
                     return $match[0];
                 }
 
-                $cdnUri = $this->cdn->loadCdnResource($this->resolvePathToBase($cssUrl->getUri()));
-                return $cssUrl->setUri($cdnUri)->render();
+                $uri = $cssUrl->getUri();
+                if ($uri instanceof UriInterface) {
+                    $cdnUri = $this->cdn->loadCdnResource($this->resolvePathToBase($cssUrl->getUri()));
+
+                    return $cssUrl->setUri($cdnUri)->render();
+                }
+
+                return $cssUrl->render();
             },
             $css
         );
@@ -130,10 +149,6 @@ class Cdn extends AbstractCallback
 
     protected function srcValueToCdnValue(UriInterface $uri): UriInterface
     {
-        if (!$this->validateFileExt($uri)) {
-            return $uri;
-        }
-
         $resolvedSrcValue = $this->resolvePathToBase($uri);
 
         return $this->cdn->loadCdnResource($resolvedSrcValue, $uri);
@@ -208,14 +223,30 @@ class Cdn extends AbstractCallback
         $this->searchRegex = $sSearchRegex;
     }
 
-    public function validateFileExt(UriInterface $uri): bool
+    private function loadCdnInJson(string $content): string
     {
-        $fileExt = Utils::fileExtension($uri);
+        $decoded = json_decode($content, true);
 
-        if (empty($fileExt)) {
-            return false;
+        if ($decoded === null) {
+            return $content;
         }
 
-        return (bool)preg_match("#{$this->fileExtRegex}#i", $fileExt);
+        array_walk_recursive($decoded, function (&$v, $k) {
+            if (preg_match("#{$this->searchRegex}#i", $v)) {
+                $uri = Utils::uriFor($v);
+
+                if ($uri->getPath() !== '_invalidUri') {
+                    $v = $this->cdn->loadCdnResource($this->resolvePathToBase($uri));
+                }
+            }
+        });
+
+        $rewritten = json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        if ($rewritten === false) {
+            return $content;
+        }
+
+        return $rewritten;
     }
 }

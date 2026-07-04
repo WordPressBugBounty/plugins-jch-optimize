@@ -22,6 +22,7 @@ use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use _JchOptimizeVendor\V91\Slim\Views\PhpRenderer;
 use JchOptimize\Core\Admin\AdminTasks;
 use JchOptimize\Core\Admin\Icons;
+use JchOptimize\Core\Cloudflare\CloudflareVerifyService;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Mvc\Renderer;
 use JchOptimize\Core\Mvc\View;
@@ -350,7 +351,7 @@ class MvcProvider implements ServiceProviderInterface
     public function getControllerCfVerifyTokenService(Container $container): CfVerifyToken
     {
         return new CfVerifyToken(
-            $container->get(ClientInterface::class),
+            $container->get(CloudflareVerifyService::class),
             new CfVerifyJson(),
             $container->get(Input::class)
         );

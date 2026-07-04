@@ -60,6 +60,7 @@ final class JsLayoutPlanner
                 isDeferred: $item->isDeferred,
                 isExcluded: $item->isExcluded,
                 isSensitive: $item->isSensitive,
+                isCritical: $item->isCritical,
                 groupIndex: $item->groupIndex,
                 item: $item
             );

@@ -82,7 +82,7 @@ class ImportAtRule implements CssComponents
         return "@import {$url}{$layer}{$supports}{$mediaQueriesList};";
     }
 
-    public function getUri(): ?UriInterface
+    public function getUri(): UriInterface|string|null
     {
         if ($this->url instanceof CssUrl) {
             return $this->url->getUri();

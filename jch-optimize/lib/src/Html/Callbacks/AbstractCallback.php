@@ -16,6 +16,7 @@ namespace JchOptimize\Core\Html\Callbacks;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
+use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Exception\PregErrorException;
 use JchOptimize\Core\Html\CallbackInterface;
 use JchOptimize\Core\Html\HtmlElementBuilder;
@@ -35,6 +36,8 @@ abstract class AbstractCallback implements ContainerAwareInterface, CallbackInte
      * @var string        RegEx used to process HTML
      */
     protected string $regex = '';
+
+    protected JchProfilerInterface $profiler;
 
     public function __construct(Container $container, protected Registry $params)
     {
@@ -66,4 +69,11 @@ abstract class AbstractCallback implements ContainerAwareInterface, CallbackInte
     }
 
     abstract protected function internalProcessMatches(HtmlElementInterface $element);
+
+    public function setProfiler(JchProfilerInterface $profiler): AbstractCallback
+    {
+        $this->profiler = $profiler;
+
+        return $this;
+    }
 }

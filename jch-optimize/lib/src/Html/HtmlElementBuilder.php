@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Html;
 
+use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Psr\Container\ContainerInterface;
 use JchOptimize\Core\Exception\PregErrorException;
 use JchOptimize\Core\Html\Elements\A;
@@ -40,7 +41,7 @@ use function ucfirst;
  */
 class HtmlElementBuilder
 {
-    private static ContainerInterface $container;
+    private static ?ContainerInterface $container = null;
 
     public static array $voidElements = [
         'area',
@@ -66,10 +67,10 @@ class HtmlElementBuilder
         $class = '\JchOptimize\Core\Html\Elements\\' . ucfirst($name);
 
         if (class_exists($class)) {
-            return new $class(self::$container);
+            return new $class(self::getContainer());
         }
 
-        $element = new BaseElement(self::$container);
+        $element = new BaseElement(self::getContainer());
         $element->setName($name);
 
         return $element;
@@ -100,5 +101,10 @@ class HtmlElementBuilder
     public static function setContainer(ContainerInterface $container): void
     {
         self::$container = $container;
+    }
+
+    private static function getContainer(): ContainerInterface
+    {
+        return self::$container ??= new Container();
     }
 }

@@ -25,6 +25,7 @@ use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
 use Exception;
 use FilesystemIterator;
+use JchOptimize\Core\Cloudflare\CloudflareManager;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\PageCache\PageCache;
 use JchOptimize\Core\Platform\CacheInterface;
@@ -62,7 +63,7 @@ class CacheMaintainer
         protected PageCache $pageCache,
         protected PathsInterface $paths,
         protected CacheInterface $cacheUtils,
-        protected ?CloudflarePurger $cloudflarePurger = null
+        protected ?CloudflareManager $cloudflarePurger = null
     ) {
         $this->pageCacheStorage = $pageCache->getStorage();
     }

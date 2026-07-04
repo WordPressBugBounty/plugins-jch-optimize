@@ -13,13 +13,14 @@
 
 namespace JchOptimize\Core\Uri;
 
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use InvalidArgumentException;
 use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Cdn\CdnDomain;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUri;
 
 use function is_string;
 use function pathinfo;
@@ -53,12 +54,8 @@ class Utils
      * Returns a UriInterface for an accepted value. If there's an error processing the
      * received value, an '_invalidUri' string is returned,
      * Use this whenever possible as Windows paths are converted to unix style so Uris can be created
-     *
-     * @param string|UriInterface $uri
-     * @param bool $encodeUrl
-     * @return Uri
      */
-    public static function uriFor(UriInterface|string $uri, bool $encodeUrl = false): UriInterface
+    public static function uriFor(UriInterface|string $uri): UriInterface
     {
         //convert Window directory to unix style
         if (is_string($uri)) {
@@ -66,7 +63,7 @@ class Utils
         }
 
         try {
-            return new Uri((string)$uri, $encodeUrl);
+            return new Uri((string)$uri);
         } catch (InvalidArgumentException) {
             return new Uri('_invalidUri');
         }
@@ -74,7 +71,7 @@ class Utils
 
     public static function fileExtension(UriInterface $uri): string
     {
-        return pathinfo($uri->getPath(), PATHINFO_EXTENSION);
+        return strtolower(pathinfo($uri->getPath(), PATHINFO_EXTENSION));
     }
 
     public static function filename(UriInterface $uri): string

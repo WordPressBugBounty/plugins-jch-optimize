@@ -3,10 +3,10 @@
 /**
  * JCH Optimize - Performs several front-end optimizations for fast downloads
  *
- *  @package   jchoptimize/core
- *  @author    Samuel Marshall <samuel@jch-optimize.net>
- *  @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
- *  @license   GNU/GPLv3, or later. See LICENSE file
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2024 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
  *
  *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
  */
@@ -14,6 +14,7 @@
 namespace JchOptimize\Core\Css\Callbacks;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
+use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Css\Callbacks\Dependencies\CriticalCssDependencies;
 use JchOptimize\Core\Css\Components\CssUrl;
 use JchOptimize\Core\Css\Components\FontFaceAtRule;
@@ -53,9 +54,12 @@ class PostProcessCriticalCss extends AbstractCallback implements ModifyCssUrlsPr
             ->setContext('font-face')
             ->setHandlingCriticalCss(true);
 
-        $correctUrlsObj->addHttpPreloadsToCacheObject($cssUrl->getUri());
+        $uri = $cssUrl->getUri();
 
-        $this->cacheObject->merge($correctUrlsObj->getCacheObject());
+        if ($uri instanceof UriInterface) {
+            $correctUrlsObj->addHttpPreloadsToCacheObject($cssUrl->getUri());
+            $this->cacheObject->merge($correctUrlsObj->getCacheObject());
+        }
 
         return $cssUrl;
     }
@@ -88,11 +92,16 @@ class PostProcessCriticalCss extends AbstractCallback implements ModifyCssUrlsPr
 
     private function keyframeIncludedInCriticalCss(KeyFrames $cssComponent): bool
     {
-        return str_contains($this->dependencies->getCriticalCssAggregate(), trim($cssComponent->getName()));
+        $name = trim($cssComponent->getName());
+
+        return str_contains($this->dependencies->getCriticalCssAggregate(), $name)
+            || str_contains($this->dependencies->getDynamicCriticalCssAggregate(), $name);
     }
+
     private function fontIncludedInCriticalCss(FontFaceAtRule $cssComponent): bool
     {
-        return str_contains($this->dependencies->getCriticalCssAggregate(), $cssComponent->getFontFamily());
+        return str_contains($this->dependencies->getCriticalCssAggregate(), $cssComponent->getFontFamily())
+            || str_contains($this->dependencies->getDynamicCriticalCssAggregate(), $cssComponent->getFontFamily());
     }
 
     protected function supportedCssComponents(): array

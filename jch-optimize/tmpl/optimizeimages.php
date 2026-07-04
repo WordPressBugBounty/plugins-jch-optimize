@@ -27,7 +27,8 @@ $page = wp_nonce_url(add_query_arg(
 $aAutoOptimize = [
         'link'    => '',
         'icon'    => 'fa fa-crop',
-        'name'    => __('Optimize Images', 'jch-optimize'),
+        'name'    => __('Crawl image URLs', 'jch-optimize'),
+        'details' => __('Crawler', 'jch-optimize'),
         'script'  => 'onclick="jchOptimizeImageApi.optimizeImages(\'' . $page . '\', \'auto\'); return false;"',
         'id'      => 'auto-optimize-images',
         'class'   => [],
@@ -45,7 +46,8 @@ $page = wp_nonce_url(add_query_arg(
 $aManualOptimize = [
         'link'    => '',
         'icon'    => 'fa fa-crop-alt',
-        'name'    => __('Optimize Images', 'jch-optimize'),
+        'name'    => __('Optimize by folders', 'jch-optimize'),
+        'details' => __('Folders', 'jch-optimize'),
         'script'  => 'onclick="jchOptimizeImageApi.optimizeImages(\'' . $page . '\', \'manual\'); return false;"',
         'id'      => 'manual-optimize-images',
         'class'   => [],
@@ -58,10 +60,34 @@ $iconsRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
 /** @var Icons $icons */
 ?>
 
-<div class="container-fluid box-sizing-border-box">
-    <div class="row g-3 box-sizing-border-box">
-        <div class="col-12 col-md-8 box-sizing-border-box">
-            <div class="bg-white p-4" style="min-height: 470px">
+<div class="jch-dashboard jch-dashboard--images">
+    <section class="jch-dashboard-hero">
+        <div>
+            <span class="jch-dashboard-eyebrow"><?= __('Media Optimization Workspace', 'jch-optimize') ?></span>
+            <h2><?= __('Optimize Images', 'jch-optimize') ?></h2>
+            <p>
+                <?= __(
+                    'Browse local image folders or crawl site pages, then send discovered images to the optimization API.',
+                    'jch-optimize'
+                ) ?>
+            </p>
+        </div>
+        <div class="jch-dashboard-status">
+            <span class="jch-dashboard-status__label"><?= __('Optimization mode', 'jch-optimize') ?></span>
+            <strong><?= JCH_PRO ? __('Pro API enabled', 'jch-optimize') : __('Pro feature', 'jch-optimize') ?></strong>
+        </div>
+    </section>
+
+    <div class="jch-dashboard-grid">
+        <div class="jch-dashboard-column jch-dashboard-column--workflow">
+            <section class="jch-dashboard-panel jch-dashboard-panel--workflow jch-dashboard-panel--primary">
+                <header class="jch-dashboard-panel__header">
+                    <span class="jch-dashboard-panel__icon fa fa-folder-open"></span>
+                    <div>
+                        <h3><?= __('Image Browser', 'jch-optimize') ?></h3>
+                        <p><?= __('Browse local folders, review detected image files, and choose what should be sent to the optimization API.', 'jch-optimize') ?></p>
+                    </div>
+                </header>
                 <script>
                     jQuery(document).ready(function () {
                         jQuery('#file-tree-container').fileTree(
@@ -75,81 +101,91 @@ $iconsRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                             })
                     })
                 </script>
-                <div id="optimize-images-container">
-                        <div class="container-fluid box-sizing-border-box">
-                            <div class="row box-sizing-border-box">
-                                <div class="col-12 col-md-4 box-sizing-border-box">
-                                    <div id="file-tree-container">
-                                        <img class="ms-3" src="<?= JCH_PLUGIN_URL . '/media/core/images/loader.gif' ?>">
-                                    </div>
-                                </div>
-                                <div class="col-12 col-md-8 box-sizing-border-box">
-                                    <div id="files-container">
-                                        <img class="ms-3" src="<?= JCH_PLUGIN_URL . '/media/core/images/loader.gif' ?>">
-                                    </div>
-                                </div>
-                            </div>
+                <div id="optimize-images-container" class="jch-optimize-images-browser">
+                    <section class="jch-optimize-images-browser__pane">
+                        <header>
+                            <span class="fa fa-folder-open"></span>
+                            <h4><?= __('Folders', 'jch-optimize') ?></h4>
+                        </header>
+                        <div id="file-tree-container" class="jch-optimize-images-browser__content">
+                            <img src="<?= JCH_PLUGIN_URL . '/media/core/images/loader.gif' ?>" alt="">
                         </div>
-                        <div style="clear:both"></div>
-                    </div>
-            </div>
-            <div id="optimize-images-modal-container" class="modal" tabindex="-1">
-                <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title">Optimizing Images</h5>
+                    </section>
+                    <section class="jch-optimize-images-browser__pane">
+                        <header>
+                            <span class="fa fa-images"></span>
+                            <h4><?= __('Files', 'jch-optimize') ?></h4>
+                        </header>
+                        <div id="files-container" class="jch-optimize-images-browser__content">
+                            <img src="<?= JCH_PLUGIN_URL . '/media/core/images/loader.gif' ?>" alt="">
                         </div>
-                        <div class="modal-body">
+                    </section>
+                </div>
+            </section>
+        </div>
 
-                        </div>
+        <div class="jch-dashboard-column jch-dashboard-column--supporting">
+            <section class="jch-dashboard-panel">
+                <header class="jch-dashboard-panel__header">
+                    <span class="jch-dashboard-panel__icon fa fa-folder-open"></span>
+                    <div>
+                        <h3><?= __('Optimize By Folders', 'jch-optimize') ?></h3>
+                        <p><?= __('Send selected local folders or files to the image optimization API.', 'jch-optimize') ?></p>
                     </div>
-                </div>
-            </div>
+                </header>
+                <nav class="jch-dash-icons">
+                    <ul class="nav d-grid flex-wrap m-0">
+                        <?= $iconsRenderer->fetch('icon.php', ['displayData' => $aManualOptimize]) ?>
+                    </ul>
+                </nav>
+            </section>
+
+            <section class="jch-dashboard-panel">
+                <header class="jch-dashboard-panel__header">
+                    <span class="jch-dashboard-panel__icon fa fa-external-link-square-alt"></span>
+                    <div>
+                        <h3><?= __('Optimize By URLs', 'jch-optimize') ?></h3>
+                        <p><?= __('Crawl site pages to discover image URLs to send to the API.', 'jch-optimize') ?></p>
+                    </div>
+                </header>
+                <nav class="jch-dash-icons">
+                    <ul class="nav d-grid flex-wrap m-0">
+                        <?= $iconsRenderer->fetch('icon.php', ['displayData' => $aAutoOptimize]) ?>
+                    </ul>
+                </nav>
+            </section>
         </div>
-        <div class="col box-sizing-border-box">
-            <div class="card mb-3">
-                <div class="card-header fs-5 py-3">
-                        <span class="fa fa-folder-open"></span>
-                        <?php _e('Optimize By Folders', 'jch-optimize') ?>
-                </div>
-                <div class="card-body">
-                    <nav class="jch-dash-icons p-3">
-                        <ul class="nav d-grid flex-wrap m-0">
-                            <?= $iconsRenderer->fetch('icon.php', ['displayData' => $aManualOptimize]) ?>
-                        </ul>
-                    </nav>
-                </div>
-            </div>
-        </div>
-        <div class="col box-sizing-border-box">
-            <div class="card mb-3">
-                <div class="card-header fs-5 py-3">
-                        <span class="fa fa-external-link-square-alt"></span>
-                        <?php _e('Optimize By URLs', 'jch-optimize') ?>
-                </div>
-                <div class="card-body">
-                    <nav class="jch-dash-icons p-3">
-                        <ul class="nav d-grid flex-wrap m-0">
-                            <?= $iconsRenderer->fetch('icon.php', ['displayData' => $aAutoOptimize]) ?>
-                        </ul>
-                    </nav>
-                </div>
-            </div>
-            <div class="card mb-3">
-                <div class="card-header fs-5 py-3">
-                        <span class="fa fa-tools"></span>
-                        <?php _e('Utility Settings', 'jch-optimize') ?>
-                </div>
-                <div class="card-body">
-                    <nav class="jch-dash-icons p-3">
-                        <ul class="nav d-grid flex-wrap m-0">
-                            <?php $buttons = $icons->compileUtilityIcons($icons->getApi2UtilityArray()) ?>
-                            <?php foreach ($buttons as $button): ?>
+
+        <div class="jch-dashboard-column jch-dashboard-column--supporting">
+            <section class="jch-dashboard-panel">
+                <header class="jch-dashboard-panel__header">
+                    <span class="jch-dashboard-panel__icon fa fa-tools"></span>
+                    <div>
+                        <h3><?= __('Utility Settings', 'jch-optimize') ?></h3>
+                        <p><?= __('Open image API utilities and supporting maintenance actions.', 'jch-optimize') ?></p>
+                    </div>
+                </header>
+                <nav class="jch-dash-icons">
+                    <ul class="nav d-grid flex-wrap m-0">
+                        <?php $buttons = $icons->compileUtilityIcons($icons->getApi2UtilityArray()) ?>
+                        <?php foreach ($buttons as $button) : ?>
                             <?= $iconsRenderer->fetch('icon.php', ['displayData' => $button]) ?>
-                            <?php endforeach; ?>
-                        </ul>
-                    </nav>
-                </div>
+                        <?php endforeach; ?>
+                    </ul>
+                </nav>
+            </section>
+        </div>
+    </div>
+</div>
+
+<div id="optimize-images-modal-container" class="modal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><?= __('Optimizing Images', 'jch-optimize') ?></h5>
+            </div>
+            <div class="modal-body">
+
             </div>
         </div>
     </div>

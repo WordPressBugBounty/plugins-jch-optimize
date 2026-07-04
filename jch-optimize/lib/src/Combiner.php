@@ -29,30 +29,25 @@ use CodeAlfa\Minify\Css;
 use CodeAlfa\Minify\Html;
 use CodeAlfa\Minify\Js;
 use Exception;
-use JchOptimize\Core\Cdn\Cdn;
-use JchOptimize\Core\Css\Callbacks\Dependencies\CriticalCssDomainProfiler;
 use JchOptimize\Core\Css\CssProcessor;
+use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Exception\FileNotFoundException;
 use JchOptimize\Core\Exception\PropertyNotFoundException;
 use JchOptimize\Core\Exception\RuntimeException;
 use JchOptimize\Core\Html\CacheManager;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\Platform\ProfilerInterface;
-use JchOptimize\Core\Uri\UriComparator;
+use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\Core\Uri\UriConverter;
 use Serializable;
 
 use function defined;
 use function file_exists;
 use function function_exists;
-use function json_encode;
 use function preg_match;
 use function sprintf;
 use function str_ends_with;
 use function trim;
 
-use const JSON_PRETTY_PRINT;
-use const JSON_UNESCAPED_SLASHES;
 use const PHP_EOL;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -74,7 +69,7 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface, Seriali
          * @var (Client&ClientInterface)|null
          */
         private $http,
-        private ProfilerInterface $profiler
+        private JchProfilerInterface $profiler
     ) {
     }
 
@@ -83,7 +78,10 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface, Seriali
      */
     public function getCssContents(array $fileInfosArray): CacheObject
     {
-        return $this->getContents($fileInfosArray, 'css');
+        return $this->profiler->profile(
+            'getCssContents',
+            fn() => $this->getContents($fileInfosArray, 'css')
+        );
     }
 
     /**
@@ -91,8 +89,6 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface, Seriali
      */
     public function getContents(array $fileInfosArray, string $type): CacheObject
     {
-        !JCH_DEBUG ?: $this->profiler->start('GetContents - ' . $type, true);
-
         $resultObj = $this->combineFiles($fileInfosArray);
 
         if ($type == 'css') {
@@ -107,8 +103,6 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface, Seriali
 
         $resultObj->prepareForCaching();
 
-        !JCH_DEBUG ?: $this->profiler->stop('GetContents - ' . $type);
-
         return $resultObj;
     }
 
@@ -119,27 +113,31 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface, Seriali
     {
         $cacheObj = new CacheObject();
 
-        /** @var FileInfo $fileInfos */
-        foreach ($fileInfosArray as $fileInfos) {
-            $url = $fileInfos->display();
+        /** @var FileInfo $fileInfo */
+        foreach ($fileInfosArray as $fileInfo) {
+            $url = $fileInfo->display();
             $truncatedUrl = FileUtils::prepareFileForDisplay(Uri\Utils::uriFor($url));
 
-            !JCH_DEBUG ?: $this->profiler->start('CombineFile - ' . $truncatedUrl);
-
-            if ($cacheItems && $this->params->get('combine_files', '0')) {
-                $cacheManager = $this->getContainer()->get(CacheManager::class);
-                $resultObj = $cacheManager->cacheContent($fileInfos, $this->isLastKey);
-            } else {
-                $resultObj = $this->cacheContent($fileInfos);
-            }
-
-            $cacheObj->merge($resultObj->getMergedImportedContents());
-            $cacheObj->appendContents(PHP_EOL);
-
-            !JCH_DEBUG ?: $this->profiler->stop('CombineFile - ' . $truncatedUrl, true);
+            $this->profiler->measure(
+                'Combine File - ' . $truncatedUrl,
+                fn() => $this->combineFile($cacheItems, $cacheObj, $fileInfo)
+            );
         }
 
         return $cacheObj;
+    }
+
+    private function combineFile(bool $cacheItems, CacheObject $cacheObj, FileInfo $fileInfo): void
+    {
+        if ($cacheItems && $this->params->get('combine_files', '0')) {
+            $cacheManager = $this->getContainer()->get(CacheManager::class);
+            $resultObj = $cacheManager->cacheContent($fileInfo, $this->isLastKey);
+        } else {
+            $resultObj = $this->cacheContent($fileInfo);
+        }
+
+        $cacheObj->merge($resultObj->getMergedImportedContents());
+        $cacheObj->appendContents(PHP_EOL);
     }
 
     /**
@@ -166,7 +164,7 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface, Seriali
 
                 if ($fileInfos->getType() == 'js') {
                     $content = $this->addSemiColon($content);
-                    $content = $this->addTryCatch($content, $fileInfos);
+                    //$content = $this->addTryCatch($content, $fileInfos);
                 }
             }
 
@@ -184,19 +182,14 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface, Seriali
     public function getFileContents(FileInfo $fileInfo): string
     {
         $uri = UriResolver::resolve(SystemUri::currentUri(), $fileInfo->getUri());
-        $cdn = $this->getContainer()->get(Cdn::class);
         $paths = $this->getContainer()->get(PathsInterface::class);
+        $filePath = UriConverter::uriToFilePath($uri, $paths);
 
-        if (UriComparator::existsLocally($uri, $cdn, $paths)) {
-            $pathsUtils = $this->getContainer()->get(PathsInterface::class);
-            $filePath = UriConverter::uriToFilePath($uri, $pathsUtils, $cdn);
-
-            if (file_exists($filePath) && Helper::isStaticFile($filePath)) {
-                try {
-                    return $this->readStreamFromDisk($filePath);
-                } catch (RuntimeException $e) {
-                    $this->logger?->debug('Couldn\'t open file: ' . $uri . '; error: ' . $e->getMessage());
-                }
+        if (file_exists($filePath) && Helper::isStaticFile($filePath)) {
+            try {
+                return $this->readStreamFromDisk($filePath);
+            } catch (RuntimeException $e) {
+                $this->logger?->debug('Couldn\'t open file: ' . $uri . '; error: ' . $e->getMessage());
             }
         }
 
@@ -399,7 +392,10 @@ JS;
      */
     public function getJsContents(array $fileInfosArray): CacheObject
     {
-        return $this->getContents($fileInfosArray, 'js');
+        return $this->profiler->profile(
+            'getJsContents',
+            fn() => $this->getContents($fileInfosArray, 'js')
+        );
     }
 
     /**
@@ -427,9 +423,9 @@ JS;
             $resultObj->prependContents($resultObj->getImports());
             $this->addCharset($resultObj);
         }
-     /*   if ($type == 'js') {
-            $resultObj->appendContents("\n" . 'jchOptimizeDynamicScriptLoader.next();');
-        } */
+        /*   if ($type == 'js') {
+               $resultObj->appendContents("\n" . 'jchOptimizeDynamicScriptLoader.next();');
+           } */
         $resultObj->prepareForCaching();
 
         return $resultObj;

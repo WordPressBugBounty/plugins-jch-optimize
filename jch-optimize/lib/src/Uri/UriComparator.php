@@ -13,12 +13,11 @@
 
 namespace JchOptimize\Core\Uri;
 
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriComparator as GuzzleComparator;
-use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
-use JchOptimize\Core\Platform\PathsInterface;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
-use JchOptimize\Core\Cdn\Cdn;
-use JchOptimize\Core\SystemUri;
+use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
+use JchOptimize\Core\SystemUri\SystemUri;
 
 final class UriComparator
 {
@@ -27,20 +26,6 @@ final class UriComparator
         $systemDomain = new Uri(SystemUri::currentBaseFull());
         $modified = UriResolver::resolve($systemDomain, $modified);
 
-        return  GuzzleComparator::isCrossOrigin($systemDomain, $modified);
-    }
-
-    public static function existsLocally(UriInterface $uri, Cdn $cdn, PathsInterface $paths): bool
-    {
-        foreach (Utils::originDomains($paths, $cdn) as $originDomain) {
-            $systemDomain = new Uri(SystemUri::currentBaseFull());
-            $modified = UriResolver::resolve($systemDomain, $uri);
-
-            if (!GuzzleComparator::isCrossOrigin($originDomain, $modified)) {
-                return true;
-            }
-        }
-
-        return false;
+        return GuzzleComparator::isCrossOrigin($systemDomain, $modified);
     }
 }

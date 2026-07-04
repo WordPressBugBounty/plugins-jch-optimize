@@ -17,7 +17,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 
 /**
  * @method A href(UriInterface|string $value)
- * @method UriInterface|false getHref()
+ * @method UriInterface|string|false getHref()
  */
 final class A extends BaseElement
 {

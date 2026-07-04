@@ -21,6 +21,7 @@ final class JsPlacementItem
         public bool $isDeferred,
         public bool $isExcluded,
         public bool $isSensitive,
+        public bool $isCritical,
         public ?int $groupIndex, //For processed items
         public JsItem $item
     ) {

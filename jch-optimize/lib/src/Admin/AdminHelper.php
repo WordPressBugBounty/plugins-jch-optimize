@@ -26,7 +26,7 @@ use Exception;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Helper as CoreHelper;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\Core\Uri\UriConverter;
 use JchOptimize\Core\Uri\Utils;
 

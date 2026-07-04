@@ -14,13 +14,11 @@
 namespace JchOptimize\Core\Html\Callbacks;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
-use JchOptimize\Core\FeatureHelpers\DynamicJs;
 use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\FilesManager;
 use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Html\JsLayout\JsLayoutPlanner;
 use JchOptimize\Core\Platform\ExcludesInterface;
-use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Registry;
 
 class JavaScriptConfigureHelper extends CombineJsCss
@@ -30,12 +28,10 @@ class JavaScriptConfigureHelper extends CombineJsCss
         Registry $params,
         FilesManager $filesManager,
         HtmlProcessor $htmlProcessor,
-        ProfilerInterface $profiler,
         ExcludesInterface $platformExcludes,
         private JsLayoutPlanner $planner,
-        private DynamicJs $dynamicJs
     ) {
-        parent::__construct($container, $params, $filesManager, $htmlProcessor, $profiler, $platformExcludes);
+        parent::__construct($container, $params, $filesManager, $htmlProcessor, $platformExcludes);
     }
 
     public function getScripts(): array
@@ -45,12 +41,13 @@ class JavaScriptConfigureHelper extends CombineJsCss
 
         foreach ($plan->bottom as $placement) {
             if (
-                ($placement->isProcessed && $placement->isDeferable)
-                || ($placement->item->isDeferred && !$placement->item->isExcluded)
+                ($placement->isDeferable || $placement->isDeferred)
+                && !$placement->isExcluded
+                && !$placement->isCritical
             ) {
                 $script = $placement->item->node;
 
-                if ($script instanceof Script && !$this->dynamicJs->isCritical($script)) {
+                if ($script instanceof Script) {
                     $scripts[] = $script;
                 }
             }

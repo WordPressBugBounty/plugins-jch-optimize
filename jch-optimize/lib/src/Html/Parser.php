@@ -52,7 +52,7 @@ class Parser
         $htmlString = self::htmlStringToken(['script', 'style', 'template']);
         $bodyEndTag = self::htmlEndTagToken('body');
 
-        return "{$bodyStartTag}{$htmlString}?{$bodyEndTag}";
+        return "{$htmlString}?\K(?:{$bodyStartTag}{$htmlString}?{$bodyEndTag}|$)";
     }
 
     //language=RegExp
@@ -62,7 +62,7 @@ class Parser
         $htmlString = self::htmlStringToken(['script', 'style', 'template']);
         $headEndTag = self::htmlEndTagToken('head');
 
-        return "{$headStartTag}{$htmlString}?{$headEndTag}";
+        return "{$htmlString}?\K(?:{$headStartTag}{$htmlString}?{$headEndTag}|$)";
     }
 
     //language=RegExp
@@ -81,7 +81,17 @@ class Parser
         $htmlEndTag = self::htmlEndTagToken('html');
         $htmlString = self::htmlStringToken();
 
-        return ".*\K{$bodyEndTag}{$htmlString}?{$htmlEndTag}";
+        return "(?:.*\K{$bodyEndTag}{$htmlString}?{$htmlEndTag}|.*\K$)";
+    }
+
+    public static function htmlTitleOrCriticalMetaToken(): string
+    {
+        $a = self::htmlAttributesListToken();
+        $title = '<title>[^>]*+>';
+        $charset = "<meta{$a}?charset\b[^>]*+>";
+        $viewport = "<meta{$a}?name\s*+=\s*+[\"']?viewport\b[^>]*+>";
+
+        return "(?:(?:[^<]++|<)*\K(?:{$title}|{$charset}|{$viewport})|.*\K$)";
     }
 
     public function addElementObject(ElementObject $oElementObject): void
@@ -201,8 +211,9 @@ class Parser
     }
 
     /**
-     * @param string $sHtml
-     * @param int $flags
+     * @param   string  $sHtml
+     * @param   int     $flags
+     *
      * @return array
      * @throws PregErrorException
      */
@@ -288,10 +299,10 @@ class Parser
     private function buildContainsWordRegex(string $name, string $value): string
     {
         return "{$name}\s*+=\s*+(?:\"[^\"]*?(?<=[\" ]){$value}[\" ]"
-            . "|"
-            . "'[^']*?(?<=[' ]){$value}[ ']"
-            . "|"
-            . "(?<==)(?!['\"]){$value}[ />])";
+               . "|"
+               . "'[^']*?(?<=[' ]){$value}[ ']"
+               . "|"
+               . "(?<==)(?!['\"]){$value}[ />])";
     }
 
     private function buildContainsSubstringRegex(string $name, string $value): string

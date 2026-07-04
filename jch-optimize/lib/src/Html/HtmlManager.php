@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Html;
 
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
@@ -25,6 +26,7 @@ use _JchOptimizeVendor\V91\Laminas\EventManager\SharedEventManagerInterface;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\CacheObject;
 use JchOptimize\Core\Cdn\Cdn;
+use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Exception;
 use JchOptimize\Core\Exception\PregErrorException;
 use JchOptimize\Core\FeatureHelpers\DynamicJs;
@@ -39,7 +41,7 @@ use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\Registry;
-use JchOptimize\Core\Uri\Uri;
+use JchOptimize\Core\Settings;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_shift;
@@ -87,7 +89,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
         private Http2Preload $http2Preload,
         private StorageInterface $cache,
         SharedEventManagerInterface $sharedEventManager,
-        private ProfilerInterface $profiler,
+        private ProfilerInterface $jProfiler,
         private PathsInterface $paths
     ) {
         $this->setEventManager(new EventManager($sharedEventManager));
@@ -98,13 +100,33 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
      */
     public function prependChildToHead(string $child): void
     {
-        $headHtml = preg_replace(
-            '#<title[^>]*+>#i',
-            Helper::cleanReplacement($child) . "\n\t" . '\0',
-            $this->processor->getHeadHtml(),
-            1
+        $this->getContainer()->get(JchProfilerInterface::class)->profile(
+            'prependChildToHead',
+            function () use ($child) {
+                $regex = Parser::htmlTitleOrCriticalMetaToken();
+                $headHtml = $this->processor->getHeadHtml();
+                $child = "\n\t" . Helper::cleanReplacement($child) . "\n";
+
+                $newHeadHtml = preg_replace(
+                    "#$regex#si",
+                    '\0' . $child,
+                    $headHtml,
+                    1,
+                    $count
+                );
+
+                if ($newHeadHtml === null || $count === 0 || str_contains($newHeadHtml, 'JCHREGEXMARKER' . $child)) {
+                    $newHeadHtml = preg_replace(
+                        '#' . Parser::htmlClosingHeadTagToken() . '#i',
+                        Helper::cleanReplacement($child) . '\0',
+                        $headHtml,
+                        1
+                    );
+                }
+
+                $this->processor->setHeadHtml($newHeadHtml ?? $headHtml);
+            }
         );
-        $this->processor->setHeadHtml($headHtml);
     }
 
     public function getCriticalCssHtml(string $criticalCss, string $id): string
@@ -121,15 +143,17 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
      */
     public function appendChildToHead(string $sChild): void
     {
-        $sHeadHtml = $this->processor->getHeadHtml();
-        $sHeadHtml = preg_replace(
-            '#' . Parser::htmlClosingHeadTagToken() . '#i',
+        $regex = Parser::htmlClosingHeadTagToken();
+        $headHtml = $this->processor->getHeadHtml();
+
+        $newHeadHtml = preg_replace(
+            "#{$regex}#i",
             Helper::cleanReplacement($sChild) . PHP_EOL . "\t" . '\0',
-            $sHeadHtml,
+            $headHtml,
             1
         );
 
-        $this->processor->setHeadHtml($sHeadHtml);
+        $this->processor->setHeadHtml($newHeadHtml);
     }
 
     public function appendChildToHTML(string $child, string $section): void
@@ -138,13 +162,15 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
             'head' => Parser::htmlClosingHeadTagToken(),
             'body' => Parser::htmlClosingBodyTagToken(),
         };
-        $sSearchArea = preg_replace(
+        $html = $this->processor->getFullHtml();
+
+        $searchArea = preg_replace(
             "#{$regex}#si",
             "\t" . Helper::cleanReplacement($child) . PHP_EOL . '\0',
-            $this->processor->getFullHtml(),
+            $html,
             1
         );
-        $this->processor->setFullHtml($sSearchArea);
+        $this->processor->setFullHtml($searchArea);
     }
 
     public function prependSiblingToElement(string $sibling, string $element, string $section): int
@@ -167,7 +193,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
 
     public function buildUrl(string $id, string $type, CacheObject $cacheObj): UriInterface
     {
-        $htaccess = $this->params->get('htaccess', 2);
+        $htaccess = $this->params->get(Settings::HTACCESS);
         $uri = Utils::uriFor($this->paths->relAssetPath());
 
         switch ($htaccess) {
@@ -211,14 +237,14 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
 
     public function isGZ(): bool
     {
-        return ($this->params->get('gzip', 0) && extension_loaded('zlib') && !ini_get('zlib.output_compression')
+        return ($this->params->isEnabled(Settings::GZIP)
+            && extension_loaded('zlib')
+            && !ini_get('zlib.output_compression')
             && (ini_get('output_handler') != 'ob_gzhandler'));
     }
 
     protected function createStaticFiles(string $id, string $type, CacheObject $cacheObj): void
     {
-        JCH_DEBUG ? $this->profiler->start('CreateStaticFiles - ' . $type) : null;
-
         //Get cache filesystem path to create file
         $uri = Utils::uriFor($this->paths->cachePath(false));
         $uri = $uri->withPath($uri->getPath() . '/' . $type . '/' . $id . '.' . $type);
@@ -241,8 +267,6 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                 throw new Exception\RuntimeException('Error creating static file');
             }
         }
-
-        JCH_DEBUG ? $this->profiler->stop('CreateStaticFiles - ' . $type, true) : null;
     }
 
     public function getNewJsLink(string $url, bool $isDefer = false, bool $isASync = false): Script
@@ -300,8 +324,10 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
     /**
      * @param CssPlacementPlan $plan
      * @param (Link|Style)[] $combinedByGroup
-     * @param CacheObject[] $cacheObjectByGroup
+     * @param CacheObject[] $cacheObjectByGroup ,
+     * @param Link[] $dynamicCriticalCssByGroup ,
      * @param CacheObject[] $sensitiveCacheObjByOrds
+     * @param Link[] $sensitiveDynamicCriticalCssByOrds ,
      * @param Link|null $belowFoldFontsEl
      * @param Link|null $reducedBundleEl
      *
@@ -311,11 +337,15 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
         CssPlacementPlan $plan,
         array $combinedByGroup,
         array $cacheObjectByGroup,
+        array $dynamicCriticalCssByGroup,
         array $sensitiveCacheObjByOrds,
+        array $sensitiveDynamicCriticalCssByOrds,
         ?Link $belowFoldFontsEl,
         ?Link $reducedBundleEl
     ): void {
         $html = $this->processor->getFullHtml();
+        $headInsertions = '';
+        $bodyInsertions = '';
 
         // 1) Remove all CSS except marker.
         //Remove excluded css
@@ -371,41 +401,12 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
         }
 
         // 3) Inline critical CSS into <head>.
-        if (!empty($plan->headInlineCritical)) {
-            $insertion = '';
-
-            foreach ($plan->headInlineCritical as $placement) {
+        if (!empty($plan->headInlineCriticalAndExcluded)) {
+            foreach ($plan->headInlineCriticalAndExcluded as $placement) {
                 if ($placement->isSensitive) {
                     $sCacheObj = $sensitiveCacheObjByOrds[$placement->item->ordinal] ?? null;
                     if ($sCacheObj !== null && ($sCss = $sCacheObj->getCriticalCss()) !== '') {
-                        $insertion .= "\t" . $this->getCriticalCssHtml($sCss, $sCacheObj->getCriticalCssId()) . PHP_EOL;
-                    }
-                    continue;
-                }
-
-                $cacheObj = $cacheObjectByGroup[$placement->groupIndex] ?? null;
-                if ($cacheObj !== null && ($css = $cacheObj->getCriticalCss()) !== '') {
-                    $insertion .= "\t" . $this->getCriticalCssHtml($css, $cacheObj->getCriticalCssId()) . PHP_EOL;
-                }
-            }
-
-            $html = preg_replace(
-                '#' . Parser::htmlClosingHeadTagToken() . '#si',
-                Helper::cleanReplacement($insertion) . '\0',
-                $html,
-                1
-            );
-        }
-
-        // 4) Dynamic critical CSS in <body>, above async CSS.
-        if (!empty($plan->bodyInlineDynamicCritical)) {
-            $insertion = '';
-
-            foreach ($plan->bodyInlineDynamicCritical as $placement) {
-                if ($placement->isSensitive) {
-                    $sCacheObj = $sensitiveCacheObjByOrds[$placement->item->ordinal] ?? null;
-                    if ($sCacheObj !== null && ($sCss = $sCacheObj->getDynamicCriticalCss()) !== '') {
-                        $insertion .= "\t" . $this->getDynamicCriticalCssHtml(
+                        $headInsertions .= "\t" . $this->getCriticalCssHtml(
                             $sCss,
                             $sCacheObj->getCriticalCssId()
                         ) . PHP_EOL;
@@ -413,85 +414,90 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                     continue;
                 }
 
-                $cacheObj = $cacheObjectByGroup[$placement->groupIndex] ?? null;
-                if ($cacheObj !== null && ($css = $cacheObj->getDynamicCriticalCss()) !== '') {
-                    $insertion .= "\t" . $this->getDynamicCriticalCssHtml(
-                        $css,
-                        $cacheObj->getCriticalCssId()
-                    ) . PHP_EOL;
+                if ($placement->isProcessed) {
+                    $cacheObj = $cacheObjectByGroup[$placement->groupIndex] ?? null;
+                    if ($cacheObj !== null && ($css = $cacheObj->getCriticalCss()) !== '') {
+                        $headInsertions .= "\t" . $this->getCriticalCssHtml(
+                            $css,
+                            $cacheObj->getCriticalCssId()
+                        ) . PHP_EOL;
+                    }
+                } else {
+                    //Excluded item
+                    $headInsertions .= "\t" . (string)$placement->item->node . PHP_EOL;
                 }
             }
+        }
 
-            $html = preg_replace(
-                '#' . Parser::htmlClosingBodyTagToken() . '#si',
-                Helper::cleanReplacement($insertion) . '\0',
-                $html,
-                1
-            );
+        // 4) Dynamic critical CSS in <body>, above async CSS.
+        if (!empty($plan->asyncDynamicCritical)) {
+            foreach ($plan->asyncDynamicCritical as $placement) {
+                if ($placement->isSensitive) {
+                    $cssEl = $sensitiveDynamicCriticalCssByOrds[$placement->item->ordinal] ?? null;
+                    if ($cssEl) {
+                        $bodyInsertions .= "\t" . $cssEl->render() . PHP_EOL;
+                    }
+                    continue;
+                }
+
+                $cssEl = $dynamicCriticalCssByGroup[$placement->groupIndex] ?? null;
+                if ($cssEl) {
+                    $bodyInsertions .= "\t" . $cssEl->render() . PHP_EOL;
+                }
+            }
         }
 
         // 5) Async CSS in <body> (full processed CSS per-group).
         if (!empty($plan->bodyAsync)) {
-            $insertion = '';
-
             foreach ($plan->bodyAsync as $placement) {
                 if ($placement->isSensitive) {
                     $el = $placement->item->node;
                     $this->preloadStyleSheet($el, 'low');
-                    $insertion .= "\t" . $el->render() . PHP_EOL;
+                    $bodyInsertions .= "\t" . $el->render() . PHP_EOL;
 
                     continue;
                 }
 
-                $cssEl = $combinedByGroup[$placement->groupIndex] ?? null;
-                if ($cssEl) {
-                    $insertion .= "\t" . $cssEl->render() . PHP_EOL;
+                if ($placement->isProcessed) {
+                    $cssEl = $combinedByGroup[$placement->groupIndex] ?? null;
+                    if ($cssEl) {
+                        $bodyInsertions .= "\t" . $cssEl->render() . PHP_EOL;
+                    }
                 }
             }
-
-            $html = preg_replace(
-                '#' . Parser::htmlClosingBodyTagToken() . '#si',
-                Helper::cleanReplacement($insertion) . '\0',
-                $html,
-                1
-            );
         }
 
         // 6) Extra async CSS blocks: below-the-fold fonts and reduced-unused bundle.
-        $extraBody = '';
-
         if ($plan->appendBelowFoldFonts && $belowFoldFontsEl) {
-            $extraBody .= "\t" . $belowFoldFontsEl->render() . PHP_EOL;
+            $bodyInsertions .= "\t" . $belowFoldFontsEl->render() . PHP_EOL;
         }
 
         if ($plan->appendReducedUnusedBundle && $reducedBundleEl) {
-            $extraBody .= "\t" . $reducedBundleEl->render() . PHP_EOL;
-        }
-
-        if ($extraBody) {
-            $html = preg_replace(
-                '#' . Parser::htmlClosingBodyTagToken() . '#si',
-                Helper::cleanReplacement($extraBody) . '\0',
-                $html,
-                1
-            );
+            $bodyInsertions .= "\t" . $reducedBundleEl->render() . PHP_EOL;
         }
 
         if (!empty($plan->bodySensitiveDynamic)) {
-            $insertion = '';
-
             foreach ($plan->bodySensitiveDynamic as $placement) {
                 $el = $placement->item->node->type('jchoptimize-text/css');
-                $insertion .= "\t" . $el->render() . PHP_EOL;
+                $bodyInsertions .= "\t" . $el->render() . PHP_EOL;
             }
-
-            $html = preg_replace(
-                '#' . Parser::htmlClosingBodyTagToken() . '#si',
-                Helper::cleanReplacement($insertion) . '\0',
-                $html,
-                1
-            );
         }
+
+        $headRx = Parser::htmlClosingHeadTagToken();
+        $html = preg_replace(
+            "#{$headRx}#si",
+            Helper::cleanReplacement($headInsertions) . '\0',
+            $html,
+            1
+        );
+
+        $bodyRx = Parser::htmlClosingBodyTagToken();
+        $html = preg_replace(
+            "#{$bodyRx}#si",
+            Helper::cleanReplacement($bodyInsertions) . '\0',
+            $html,
+            1
+        );
 
         $this->processor->setFullHtml($html);
     }
@@ -562,7 +568,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
             foreach ($plan->bottom as $placement) {
                 if (
                     JCH_PRO
-                    && $this->params->get('pro_reduce_unused_js_enable', '0')
+                    && $this->params->isEnabled(Settings::REDUCE_UNUSED_JS_ENABLE)
                     && $section === 'body'
                     && ($placement->isDeferable || $placement->isDeferred)
                     && !$placement->isExcluded
@@ -573,7 +579,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                         $insertion .= "\t" . (string)$script . PHP_EOL;
                     }
                 } elseif (
-                    $this->params->get('loadAsynchronous', '0')
+                    $this->params->isEnabled(Settings::LOAD_ASYNCHRONOUS)
                     && $section === 'body'
                     && $placement->isDeferable && !$placement->isExcluded
                 ) {
@@ -643,20 +649,23 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
 
     public function preProcessHtml(): void
     {
-        !JCH_DEBUG ?: $this->profiler->start('PreProcessHtml');
+        !JCH_DEBUG ?: $this->jProfiler->start('PreProcessHtml');
 
         $this->getEventManager()->trigger(__FUNCTION__, $this);
 
-        !JCH_DEBUG ?: $this->profiler->stop('PreProcessHtml', true);
+        !JCH_DEBUG ?: $this->jProfiler->stop('PreProcessHtml', true);
     }
 
     public function postProcessHtml(): void
     {
-        !JCH_DEBUG ?: $this->profiler->start('PostProcessHtml');
+        !JCH_DEBUG ?: $this->jProfiler->start('PostProcessHtml');
 
-        $this->getEventManager()->trigger(__FUNCTION__, $this);
+        $this->getContainer()->get(JchProfilerInterface::class)->profile(
+            'PostProcessHtml',
+            fn() => $this->getEventManager()->trigger('postProcessHtml', $this)
+        );
 
-        !JCH_DEBUG ?: $this->profiler->stop('PostProcessHtml', true);
+        !JCH_DEBUG ?: $this->jProfiler->stop('PostProcessHtml', true);
     }
 
     /**
@@ -666,10 +675,10 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
     {
         $css = '';
 
-        $customCssEnable = $this->params->get('custom_css_enable', '0');
-        $customCss = $this->params->get('custom_css', '');
-        $mobileCss = $this->params->get('mobile_css', '');
-        $desktopCss = $this->params->get('desktop_css', '');
+        $customCssEnable = $this->params->isEnabled(Settings::CUSTOM_CSS_ENABLE);
+        $customCss = $this->params->get(Settings::CUSTOM_CSS);
+        $mobileCss = $this->params->get(Settings::MOBILE_CSS);
+        $desktopCss = $this->params->get(Settings::DESKTOP_CSS);
 
         if ($customCssEnable && !empty($customCss)) {
             $css .= <<<CSS
@@ -724,21 +733,36 @@ CSS;
      * @template T of Link|Script
      *
      * @param T $element The HTML element to add the data-file attribute to.
-     * @param FileInfo $fileInfo The file information.
+     * @param FileInfo[] $fileInfos Array of file information.
      *
      * @return T Returns the same type as the $element input (Link or Script).
      * @noinspection PhpDocSignatureInspection
      */
-    public function addDataFileToElement(Link|Script $element, FileInfo $fileInfo): Link|Script
+    public function addDataFileToElement(Link|Script $element, array $fileInfos): Link|Script
     {
-        if ($this->params->get('debug', '') && !$this->params->get('combine_files', '0')) {
-            if ($fileInfo->hasUri()) {
-                $element->data('file', Utils::filename($fileInfo->getUri()));
-            } elseif ($fileInfo->getType() == 'js') {
-                $element->data('file', 'script');
-            } else {
-                $element->data('file', 'style');
+        if (
+            $this->params->isEnabled(Settings::DEBUG)
+            && !$this->params->isEnabled(Settings::COMBINE_FILES)
+            || (
+                $this->params->isEnabled(Settings::COMBINE_FILES)
+                && $this->params->isEnabled(Settings::SMART_COMBINE)
+            )
+        ) {
+            $fileNames = [];
+
+            foreach ($fileInfos as $fileInfo) {
+                if ($fileInfo->hasUri()) {
+                    $name = Utils::filename($fileInfo->getUri());
+                } elseif ($fileInfo->getType() == 'js') {
+                    $name = 'script';
+                } else {
+                    $name = 'style';
+                }
+
+                $fileNames[] = $name;
             }
+
+            $element->data('file', implode(',', $fileNames));
         }
 
         return $element;

@@ -14,6 +14,7 @@
 namespace JchOptimize\Core\Css\Callbacks;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use CodeAlfa\Css2Xpath\SelectorFactoryInterface;
 use DOMNodeList;
 use JchOptimize\Core\CacheObject;
@@ -30,6 +31,8 @@ use function in_array;
 use function microtime;
 use function preg_split;
 use function str_contains;
+
+use const PREG_SPLIT_NO_EMPTY;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -83,10 +86,7 @@ class ExtractCriticalCss extends AbstractCallback
             return $cssComponent->render();
         }
 
-        $profiler = $this->dependencies->getProfiler();
-
-        $p = 'internal_process_matches';
-        $profiler?->start($p);
+        $this->profiler->start('internal_process_matches');
         $selectorList = $cssComponent->getSelectorList();
         $selectorListKey = $this->normalizeSelectorList($selectorList);
 
@@ -107,42 +107,30 @@ class ExtractCriticalCss extends AbstractCallback
         } else {
             $this->modifyUrls($cssComponent, false);
         }
-        $profiler?->stop($p);
+        $this->profiler->stop();
 
         return $cssComponent->render();
     }
 
     protected function evaluateSelectorLists(CssRule $cssComponent): bool
     {
-        $profiler = $this->dependencies->getProfiler();
         $selectorList = $cssComponent->getSelectorList();
         $selectorListKey = $this->normalizeSelectorList($selectorList);
 
-        $s = 'selector_split';
-        $profiler?->start($s);
-        $selectors = preg_split("#(?>[^,(]++|\([^)]*+\))*?\K(?:,|$)#", $selectorList, 0, PREG_SPLIT_NO_EMPTY);
-        $profiler?->stop($s);
+        $selectors = $this->getSelectorsFromList($selectorList);
 
         foreach ($selectors as $selector) {
-            $hasPseudoElement = false;
             if (
                 ($this->dependencies->selectorCache[$this->normalizeSelectorList($selector)]
-                    ??= $this->evaluateSelector($selector, $hasPseudoElement)) === true
+                    ??= $this->evaluateSelector($selector)) === true
             ) {
-                if (!$hasPseudoElement) {
-                    $this->dependencies->criticalTypeBySelectorListCache[$selectorListKey] = 'static';
-                } else {
-                    $this->dependencies->criticalTypeBySelectorListCache[$selectorListKey] = 'dynamic';
-                }
+                $this->dependencies->criticalTypeBySelectorListCache[$selectorListKey] = 'static';
 
                 return true;
             }
         }
 
-        $d = 'dynamic_tokens';
-        $profiler?->start($d);
         $hasDynamicToken = ($this->dynamicSelectors->ruleHasDynamicToken($selectorList) === true);
-        $profiler?->stop($d);
 
         if ($hasDynamicToken) {
             $this->dependencies->criticalTypeBySelectorListCache[$selectorListKey] = 'dynamic';
@@ -153,44 +141,38 @@ class ExtractCriticalCss extends AbstractCallback
         return false;
     }
 
-    protected function evaluateSelector(string $selector, bool &$hasPseudoElement): bool
+    protected function evaluateSelector(string $selector): bool
     {
-        $profiler = $this->dependencies->getProfiler();
+        if ($this->dynamicSelectors->selectorIsDynamic($selector)) {
+            return true;
+        }
 
-        $s = 'selector_create';
-        $profiler?->start($s);
         $cssSelectorXpath = CssSelectorXpath::create($this->selectorFactory, $selector);
-        $profiler?->stop($s);
 
         if (!$cssSelectorXpath->isValid()) {
             return false;
         }
 
-        $r = 'xpath_render';
-        $profiler?->start($r);
         $xPath = $cssSelectorXpath->renderFirstPerBranch();
-        $profiler?->stop($r);
 
         //Check CSS selector chain against HTMl above the fold to find a match
-        $c = 'check_dom';
-        $profiler?->start($c);
         $candidate = $this->checkCssAgainstDom($cssSelectorXpath);
-        $profiler?->stop($c);
 
         if (!$candidate) {
             return false;
         }
 
         if ($cssSelectorXpath->hasPseudoElement()) {
-            $hasPseudoElement = true;
-
             return true;
         }
 
-        $x = 'xpath_query';
-        $profiler?->start($x);
-        $element = $this->dependencies->getDOMXPath()->query($xPath);
-        $profiler?->stop($x);
+        $element = @$this->dependencies->getDOMXPath()->query($xPath);
+
+        if ($element === false) {
+            $this->getContainer()->get(LoggerInterface::class)->debug(
+                'Invalid expression: Selector:- ' . $selector . ', XPath:- ' . $xPath
+            );
+        }
 
         return $element instanceof DOMNodeList && $element->length > 0;
     }
@@ -244,14 +226,9 @@ class ExtractCriticalCss extends AbstractCallback
         ];
     }
 
-    private function normalizeSelectorList(string $selectorList): string
+    public static function normalizeSelectorList(string $selectorList): string
     {
-        $profiler = $this->dependencies->getProfiler();
-        $profiler?->start($normal = 'selector_normalize');
-        $normalized = preg_replace('#\s*([,>+~])\s*#', '\1', strtolower($selectorList));
-        $profiler?->stop($normal);
-
-        return $normalized;
+        return trim(preg_replace('#\s*([,>+~])\s*#', '\1', strtolower($selectorList)));
     }
 
     private function isStaticSelectorList(string $selectorListKey): bool
@@ -265,13 +242,9 @@ class ExtractCriticalCss extends AbstractCallback
             return;
         }
 
-        $profiler = $this->dependencies->getProfiler();
-
-        $profiler?->start($modify = 'modify_urls');
         $this->getConfiguredCorrectUrls()
             ->setHandlingCriticalCss($isCriticalCss)
             ->processCssRule($cssComponent);
-        $profiler?->stop($modify);
     }
 
     private function getConfiguredCorrectUrls(): CorrectUrls
@@ -288,5 +261,10 @@ class ExtractCriticalCss extends AbstractCallback
         $this->cacheObject->merge($this->correctUrls->getCacheObject());
 
         return $this->cacheObject;
+    }
+
+    private function getSelectorsFromList(string $selectorList): array
+    {
+        return preg_split("#(?>[^,(]++|\([^)]*+\))*?\K(?:,|$)#", $selectorList, 0, PREG_SPLIT_NO_EMPTY);
     }
 }

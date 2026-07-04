@@ -29,7 +29,7 @@ return array(
     '_JchOptimizeVendor\\V91\\Laminas\\Paginator\\' => array($vendorDir . '/laminas/laminas-paginator/src'),
     '_JchOptimizeVendor\\V91\\Laminas\\Json\\' => array($vendorDir . '/laminas/laminas-json/src'),
     '_JchOptimizeVendor\\V91\\Laminas\\EventManager\\' => array($vendorDir . '/laminas/laminas-eventmanager/src'),
-    '_JchOptimizeVendor\\V91\\Laminas\\Cache\\Storage\\Adapter\\' => array($vendorDir . '/laminas/laminas-cache-storage-adapter-redis/src', $vendorDir . '/laminas/laminas-cache-storage-adapter-memcached/src', $vendorDir . '/laminas/laminas-cache-storage-adapter-filesystem/src', $vendorDir . '/laminas/laminas-cache-storage-adapter-apcu/src'),
+    '_JchOptimizeVendor\\V91\\Laminas\\Cache\\Storage\\Adapter\\' => array($vendorDir . '/laminas/laminas-cache-storage-adapter-redis/src', $vendorDir . '/laminas/laminas-cache-storage-adapter-memory/src', $vendorDir . '/laminas/laminas-cache-storage-adapter-memcached/src', $vendorDir . '/laminas/laminas-cache-storage-adapter-filesystem/src', $vendorDir . '/laminas/laminas-cache-storage-adapter-blackhole/src', $vendorDir . '/laminas/laminas-cache-storage-adapter-apcu/src'),
     '_JchOptimizeVendor\\V91\\Laminas\\Cache\\' => array($vendorDir . '/laminas/laminas-cache/src'),
     '_JchOptimizeVendor\\V91\\Joomla\\View\\' => array($vendorDir . '/joomla/view/src'),
     '_JchOptimizeVendor\\V91\\Joomla\\Utilities\\' => array($vendorDir . '/joomla/utilities/src'),

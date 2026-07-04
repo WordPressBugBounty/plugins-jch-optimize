@@ -13,7 +13,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method Source height(string $value)
  * @method Source width(string $value)
  * @method string|false getType()
- * @method UriInterface|false getSrc()
+ * @method UriInterface|string|false getSrc()
  * @method string|false getSrcset()
  * @method string|false getSizes()
  * @method string|false getMedia()

@@ -36,14 +36,14 @@ final class CssPlacementPlan
      *
      * @var CssPlacementItem[]
      */
-    public array $headInlineCritical = [];
+    public array $headInlineCriticalAndExcluded = [];
 
     /**
-     * Dynamic critical CSS inlined in the body
+     * Dynamic critical CSS preloaded in the body when Reduce Unused CSS is enabled
      *
      * @var CssPlacementItem[];
      */
-    public array $bodyInlineDynamicCritical = [];
+    public array $asyncDynamicCritical = [];
 
     /**
      * Sensitive items that should be loaded dynamically

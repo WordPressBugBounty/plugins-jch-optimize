@@ -30,10 +30,11 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method Link sizes(string $value)
  * @method Link title(string $value)
  * @method Link type(string $value)
+ * @method Link onload(string $value)
  * @method string|false getAs()
  * @method string|false getCrossorigin()
  * @method string|false getFetchpriority()
- * @method UriInterface|false getHref()
+ * @method UriInterface|string|false getHref()
  * @method string|false getHreflang()
  * @method string|false getImagesizes()
  * @method string|false getImagesrcset()
@@ -44,6 +45,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
  * @method string|false getSizes()
  * @method string|false getTitle()
  * @method string|false getType()
+ * @method string|false getOnload()
  */
 final class Link extends BaseElement
 {

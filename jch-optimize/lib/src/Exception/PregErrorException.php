@@ -14,7 +14,7 @@
 namespace JchOptimize\Core\Exception;
 
 use ErrorException;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUri;
 
 use function defined;
 

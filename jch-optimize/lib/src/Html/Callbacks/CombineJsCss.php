@@ -14,6 +14,7 @@
 namespace JchOptimize\Core\Html\Callbacks;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
+use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Html\Elements\Link;
 use JchOptimize\Core\Html\Elements\Script;
@@ -23,8 +24,8 @@ use JchOptimize\Core\Html\FilesManager;
 use JchOptimize\Core\Html\HtmlElementInterface;
 use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Platform\ExcludesInterface;
-use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings;
 
 use function array_map;
 use function array_merge;
@@ -53,7 +54,6 @@ class CombineJsCss extends AbstractCallback
         Registry $params,
         protected FilesManager $filesManager,
         protected HtmlProcessor $htmlProcessor,
-        protected ProfilerInterface $profiler,
         protected ExcludesInterface $platformExcludes
     ) {
         parent::__construct($container, $params);
@@ -68,19 +68,17 @@ class CombineJsCss extends AbstractCallback
      */
     private function setupExcludes(): void
     {
-        !JCH_DEBUG ?: $this->profiler->start('SetUpExcludes');
-
         $aExcludes = [];
         $params = $this->params;
 
         //These parameters will be excluded while preserving execution order
-        $aExJsComp = $this->getExComp($params->get('excludeJsComponents_peo', ''));
-        $aExCssComp = $this->getExComp($params->get('excludeCssComponents', ''));
+        $aExJsComp = $this->getExComp($params->getArray(Settings::EXCLUDE_JS_COMPONENTS_PEO));
+        $aExCssComp = $this->getExComp($params->getArray(Settings::EXCLUDE_CSS_COMPONENTS));
 
-        $aExcludeJs_peo = Helper::getArray($params->get('excludeJs_peo', ''));
-        $aExcludeCss_peo = Helper::getArray($params->get('excludeCss', ''));
-        $aExcludeScript_peo = Helper::getArray($params->get('excludeScripts_peo', ''));
-        $aExcludeStyle_peo = Helper::getArray($params->get('excludeStyles', ''));
+        $aExcludeJs_peo = $params->getArray(Settings::EXCLUDE_JS_PEO);
+        $aExcludeCss_peo = $params->getArray(Settings::EXCLUDE_CSS);
+        $aExcludeScript_peo = $params->getArray(Settings::EXCLUDE_SCRIPTS_PEO);
+        $aExcludeStyle_peo = $params->getArray(Settings::EXCLUDE_STYLES);
 
         $aExcludeScript_peo = array_map(function ($script) {
             if (isset($script['script'])) {
@@ -107,20 +105,24 @@ class CombineJsCss extends AbstractCallback
         $aExcludes['excludes_peo']['css_script'] = $aExcludeStyle_peo;
 
         $aExcludes['critical_js']['js'] = array_merge(
-            Helper::getArray($params->get('pro_criticalJs', [])),
-            Helper::getArray($params->get('pro_criticalModules', []))
+            $params->getArray(Settings::CRITICAL_JS),
+            $params->getArray(Settings::CRITICAL_MODULES),
+            $params->getArray('criticalJs_configure_helper'),
+            $params->getArray('criticalModules_configure_helper')
         );
         $aExcludes['critical_js']['script'] = array_merge(
-            Helper::getArray($params->get('pro_criticalScripts', [])),
-            Helper::getArray($params->get('pro_criticalModulesScripts', []))
+            $params->getArray(Settings::CRITICAL_SCRIPTS),
+            $params->getArray(Settings::CRITICAL_MODULES_SCRIPTS),
+            $params->getArray('criticalScripts_configure_helper'),
+            $params->getArray('criticalModulesScripts_configure_helper')
         );
 
-        $aExcludes['remove']['js'] = Helper::getArray($params->get('remove_js', []));
-        $aExcludes['remove']['css'] = Helper::getArray($params->get('remove_css', []));
+        $aExcludes['remove']['js'] = $params->getArray(Settings::REMOVE_JS);
+        $aExcludes['remove']['css'] = $params->getArray(Settings::REMOVE_CSS);
 
         $this->excludes['head'] = SectionExcludes::fromArray($aExcludes);
 
-        if ($this->params->get('bottom_js', '0') == 1) {
+        if ($params->isEnabled(Settings::BOTTOM_JS)) {
             $aExcludes['excludes_peo']['js_script'] = array_merge(
                 $aExcludes['excludes_peo']['js_script'],
                 [
@@ -142,8 +144,6 @@ class CombineJsCss extends AbstractCallback
 
             $this->excludes['body'] = SectionExcludes::fromArray($aExcludes);
         }
-
-        !JCH_DEBUG ?: $this->profiler->stop('SetUpExcludes', true);
     }
 
     /**
@@ -155,7 +155,7 @@ class CombineJsCss extends AbstractCallback
      */
     private function getExComp($excludedComParams): array
     {
-        $components = Helper::getArray($excludedComParams);
+        $components = $excludedComParams;
         $excludedComponents = [];
 
         if (!empty($components)) {
@@ -176,14 +176,26 @@ class CombineJsCss extends AbstractCallback
     protected function internalProcessMatches(HtmlElementInterface $element): string
     {
         if ($element instanceof Script && $element->hasAttribute('src')) {
-            if (Helper::uriInvalid($element->getSrc())) {
+            $src = $element->getSrc();
+
+            if ($src === '' || ($src instanceof UriInterface && Helper::uriInvalid($src))) {
                 return '';
+            }
+
+            if (is_string($src)) {
+                return $element->render();
             }
         }
 
         if ($element instanceof Link && $element->hasAttribute('href')) {
-            if (Helper::uriInvalid($element->getHref())) {
+            $href = $element->getHref();
+
+            if ($href === '' || ($href instanceof UriInterface && Helper::uriInvalid($href))) {
                 return '';
+            }
+
+            if (is_string($href)) {
+                return $element->render();
             }
         }
 

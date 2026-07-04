@@ -23,7 +23,7 @@ use CodeAlfa\Minify\Js;
 use JchOptimize\Container\ContainerFactory;
 use JchOptimize\Core\Combiner;
 use JchOptimize\Core\Css\Sprite\Generator;
-use JchOptimize\Core\Debugger;
+use JchOptimize\Core\Debug\Debugger;
 use JchOptimize\Core\Exception;
 use JchOptimize\Core\FeatureHelpers\LazyLoadExtended;
 use JchOptimize\Core\FileInfo;
@@ -44,7 +44,7 @@ use JchOptimize\Core\Platform\HtmlInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Registry;
 use JchOptimize\Core\SerializableTrait;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\Core\Uri\Utils;
 use Serializable;
 
@@ -227,7 +227,7 @@ class MultiSelectItems implements Serializable, ContainerAwareInterface
                     if ($node->getType() === 'module') {
                         if ($node->getSrc() instanceof UriInterface) {
                             $aLinks['modules'][0][] = new FileInfo($node);
-                        } else {
+                        } elseif ($node->hasChildren()) {
                             $aLinks['modulesScripts'][0][] = new FileInfo($node);
                         }
                     }
@@ -266,8 +266,8 @@ class MultiSelectItems implements Serializable, ContainerAwareInterface
                         );
                     }
 
-                    if ($element->hasAttribute('src')) {
-                        $aLinks['lazyload'][] = $element->getSrc();
+                    if ($element->hasAttribute('src') && ($src = $element->getSrc()) instanceof UriInterface) {
+                        $aLinks['lazyload'][] = $src;
                     }
                 }
             }
