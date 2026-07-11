@@ -17,6 +17,7 @@ return array(
     'JchOptimize\\WordPress\\Contracts\\WillEnqueueAssets' => $baseDir . '/src/Contracts/WillEnqueueAssets.php',
     'JchOptimize\\WordPress\\ControllerResolver' => $baseDir . '/src/ControllerResolver.php',
     'JchOptimize\\WordPress\\Controller\\ApplyAutoSetting' => $baseDir . '/src/Controller/ApplyAutoSetting.php',
+    'JchOptimize\\WordPress\\Controller\\AuthorizesAdminRequestsTrait' => $baseDir . '/src/Controller/AuthorizesAdminRequestsTrait.php',
     'JchOptimize\\WordPress\\Controller\\BrowserCaching' => $baseDir . '/src/Controller/BrowserCaching.php',
     'JchOptimize\\WordPress\\Controller\\CfVerifyToken' => $baseDir . '/src/Controller/CfVerifyToken.php',
     'JchOptimize\\WordPress\\Controller\\CleanCache' => $baseDir . '/src/Controller/CleanCache.php',

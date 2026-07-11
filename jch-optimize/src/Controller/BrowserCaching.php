@@ -23,6 +23,8 @@ use function wp_redirect;
 
 class BrowserCaching extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private AdminTasks $tasks, ?Input $input = null)
     {
         parent::__construct($input);
@@ -30,6 +32,7 @@ class BrowserCaching extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;
         $success = null;

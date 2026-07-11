@@ -23,6 +23,8 @@ use function wp_redirect;
 
 class SetDefaultSettings extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private BulkSettings $bulkSettings)
     {
         parent::__construct();
@@ -30,6 +32,7 @@ class SetDefaultSettings extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         check_admin_referer('jch_bulksettings');
 
         /** @var WordpressNoticeLogger $logger */

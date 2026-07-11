@@ -3,7 +3,7 @@
         'name' => 'jchoptimize/wordpress-platform',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => '5dba56203fc9267c1819b3a1a7bbd621f319a4b6',
+        'reference' => '76d3065f522b0cc1a4520fc891f73365952004ce',
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         'jchoptimize/wordpress-platform' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => '5dba56203fc9267c1819b3a1a7bbd621f319a4b6',
+            'reference' => '76d3065f522b0cc1a4520fc891f73365952004ce',
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

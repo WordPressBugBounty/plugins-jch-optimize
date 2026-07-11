@@ -435,21 +435,10 @@ JS;
     }
 
     #[NoReturn]
-    public function doAjaxSmartCombine(): void
-    {
-        if (current_user_can('manage_options')) {
-            echo Ajax::getInstance('SmartCombine')->run();
-        }
-
-        die();
-    }
-
-    #[NoReturn]
     public function doAjaxGetCacheInfo(): void
     {
         $container = ContainerFactory::getInstance();
-        $container->get(Input::class)->def('task', 'getcacheinfo');
-        $container->get(ControllerResolver::class)->resolve();
+        $container->get('getcacheinfo')->execute();
 
         die();
     }
@@ -458,8 +447,7 @@ JS;
     public function doAjaxJchConfigureJsTableBody(): void
     {
         $container = ContainerFactory::getInstance();
-        $container->get(Input::class)->def('task', 'criticaljstablebody');
-        $container->get(ControllerResolver::class)->resolve();
+        $container->get('criticaljstablebody')->execute();
 
         die();
     }
@@ -468,8 +456,7 @@ JS;
     public function doAjaxJchConfigureJsAutoSave(): void
     {
         $container = ContainerFactory::getInstance();
-        $container->get(Input::class)->def('task', 'criticaljsautosave');
-        $container->get(ControllerResolver::class)->resolve();
+        $container->get('criticaljsautosave')->execute();
 
         die();
     }

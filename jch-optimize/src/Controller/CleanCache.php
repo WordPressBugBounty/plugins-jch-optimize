@@ -26,6 +26,8 @@ use function wp_redirect;
 
 class CleanCache extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private CacheMaintainer $cacheMaintainer, ?Input $input)
     {
         parent::__construct($input);
@@ -33,6 +35,7 @@ class CleanCache extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeAnyCapability(['manage_options', 'jch_clear_page_cache']);
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;
         /** @var Input $input */

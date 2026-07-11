@@ -44,6 +44,8 @@ use const PATHINFO_EXTENSION;
 
 class Main extends Controller implements WillEnqueueAssets
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(
         private MainHtml $view,
         private Icons $icons,
@@ -55,6 +57,7 @@ class Main extends Controller implements WillEnqueueAssets
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         if (JCH_PRO) {
             $this->getContainer()->get(CaptureCache::class)->updateHtaccess();
         }

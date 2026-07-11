@@ -36,6 +36,8 @@ use const UPLOAD_ERR_PARTIAL;
 
 class ImportSettings extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private BulkSettings $bulkSettings, ?Input $input)
     {
         parent::__construct($input);
@@ -44,6 +46,7 @@ class ImportSettings extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         check_admin_referer('jch_bulksettings');
 
         /** @var Input $input */

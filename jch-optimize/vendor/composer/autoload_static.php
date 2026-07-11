@@ -36,6 +36,7 @@ class ComposerStaticInit1b8c538825b16592d251828eb095c682
         'JchOptimize\\WordPress\\Contracts\\WillEnqueueAssets' => __DIR__ . '/../..' . '/src/Contracts/WillEnqueueAssets.php',
         'JchOptimize\\WordPress\\ControllerResolver' => __DIR__ . '/../..' . '/src/ControllerResolver.php',
         'JchOptimize\\WordPress\\Controller\\ApplyAutoSetting' => __DIR__ . '/../..' . '/src/Controller/ApplyAutoSetting.php',
+        'JchOptimize\\WordPress\\Controller\\AuthorizesAdminRequestsTrait' => __DIR__ . '/../..' . '/src/Controller/AuthorizesAdminRequestsTrait.php',
         'JchOptimize\\WordPress\\Controller\\BrowserCaching' => __DIR__ . '/../..' . '/src/Controller/BrowserCaching.php',
         'JchOptimize\\WordPress\\Controller\\CfVerifyToken' => __DIR__ . '/../..' . '/src/Controller/CfVerifyToken.php',
         'JchOptimize\\WordPress\\Controller\\CleanCache' => __DIR__ . '/../..' . '/src/Controller/CleanCache.php',

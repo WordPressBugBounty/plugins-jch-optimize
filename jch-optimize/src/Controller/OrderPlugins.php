@@ -23,6 +23,8 @@ use function wp_redirect;
 
 class OrderPlugins extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private Loader $loader, ?Input $input = null)
     {
         parent::__construct($input);
@@ -30,6 +32,7 @@ class OrderPlugins extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         $this->loader->orderPlugin();
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;

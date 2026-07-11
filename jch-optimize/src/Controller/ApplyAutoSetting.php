@@ -21,6 +21,8 @@ use function json_encode;
 
 class ApplyAutoSetting extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private Configure $model, ?Input $input)
     {
         parent::__construct($input);
@@ -28,6 +30,7 @@ class ApplyAutoSetting extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         /** @var Input $input */
         $input = $this->getInput();
         $setting = (string)$input->get('autosetting', 's1');

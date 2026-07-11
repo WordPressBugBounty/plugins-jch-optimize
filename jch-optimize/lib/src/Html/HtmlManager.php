@@ -51,6 +51,7 @@ use function file_exists;
 use function ini_get;
 use function preg_replace;
 use function str_replace;
+use function strip_tags;
 
 use const JCH_DEBUG;
 use const JCH_PRO;
@@ -676,9 +677,9 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
         $css = '';
 
         $customCssEnable = $this->params->isEnabled(Settings::CUSTOM_CSS_ENABLE);
-        $customCss = $this->params->get(Settings::CUSTOM_CSS);
-        $mobileCss = $this->params->get(Settings::MOBILE_CSS);
-        $desktopCss = $this->params->get(Settings::DESKTOP_CSS);
+        $customCss = $this->sanitizeInlineCss($this->params->get(Settings::CUSTOM_CSS));
+        $mobileCss = $this->sanitizeInlineCss($this->params->get(Settings::MOBILE_CSS));
+        $desktopCss = $this->sanitizeInlineCss($this->params->get(Settings::DESKTOP_CSS));
 
         if ($customCssEnable && !empty($customCss)) {
             $css .= <<<CSS
@@ -716,6 +717,11 @@ CSS;
 
             $this->appendChildToHead($style);
         }
+    }
+
+    private function sanitizeInlineCss(mixed $css): string
+    {
+        return strip_tags((string)$css);
     }
 
     private function deferScript(Script $element): void

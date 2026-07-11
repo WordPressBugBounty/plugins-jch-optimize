@@ -19,6 +19,8 @@ use JchOptimize\Core\Mvc\View;
 
 class Help extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private View $view, ?Input $input)
     {
         parent::__construct($input);
@@ -26,6 +28,7 @@ class Help extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         $this->view->addData('tab', 'help');
 
         echo $this->view->render();

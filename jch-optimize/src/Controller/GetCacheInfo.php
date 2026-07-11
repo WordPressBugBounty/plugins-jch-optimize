@@ -21,6 +21,8 @@ use function json_encode;
 
 class GetCacheInfo extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private CacheMaintainer $cacheMaintainer, ?Input $input)
     {
         parent::__construct($input);
@@ -28,6 +30,8 @@ class GetCacheInfo extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeAnyCapability(['manage_options', 'jch_clear_page_cache']);
+
         [$size, $numFiles] = $this->cacheMaintainer->getCacheSize();
 
         $body = json_encode([

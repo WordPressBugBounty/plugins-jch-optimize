@@ -27,6 +27,8 @@ use function wp_redirect;
 
 class OptimizeImages extends Controller implements WillEnqueueAssets
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private OptimizeImageHtml $view, private Icons $icons, ?Input $input)
     {
         parent::__construct($input);
@@ -34,6 +36,7 @@ class OptimizeImages extends Controller implements WillEnqueueAssets
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         /** @var Input $input */
         $input = $this->getInput();
         /** @var WordpressNoticeLogger $logger */

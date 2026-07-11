@@ -2,8 +2,8 @@
 
 Contributors: codealfa
 Tags: performance, pagespeed, cache, optimize, seo
-Tested up to: 7.0
-Stable tag: 6.0.0
+Tested up to: 7.0.1
+Stable tag: 6.0.1
 License: GPLv3 or later
 Requires at least: 6.7.0
 Requires PHP: 8.0
@@ -79,6 +79,14 @@ The combined files are accessed by the browser via a jscss.php file in the `/wp-
 Simply deactivate or uninstall the plugin to reverse any changes it has made. The plugin doesn't modify any existing file or code but merely manipulates the HTML before it is sent to the browser. Any apparent persistent change after the plugin is deactivated is due to caching so ensure to flush all your WordPress, third party or browser cache.
 
 == Changelog ==
+= 6.0.1 =
+* [HIGH] Fixed a security issue where authenticated low-privileged users could route the cache-info AJAX action to privileged controllers and import plugin settings. Reported by Artus KG.
+* [HIGH] Hardened settings imports to require JSON files and parse uploaded settings from the upload stream instead of moving client-named files into the plugin directory.
+* [MEDIUM] Added direct capability checks to privileged admin controllers and fixed the cache-info AJAX endpoint to execute only its cache-info controller.
+* [MEDIUM] Stripped HTML tags from custom CSS output to prevent imported CSS from breaking out of the generated style element.
+* Updated the plugin URI metadata to use HTTPS.
+* [LOW] Fixed dashboard icon spacing.
+
 = 6.0.0 =
 * Redesigned the Dashboard, Configurations, Page Cache and Optimize Images admin pages for the updated WordPress 7.0 admin UI.
 * Updated WordPress compatibility metadata to test up to WordPress 7.0 and require at least WordPress 6.7.

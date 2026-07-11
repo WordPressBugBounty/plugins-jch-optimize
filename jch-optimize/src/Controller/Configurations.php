@@ -21,6 +21,8 @@ use JchOptimize\WordPress\View\ConfigurationsHtml;
 
 class Configurations extends Controller implements WillEnqueueAssets
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private ConfigurationsHtml $view, private PathsInterface $paths, ?Input $input = null)
     {
         parent::__construct($input);
@@ -28,6 +30,7 @@ class Configurations extends Controller implements WillEnqueueAssets
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         $this->view->addData('tab', 'configurations');
         $this->view->addData('pathsUtils', $this->paths);
 

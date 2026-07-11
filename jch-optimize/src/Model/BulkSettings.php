@@ -14,19 +14,20 @@
 namespace JchOptimize\WordPress\Model;
 
 use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
-use _JchOptimizeVendor\V91\Joomla\Filesystem\Folder;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UploadedFileInterface;
+use Exception;
 use JchOptimize\Core\Mvc\Model;
 use JchOptimize\Core\Registry;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUri;
 
 use function array_unique;
-use function dirname;
-use function file_exists;
-use function is_dir;
+use function in_array;
+use function pathinfo;
+use function strtolower;
 use function update_option;
 
 use const JCH_PLUGIN_DIR;
+use const PATHINFO_EXTENSION;
 
 class BulkSettings extends Model
 {
@@ -48,21 +49,26 @@ class BulkSettings extends Model
 
     public function importSettings(UploadedFileInterface $uploadedFile): void
     {
-        $targetPath = JCH_PLUGIN_DIR . 'tmp/' . $uploadedFile->getClientFilename();
+        $clientFilename = $uploadedFile->getClientFilename();
 
-        //If file not already at target path, move it
-        if (!file_exists($targetPath)) {
-            //Let's ensure that the tmp directory is there
-            if (!is_dir(dirname($targetPath))) {
-                Folder::create(dirname($targetPath));
-            }
-
-            $uploadedFile->moveTo($targetPath);
+        if (
+            $clientFilename === null
+            || strtolower(pathinfo($clientFilename, PATHINFO_EXTENSION)) !== 'json'
+        ) {
+            throw new Exception('Only JSON settings files can be imported.');
         }
 
-        $uploadedSettings = (new Registry())->loadFile($targetPath);
+        $clientMediaType = strtolower((string)$uploadedFile->getClientMediaType());
 
-        File::delete($targetPath);
+        $allowedMediaTypes = ['application/json', 'application/octet-stream', 'text/json', 'text/plain'];
+
+        if ($clientMediaType !== '' && !in_array($clientMediaType, $allowedMediaTypes, true)) {
+            throw new Exception('Invalid settings file type.');
+        }
+
+        $stream = $uploadedFile->getStream();
+        $stream->rewind();
+        $uploadedSettings = (new Registry())->loadString($stream->getContents());
 
         if ($uploadedSettings->get('merge')) {
             $this->mergeSettings($uploadedSettings);

@@ -29,6 +29,8 @@ use function json_encode;
 
 class ToggleSetting extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private Configure $model, private CacheInterface $cache, ?Input $input)
     {
         parent::__construct($input);
@@ -36,6 +38,7 @@ class ToggleSetting extends Controller
 
     public function execute(): bool
     {
+        $this->authorizeManageOptions();
         /** @var Input $input */
         $input = $this->getInput();
         /** @var string|null $setting */

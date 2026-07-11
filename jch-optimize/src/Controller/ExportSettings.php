@@ -25,6 +25,8 @@ use function nocache_headers;
 
 class ExportSettings extends Controller
 {
+    use AuthorizesAdminRequestsTrait;
+
     public function __construct(private BulkSettings $bulkSettings)
     {
         parent::__construct();
@@ -32,6 +34,7 @@ class ExportSettings extends Controller
 
     #[NoReturn] public function execute(): bool
     {
+        $this->authorizeManageOptions();
         check_admin_referer('jch_bulksettings');
 
         $file = $this->bulkSettings->exportSettings();

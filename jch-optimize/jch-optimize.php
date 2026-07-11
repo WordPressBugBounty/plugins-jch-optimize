@@ -2,9 +2,9 @@
 
 /**
  * Plugin Name: JCH Optimize
- * Plugin URI: http://www.jch-optimize.net/
+ * Plugin URI: https://www.jch-optimize.net/
  * Description: Boost your WordPress site's performance with JCH Optimize as measured on PageSpeed
- * Version: 6.0.0
+ * Version: 6.0.1
  * Author: Samuel Marshall
  * License: GNU/GPLv3
  * Text Domain: jch-optimize
