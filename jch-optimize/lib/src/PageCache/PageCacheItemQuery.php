@@ -107,7 +107,10 @@ class PageCacheItemQuery
 
         $filteredItems = [];
         foreach ($items as $item) {
-            $item['http-request'] = $captureCacheStore->has(Utils::uriFor($item['url'])) ? 'yes' : 'no';
+            $item['http-request'] = $captureCacheStore->has(
+                Utils::uriFor($item['url']),
+                $item['device'] === 'Mobile'
+            ) ? 'yes' : 'no';
 
             if (
                 !empty($this->filters['filter_http-request'])

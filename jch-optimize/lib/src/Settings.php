@@ -73,6 +73,7 @@ final class Settings
     public const PRELOAD_CRITICAL_JS = 'preload_criticalJs';
     public const CRITICAL_JS_CONFIGURE_HELPER = 'critical_js_configure_helper';
     public const PAGE_CACHE_LIFETIME = 'page_cache_lifetime';
+    public const PAGE_CACHE_BROWSER_CACHING = 'page_cache_browser_caching';
     public const CACHE_PLATFORM = 'pro_cache_platform';
     public const PAGE_CACHE_EXCLUDE_FORM_USERS = 'page_cache_exclude_form_users';
     public const CACHE_EXCLUDE = 'cache_exclude';
@@ -225,6 +226,7 @@ final class Settings
         self::PRELOAD_CRITICAL_JS => '0',
         self::CRITICAL_JS_CONFIGURE_HELPER => '',
         self::PAGE_CACHE_LIFETIME => '900',
+        self::PAGE_CACHE_BROWSER_CACHING => '0',
         self::CACHE_PLATFORM => '0',
         self::PAGE_CACHE_EXCLUDE_FORM_USERS => '1',
         self::CACHE_EXCLUDE => [],

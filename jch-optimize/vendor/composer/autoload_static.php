@@ -11,14 +11,14 @@ class ComposerStaticInit1b8c538825b16592d251828eb095c682
     );
 
     public static $prefixLengthsPsr4 = array (
-        'J' => 
+        'J' =>
         array (
             'JchOptimize\\WordPress\\' => 22,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'JchOptimize\\WordPress\\' => 
+        'JchOptimize\\WordPress\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src',
         ),

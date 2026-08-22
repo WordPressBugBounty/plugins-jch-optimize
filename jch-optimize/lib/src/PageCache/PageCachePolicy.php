@@ -58,6 +58,13 @@ class PageCachePolicy
         return $this->enabled && !$this->pageCacheStorage->hasItem(ClearExpiredByFactor::getFlagId());
     }
 
+    public function shouldDisableBrowserCaching(): bool
+    {
+        return !$this->utility->isGuest()
+            || $this->input->server->get('REQUEST_METHOD') === 'POST'
+            || $this->input->cookie->get('jch_optimize_no_cache_user_activity') === 'user_posted_form';
+    }
+
     public function setCaching(): void
     {
         if (!$this->hooks->onPageCacheSetCaching()) {

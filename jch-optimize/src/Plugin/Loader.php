@@ -27,6 +27,7 @@ use JchOptimize\Core\PageCache\CaptureCache;
 use JchOptimize\Core\PageCache\PageCache;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings;
 use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Model\ReCache;
@@ -39,13 +40,16 @@ use function current_user_can;
 use function defined;
 use function delete_option;
 use function do_action;
+use function gmdate;
 use function get_option;
 use function http_response_code;
 use function is_admin;
 use function load_plugin_textdomain;
+use function max;
 use function plugin_basename;
 use function register_activation_hook;
 use function register_uninstall_hook;
+use function time;
 use function update_option;
 use function wp_is_mobile;
 
@@ -98,7 +102,6 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
                 add_action('wp_ajax_filetree', [$this->admin, 'doAjaxFileTree']);
                 add_action('wp_ajax_multiselect', [$this->admin, 'doAjaxMultiSelect']);
                 add_action('wp_ajax_optimizeimages', [$this->admin, 'doAjaxOptimizeImages']);
-                add_action('wp_ajax_smartcombine', [$this->admin, 'doAjaxSmartCombine']);
                 add_action('wp_ajax_configuresettings', [$this->admin, 'doAjaxConfigureSettings']);
                 add_action('wp_ajax_getcacheinfo', [$this->admin, 'doAjaxGetCacheInfo']);
                 add_action('wp_ajax_onclickicon', [$this->admin, 'doAjaxOnClickIcon']);
@@ -203,8 +206,10 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
 
             $pageCacheSettings = [
                 'cache_enable',
-                'pro_cache_platform',
-                'pro_capture_cache_enable'
+                Settings::CACHE_PLATFORM,
+                Settings::CAPTURE_CACHE_ENABLE,
+                Settings::PAGE_CACHE_BROWSER_CACHING,
+                Settings::PAGE_CACHE_LIFETIME
             ];
 
             $updateHtaccess = false;
@@ -242,20 +247,34 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             return $html;
         }
 
-        $disableOptimizing = apply_filters('jch_optimize_no_optimize', false);
-        $disableLoggedInUsers = (bool)$this->params->get('disable_logged_in_users', '1');
-
-        //Need to call Utility::isGuest after init has been called
-        if ($disableOptimizing || ($disableLoggedInUsers && !$this->utility->isGuest())) {
-            return $html;
-        }
-
         try {
+            $this->pageCache->initialize();
+
+            $disableBrowserCaching = $this->pageCache->shouldDisableBrowserCaching();
+
+            if ($disableBrowserCaching) {
+                $this->setNoCacheHeaders();
+            }
+
+            $disableOptimizing = apply_filters('jch_optimize_no_optimize', false);
+            $disableLoggedInUsers = (bool)$this->params->get('disable_logged_in_users', '1');
+
+            //Need to call Utility::isGuest after init has been called
+            if ($disableOptimizing || ($disableLoggedInUsers && !$this->utility->isGuest())) {
+                return $html;
+            }
+
             gc_collect_cycles();
             $container = ContainerFactory::create();
             $optimize = $container->get(Optimize::class);
-            $pageCache = $container->get(PageCache::class);
-            $pageCache->initialize();
+
+            if (!$disableBrowserCaching && $this->pageCache->getCachingEnabled()) {
+                if ($this->params->isEnabled(Settings::PAGE_CACHE_BROWSER_CACHING)) {
+                    $this->setBrowserCachingHeaders();
+                } else {
+                    $this->setNoCacheHeaders();
+                }
+            }
 
             $optimizedHtml = $optimize->process($html);
 
@@ -266,7 +285,7 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             do_action('jch_optimize_send_headers');
 
             if (http_response_code() === 200) {
-                $pageCache->store($optimizedHtml);
+                $this->pageCache->store($optimizedHtml);
             }
         } catch (Exception $e) {
             $this->logger->log(LogLevel::ERROR, (string)$e);
@@ -275,6 +294,20 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         }
 
         return $optimizedHtml;
+    }
+
+    private function setBrowserCachingHeaders(): void
+    {
+        $lifetime = max(0, (int)$this->params->get(Settings::PAGE_CACHE_LIFETIME, '900'));
+        header('Cache-Control: public, max-age=' . $lifetime, true);
+        header('Expires: ' . gmdate('D, d M Y H:i:s', time() + $lifetime) . ' GMT', true);
+    }
+
+    private function setNoCacheHeaders(): void
+    {
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0', true);
+        header('Pragma: no-cache', true);
+        header('Expires: 0', true);
     }
 
     public function loadPluginTextDomain(): void

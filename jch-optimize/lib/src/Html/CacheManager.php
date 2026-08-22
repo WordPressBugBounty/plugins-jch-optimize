@@ -463,8 +463,9 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Ser
         $lazyLoadExtended->addCssBgImagesSelectors($cssCacheObj->getBgSelectors());
 
         foreach ($cssCacheObj->getLcpImages() as $lcpImage) {
-            /** @see LCPImages::preloadConfiguredCssLcpImages() */
-            $this->getContainer()->get(LCPImages::class)->preloadConfiguredCssLcpImages($lcpImage);
+            $lcpImages = $this->getContainer()->get(LCPImages::class);
+            /** @see LCPImages::processCssLcpImage() */
+            $lcpImages->processCssLcpImage($lcpImage);
         }
     }
 

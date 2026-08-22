@@ -169,6 +169,7 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
             return $imageUri;
         }
 
+        $originalImageUri = $imageUri;
         $responsiveImages = [];
         $c = $this->getContainer();
         /** @var ResponsiveImages $responsiveObj */
@@ -194,7 +195,7 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
         if ($this->handlingCriticalCss && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)) {
             $c->get(LCPImages::class)
                 /** @see LCPImages::prepareBackgroundLcpImages() */
-                ->prepareBackgroundLcpImages($imageUri, $this->cacheObject);
+                ->prepareBackgroundLcpImages($originalImageUri, $imageUri, $this->cacheObject);
         }
 
         return $imageUri;

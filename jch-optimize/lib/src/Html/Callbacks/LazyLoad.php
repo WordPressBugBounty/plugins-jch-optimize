@@ -105,7 +105,11 @@ class LazyLoad extends AbstractCallback
             $this->loadAvifWebpImages($element);
         }
 
-        if (JCH_PRO && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)) {
+        if (
+            JCH_PRO
+            && $this->args['section'] == 'above_fold'
+            && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)
+        ) {
             if ($this->lcpImageProcessed($element)) {
                 return $element->render();
             }
@@ -279,7 +283,10 @@ class LazyLoad extends AbstractCallback
                 $imageUri = $cssUrl->getUri();
                 if ($imageUri instanceof UriInterface) {
                     //We check first for LCP images
-                    if (JCH_PRO && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)) {
+                    if (
+                        $this->args['section'] == 'above_fold'
+                        && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)
+                    ) {
                         $lcpImageObj = $this->getContainer()->get(LCPImages::class);
 
                         if ($lcpImageObj->preloadLcpImagePerViewPort($imageUri)) {
@@ -367,8 +374,8 @@ class LazyLoad extends AbstractCallback
                 $cacheObject = $this->getContainer()->get(Combiner::class)->combineFiles([$fileInfo]);
 
                 foreach ($cacheObject->getLcpImages() as $lcpImage) {
-                    /** @see LCPImages::preloadConfiguredCssLcpImages() */
-                    $this->getContainer()->get(LCPImages::class)->preloadConfiguredCssLcpImages($lcpImage);
+                    /** @see LCPImages::processCssLcpImage() */
+                    $this->getContainer()->get(LCPImages::class)->processCssLcpImage($lcpImage);
                 }
 
                 $style->replaceChild(0, $cacheObject->getContents());

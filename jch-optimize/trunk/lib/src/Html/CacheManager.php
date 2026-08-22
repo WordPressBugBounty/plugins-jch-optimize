@@ -1,0 +1,708 @@
+<?php
+
+/**
+ * JCH Optimize - Performs several front-end optimizations for fast downloads
+ *
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2022 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
+ *
+ *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
+ */
+
+namespace JchOptimize\Core\Html;
+
+use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
+use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
+use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface as LaminasCacheExceptionInterface;
+use _JchOptimizeVendor\V91\Laminas\Cache\Pattern\CallbackCache;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\IterableInterface;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
+use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
+use Exception;
+use JchOptimize\Core\CacheObject;
+use JchOptimize\Core\Combiner;
+use JchOptimize\Core\Css\Callbacks\Dependencies\CriticalCssDependencies;
+use JchOptimize\Core\Css\CssProcessor;
+use JchOptimize\Core\Exception\ExceptionInterface;
+use JchOptimize\Core\Exception\PregErrorException;
+use JchOptimize\Core\Exception\RuntimeException;
+use JchOptimize\Core\FeatureHelpers\Fonts;
+use JchOptimize\Core\FeatureHelpers\LazyLoadExtended;
+use JchOptimize\Core\FeatureHelpers\LCPImages;
+use JchOptimize\Core\FileInfo;
+use JchOptimize\Core\Html\CssLayout\CssLayoutPlanner;
+use JchOptimize\Core\Html\Elements\Link;
+use JchOptimize\Core\Html\Elements\Script;
+use JchOptimize\Core\Html\JsLayout\JsLayoutPlanner;
+use JchOptimize\Core\Html\OptimizeCssDelivery\OptimizeCssDeliveryCacheKeyPayload;
+use JchOptimize\Core\ImageAttributes;
+use JchOptimize\Core\PageCache\PageCache;
+use JchOptimize\Core\Platform\ProfilerInterface;
+use JchOptimize\Core\Preloads\Http2Preload;
+use JchOptimize\Core\Registry;
+use JchOptimize\Core\SerializableTrait;
+use JchOptimize\Core\Settings;
+use JchOptimize\Core\SystemUri\SystemUri;
+use Serializable;
+
+use function array_key_last;
+use function array_merge;
+use function array_key_exists;
+use function defined;
+use function hash;
+use function in_array;
+use function is_array;
+use function is_string;
+use function json_encode;
+use function str_starts_with;
+use function ucfirst;
+
+defined('_JCH_EXEC') or die('Restricted access');
+
+class CacheManager implements LoggerAwareInterface, ContainerAwareInterface, Serializable
+{
+    use ContainerAwareTrait;
+    use LoggerAwareTrait;
+    use SerializableTrait;
+
+    public function __construct(
+        private Registry $params,
+        private HtmlManager $htmlManager,
+        private Combiner $combiner,
+        private FilesManager $filesManager,
+        private CallbackCache $callbackCache,
+        /**
+         * @var StorageInterface&TaggableInterface&IterableInterface
+         */
+        private $taggableCache,
+        private Http2Preload $http2Preload,
+        private HtmlProcessor $processor,
+        private ImageAttributes $imageAttributes,
+        private ProfilerInterface $jProfiler,
+        private CssLayoutPlanner $cssLayoutPlanner,
+        private JsLayoutPlanner $jsLayoutPlanner
+    ) {
+    }
+
+    /**
+     * @throws LaminasCacheExceptionInterface
+     * @throws PregErrorException
+     */
+    public function handleCombineJsCss(): void
+    {
+        //If amp page we don't generate combined files
+        if ($this->processor->isAmpPage) {
+            return;
+        }
+
+        //Indexed multidimensional array of files to be combined
+        $aCssLinksArray = $this->filesManager->aCss;
+        $aJsLinksArray = $this->filesManager->aJs;
+
+        $section = $this->params->isEnabled(Settings::BOTTOM_JS) ? 'body' : 'head';
+
+        if ($this->params->isEnabled(Settings::COMBINE_FILES_ENABLE)) {
+            $bCombineCss = $this->params->isEnabled(Settings::CSS);
+            $bCombineJs = $this->params->isEnabled(Settings::JAVASCRIPT);
+
+            if ($bCombineCss && !empty($aCssLinksArray[0])) {
+                $this->handleCss($aCssLinksArray);
+            }
+
+            if ($bCombineJs) {
+                $this->handleJs($aJsLinksArray, $section);
+            }
+        }
+    }
+
+    /**
+     * @throws LaminasCacheExceptionInterface
+     * @throws PregErrorException
+     */
+    private function handleCss(array $aCssLinksArray): void
+    {
+        $cssCacheIds = [];
+        $cssFileInfos = [];
+        $combinedByGroup = [];
+        $cacheObjByGroup = [];
+        $dynamicCriticalCssByGroup = [];
+        $sensitiveDynamicCriticalCssByOrds = [];
+        $sensitiveCacheObjByOrds = [];
+        $belowFoldFontsEl = null;
+        $reducedBundleEl = null;
+
+        $optimizeDelivery = $this->params->isEnabled(Settings::OPTIMIZE_CSS_DELIVERY_ENABLE);
+        $reduceUnusedCss = $this->params->isEnabled(Settings::REDUCE_UNUSED_CSS);
+
+        $cssTimeLine = $this->filesManager->cssTimeLine;
+        $layoutPlanner = $this->cssLayoutPlanner->plan($cssTimeLine, $optimizeDelivery, $reduceUnusedCss);
+
+        if ($optimizeDelivery) {
+            foreach ($cssTimeLine as $item) {
+                if ($item->isSensitive) {
+                    $fileInfo = new FileInfo(clone $item->node);
+                    $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css', false, $hit);
+                    $this->updateOptimizeCssDelivery($cacheObj, $item->node, $hit, false);
+                    if ($cacheObj->getDynamicCriticalCss() !== '') {
+                        $sensitiveDynamicCriticalCssByOrds[$item->ordinal] = $this->getDynamicCriticalCssEl($cacheObj);
+                    }
+                    $sensitiveCacheObjByOrds[$item->ordinal] = $cacheObj;
+                }
+            }
+        }
+
+        /**
+         * @var  int $cssLinksKey
+         * @var  FileInfo[] $cssInfosArray
+         */
+        foreach ($aCssLinksArray as $cssLinksKey => $cssInfosArray) {
+            $isLastKey = array_key_last($aCssLinksArray) == $cssLinksKey;
+            $this->combiner->setIsLastKey($isLastKey);
+
+            $cssCacheObj = $this->getCombinedFiles($cssInfosArray, $cssCacheId, 'css', $isLastKey, $hit);
+            $element = $this->getElementFromCacheId($cssCacheId, $cssInfosArray, $cssCacheObj);
+            $combinedByGroup[$cssLinksKey] = $element;
+            $cacheObjByGroup[$cssLinksKey] = $cssCacheObj;
+
+            //If Optimize CSS Delivery feature not enabled then we'll need to insert the link to
+            //the combined css file in the HTML
+            if ($optimizeDelivery) {
+                $this->updateOptimizeCssDelivery($cssCacheObj, $element, $hit, $isLastKey);
+                if ($cssCacheObj->getDynamicCriticalCss() !== '') {
+                    $dynamicCriticalCssByGroup[$cssLinksKey] = $this->getDynamicCriticalCssEl($cssCacheObj);
+                }
+                $this->htmlManager->preloadStyleSheet($element);
+                if (JCH_PRO && $reduceUnusedCss) {
+                    $cssCacheIds[] = $cssCacheId;
+                }
+
+                if ($isLastKey && $cssCacheObj->getBelowFoldFontsKeyFrame() !== '') {
+                    if (JCH_PRO && $reduceUnusedCss) {
+                        $cssFileInfos[] = $this->getBelowFoldFontsFileInfo($cssCacheObj);
+                    } else {
+                        // Build special below-the-fold fonts <link> element,
+                        // but do NOT inject it yet; pass it to applyCssPlan.
+                        $belowFoldFontsEl = $this->getBelowFoldFontsKeyFrame($cssCacheObj);
+                    }
+                }
+            }
+
+            if (JCH_PRO) {
+                $this->handleCssFeatureHelpers($cssCacheObj);
+            }
+
+            $this->handleHttp2Preloads($cssCacheObj);
+        }
+
+        // Reduced unused CSS bundle: build the appended file and the <link> element.
+        if ($reduceUnusedCss && (!empty($cssCacheIds) || !empty($cssFileInfos))) {
+            $appendedCacheObj = $this->getAppendedFiles($cssCacheIds, $cssFileInfos, $appendedCssId, 'css');
+
+            $reducedBundleEl = $this->htmlManager
+                ->getNewCssLink($this->htmlManager->buildUrl($appendedCssId, 'css', $appendedCacheObj))
+                ->type('jchoptimize-text/css');
+        }
+
+        $this->htmlManager->applyCssPlan(
+            $layoutPlanner,
+            $combinedByGroup,
+            $cacheObjByGroup,
+            $dynamicCriticalCssByGroup,
+            $sensitiveCacheObjByOrds,
+            $sensitiveDynamicCriticalCssByOrds,
+            $belowFoldFontsEl,
+            $reducedBundleEl
+        );
+
+        !JCH_DEBUG ?: $this->jProfiler->stop('HandleCombineCss', true);
+    }
+
+    private function handleJs(array $aJsLinksArray, string $section): void
+    {
+        $layoutPlan = $this->jsLayoutPlanner->plan($this->filesManager->jsTimeLine);
+        $combinedByGroup = [];
+        /**
+         * @var int $aJsLinksKey
+         * @var FileInfo[] $jsInfosArray
+         */
+        foreach ($aJsLinksArray as $aJsLinksKey => $jsInfosArray) {
+            if (!empty($jsInfosArray)) {
+                //Optimize and cache javascript files
+                $jsCacheObj = $this->getCombinedFiles($jsInfosArray, $sJsCacheId, 'js');
+                $combinedByGroup[$aJsLinksKey] = $this->getElementFromCacheId(
+                    $sJsCacheId,
+                    $jsInfosArray,
+                    $jsCacheObj
+                );
+            }
+        }
+
+        $this->htmlManager->applyJsPlan($layoutPlan, $combinedByGroup, $section);
+
+        !JCH_DEBUG ?: $this->jProfiler->stop('HandleCombineJs', true);
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    public function getCombinedFiles(
+        array $fileInfosArray,
+        ?string &$id,
+        string $type,
+        bool $isLastKey = false,
+        ?bool &$hit = null
+    ): CacheObject {
+        $aArgs = [$fileInfosArray, $isLastKey];
+
+        /**
+         * @see Combiner::getCssContents()
+         * @see Combiner::getJsContents()
+         */
+        $aFunction = [$this->combiner, 'get' . ucfirst($type) . 'Contents'];
+
+        return $this->loadCache($aFunction, $aArgs, $id, $hit);
+    }
+
+    /**
+     * Create and cache aggregated file if it doesn't exist and also tag the cache with the current page url
+     *
+     * @throws RuntimeException
+     */
+    private function loadCache(callable $function, array $args, ?string &$id, ?bool &$hit = null): mixed
+    {
+        try {
+            $storage = $this->callbackCache->getStorage();
+            $id = $this->callbackCache->generateKey($function, $args);
+            $hit = $storage->hasItem($id);
+            $results = $this->callbackCache->call($function, $args);
+            $this->tagStorage($id);
+
+            if ($hit) {
+                $storage->touchItem($id);
+            }
+
+            return $results;
+        } catch (Exception | LaminasCacheExceptionInterface $e) {
+            throw new RuntimeException('Error creating cache files: ' . $e->getMessage());
+        }
+    }
+
+    protected function getHtmlKey(): string
+    {
+        /** @var CriticalCssDependencies $deps */
+        $deps = $this->getContainer()->get(CriticalCssDependencies::class);
+
+        return $deps->getHtmlKey();
+    }
+
+    protected function getOptimizeCssDeliveryCacheKeyPayload(
+        CacheObject $cssCacheObj,
+        bool $isLastKey
+    ): OptimizeCssDeliveryCacheKeyPayload {
+        /** @var CriticalCssDependencies $deps */
+        $deps = $this->getContainer()->get(CriticalCssDependencies::class);
+
+        return new OptimizeCssDeliveryCacheKeyPayload(
+            $isLastKey ? 'extract-and-post-process' : 'extract',
+            $this->hashString($cssCacheObj->getContents()),
+            $this->hashString($cssCacheObj->getImports()),
+            $this->hashString($cssCacheObj->getPotentialCriticalCssAtRules()),
+            $deps->getDomSignature(),
+            $this->getCriticalCssSettingsSignature(),
+            $this->getAssetRewriteEnvironmentSignature(),
+            $isLastKey ? [
+                'criticalCssAggregate' => $this->hashString($deps->getCriticalCssAggregate()),
+                'dynamicCriticalCssAggregate' => $this->hashString($deps->getDynamicCriticalCssAggregate()),
+                'potentialCriticalCssAtRules' => $this->hashString($deps->getPotentialCriticalCssAtRules()),
+            ] : []
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function getCriticalCssSettingsSignature(): array
+    {
+        $settings = [
+            Settings::OPTIMIZE_CSS_DELIVERY_ENABLE,
+            Settings::REDUCE_UNUSED_CSS,
+            Settings::DYNAMIC_SELECTORS,
+            Settings::DYNAMIC_CSS_SELECTORS,
+            Settings::LCP_IMAGES_ENABLE,
+            Settings::LCP_IMAGES,
+            Settings::LCP_IMAGES_MOBILE,
+            Settings::LCP_IMAGES_DESKTOP,
+            Settings::LOAD_AVIF_WEBP_IMAGES,
+            Settings::LOAD_WEBP_IMAGES,
+            Settings::LOAD_AVIF_IMAGES,
+            Settings::CDN_SCHEME,
+            Settings::CUSTOMCDNEXTENSIONS,
+        ];
+
+        $signature = [];
+
+        foreach ($settings as $setting) {
+            $signature[$setting] = $this->params->get($setting);
+        }
+
+        return $signature;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function getAssetRewriteEnvironmentSignature(): array
+    {
+        $currentUri = SystemUri::currentUri();
+
+        return [
+            'scheme' => $currentUri->getScheme(),
+            'authority' => $currentUri->getAuthority(),
+        ];
+    }
+
+    private function hashString(string $value): string
+    {
+        return hash('sha256', $value);
+    }
+
+    public function getAppendedFiles(array $ids, array $fileInfos, ?string &$id, string $type = 'js'): CacheObject
+    {
+        $args = [$ids, $fileInfos, $type];
+        $function = [$this->combiner, 'appendFiles'];
+
+        return $this->loadCache($function, $args, $id);
+    }
+
+    /**
+     * @throws PregErrorException
+     */
+    public function handleImgAttributes(): void
+    {
+        if (!empty($this->processor->images)) {
+            !JCH_DEBUG ?: $this->jProfiler->start('AddImgAttributes');
+
+            try {
+                $aImgAttributes = $this->loadCache([
+                    $this,
+                    'getCachedImgAttributes'
+                ], [$this->processor->images], $id);
+            } catch (ExceptionInterface) {
+                return;
+            }
+
+            if (!empty($aImgAttributes)) {
+                $this->htmlManager->setImgAttributes($aImgAttributes);
+            }
+
+            !JCH_DEBUG ?: $this->jProfiler->stop('AddImgAttributes', true);
+        }
+    }
+
+    public function getCachedImgAttributes(array $images): array
+    {
+        return $this->imageAttributes->getImageAttributes($images);
+    }
+
+
+    /**
+     * @param FileInfo[] $fileInfos
+     */
+    private function getElementFromCacheId(string $cacheId, array $fileInfos, CacheObject $cacheObj): Link|Script
+    {
+        $type = $fileInfos[0]->getType();
+        $uri = $this->htmlManager->buildUrl($cacheId, $type, $cacheObj);
+
+        /** @see HtmlManager::getNewCssLink() */
+        /** @see HtmlManager::getNewJsLink() */
+        $node = $this->htmlManager->{'getNew' . ucfirst($type) . 'Link'}($uri);
+
+        if (!$this->params->isEnabled(Settings::COMBINE_FILES)) {
+            $el = $fileInfos[0]->getElement();
+
+            if ($el instanceof HtmlElementInterface) {
+                foreach ($el->getAttributes() as $attr) {
+                    $name = $attr->getName();
+                    $value = $attr->getValue();
+
+                    if (
+                        in_array($name, ['id', 'class', 'nonce'])
+                        || str_starts_with($name, 'data-')
+                    ) {
+                        $node->attribute($name, $value);
+                    }
+                }
+            }
+        }
+
+        return $this->htmlManager->addDataFileToElement($node, $fileInfos);
+    }
+
+    private function handleHttp2Preloads(CacheObject $cssCacheObj): void
+    {
+        foreach ($cssCacheObj->getHttp2Preloads() as $http2Preload) {
+            $src = $http2Preload['src'];
+            unset($http2Preload['src']);
+            $as = $http2Preload['as'];
+            unset($http2Preload['as']);
+            $this->http2Preload->add($src, $as, $http2Preload);
+        }
+    }
+
+    private function handleCssFeatureHelpers(CacheObject $cssCacheObj): void
+    {
+        /** @see Fonts::generateCombinedFilesForFonts() */
+        $this->getContainer()->get(Fonts::class)->generateCombinedFilesForFonts($cssCacheObj);
+        /** @var LazyLoadExtended $lazyLoadExtended */
+        $lazyLoadExtended = $this->getContainer()->get(LazyLoadExtended::class);
+        $lazyLoadExtended->addCssBgImagesSelectors($cssCacheObj->getBgSelectors());
+
+        foreach ($cssCacheObj->getLcpImages() as $lcpImage) {
+            $lcpImages = $this->getContainer()->get(LCPImages::class);
+            /** @see LCPImages::processCssLcpImage() */
+            $lcpImages->processCssLcpImage($lcpImage);
+        }
+    }
+
+    public function cacheContent(FileInfo $fileInfo, bool $isLastKey): CacheObject
+    {
+        $function = [$this->combiner, 'cacheContent'];
+        $args = [$fileInfo, $isLastKey];
+
+        return $this->loadCache($function, $args, $id);
+    }
+
+    public function tagStorage($id, ?UriInterface $currentUrl = null): void
+    {
+        //If item not already set for tagging, set it
+        $this->taggableCache->addItem($id, 'tag');
+        $pageCache = $this->getContainer()->get(PageCache::class);
+
+        if ($currentUrl === null) {
+            $currentUrl = $pageCache->getCurrentPage();
+        }
+
+        //Always attempt to store tags, item could be set on another page
+        $this->setStorageTags($id, $currentUrl);
+    }
+
+    private function setStorageTags(string $id, string $tag): void
+    {
+        $tags = $this->taggableCache->getTags($id);
+
+        //If current tag not yet included, add it.
+        if (is_array($tags) && !in_array($tag, $tags)) {
+            $this->taggableCache->setTags($id, array_merge($tags, [$tag]));
+        } elseif (empty($tags)) {
+            $this->taggableCache->setTags($id, [$tag]);
+        }
+    }
+
+    /**
+     * @throws PregErrorException
+     * @throws LaminasCacheExceptionInterface
+     */
+    private function updateOptimizeCssDelivery(
+        CacheObject $cssCacheObj,
+        HtmlElementInterface $element,
+        bool $cssPreviouslyCached,
+        bool $isLastKey
+    ): void {
+        /** @var CssProcessor $cssProcessor */
+        $cssProcessor = $this->getContainer()->get(CssProcessor::class);
+        $cssProcessor->setCacheObj($cssCacheObj);
+        $cssProcessor->setIsLastKey($isLastKey);
+        $keyPayload = $this->getOptimizeCssDeliveryCacheKeyPayload($cssCacheObj, $isLastKey);
+
+        $function = [$this, 'updateCriticalCss'];
+        $args = [$element, $cssProcessor, $keyPayload];
+        $inputCssId = $keyPayload->toCacheId();
+        $cssCacheObj->setCriticalCssId($inputCssId);
+
+        if ($cssPreviouslyCached) {
+            /** @var CacheObject $criticalCssObj */
+            $criticalCssObj = $this->loadCriticalCssCache($inputCssId, $function, $args, $criticalCssAlreadyExisted);
+
+            if ($criticalCssAlreadyExisted) {
+                $this->getContainer()->get(CriticalCssDependencies::class)
+                    ->addToCriticalCssAggregate($criticalCssObj->getCriticalCss())
+                    ->addToDynamicCriticalCssAggregate($criticalCssObj->getDynamicCriticalCss())
+                    ->addToPotentialCriticalCssAtRules($criticalCssObj->getPotentialCriticalCssAtRules());
+            }
+
+            $cssCacheObj->setCriticalCss($criticalCssObj->getImports() . $criticalCssObj->getCriticalCss());
+            $cssCacheObj->setDynamicCriticalCss($criticalCssObj->getDynamicCriticalCss());
+            $cssCacheObj->setCriticalCssId($criticalCssObj->getCriticalCssId());
+        } else {
+            $criticalCssAlreadyExisted = false;
+        }
+
+        if ($isLastKey) {
+            $cssProcessor->postProcessCriticalCss();
+        }
+
+        if (!$criticalCssAlreadyExisted) {
+            $this->storeCriticalCssOutput($inputCssId, $cssCacheObj);
+        }
+    }
+
+    public function updateCriticalCss(
+        HtmlElementInterface $element,
+        CssProcessor $cssProcessor,
+        OptimizeCssDeliveryCacheKeyPayload $keyPayload
+    ): CacheObject {
+        $cssProcessor->setCssInfos(new FileInfo($element));
+        $this->getContainer()->get(CriticalCssDependencies::class)
+            ->addToPotentialCriticalCssAtRules($cssProcessor->getCacheObj()->getPotentialCriticalCssAtRules());
+        $cssProcessor->optimizeCssDelivery();
+
+        return $cssProcessor->getCacheObj();
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    private function loadCriticalCssCache(
+        string $id,
+        callable $function,
+        array $args,
+        ?bool &$hit = null
+    ): mixed {
+        try {
+            $storage = $this->callbackCache->getStorage();
+            $hit = $storage->hasItem($id);
+
+            if ($hit) {
+                $cached = $storage->getItem($id);
+                $cached = $this->resolveCriticalCssAlias($cached);
+                $storage->touchItem($id);
+                $this->tagStorage($id);
+
+                $cacheObj = $this->extractCriticalCssCacheObject($cached);
+
+                if ($cacheObj instanceof CacheObject) {
+                    return $cacheObj;
+                }
+
+                $hit = false;
+            }
+
+            return $function(...$args);
+        } catch (Exception | LaminasCacheExceptionInterface $e) {
+            throw new RuntimeException('Error creating critical CSS cache: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * @throws RuntimeException
+     */
+    private function storeCriticalCssOutput(string $inputId, CacheObject $cacheObj): void
+    {
+        try {
+            $contentId = $this->getCriticalCssOutputId($cacheObj);
+            $cacheObj->setCriticalCssId($contentId);
+            $storage = $this->callbackCache->getStorage();
+
+            if (!$storage->hasItem($contentId)) {
+                $storage->setItem($contentId, [$cacheObj]);
+            }
+
+            $storage->setItem($inputId, ['alias' => $contentId]);
+            $this->tagStorage($contentId);
+            $this->tagStorage($inputId);
+        } catch (Exception | LaminasCacheExceptionInterface $e) {
+            throw new RuntimeException('Error storing critical CSS cache: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * @throws LaminasCacheExceptionInterface
+     */
+    private function resolveCriticalCssAlias(mixed $cached): mixed
+    {
+        if (!is_array($cached) || !isset($cached['alias']) || !is_string($cached['alias'])) {
+            return $cached;
+        }
+
+        $contentId = $cached['alias'];
+        $storage = $this->callbackCache->getStorage();
+        if (!$storage->hasItem($contentId)) {
+            return null;
+        }
+
+        $content = $storage->getItem($contentId);
+        $storage->touchItem($contentId);
+        $this->tagStorage($contentId);
+
+        return $content;
+    }
+
+    private function extractCriticalCssCacheObject(mixed $cached): ?CacheObject
+    {
+        if ($cached instanceof CacheObject) {
+            return $cached;
+        }
+
+        if (is_array($cached) && ($cached[0] ?? null) instanceof CacheObject) {
+            return $cached[0];
+        }
+
+        return null;
+    }
+
+    private function getCriticalCssOutputId(CacheObject $cacheObj): string
+    {
+        $payload = [
+            'version' => 1,
+            'imports' => $cacheObj->getImports(),
+            'criticalCss' => $cacheObj->getCriticalCss(),
+            'dynamicCriticalCss' => $cacheObj->getDynamicCriticalCss(),
+            'potentialCriticalCssAtRules' => $cacheObj->getPotentialCriticalCssAtRules(),
+            'belowFoldFontsKeyFrame' => $cacheObj->getBelowFoldFontsKeyFrame(),
+            'http2Preloads' => $cacheObj->getHttp2Preloads(),
+        ];
+
+        return 'ocd_content_' . hash('sha256', json_encode($payload, JSON_UNESCAPED_SLASHES) ?: '');
+    }
+
+    private function getBelowFoldFontsKeyFrame(CacheObject $cssCacheObj): Link
+    {
+        $fileInfo = $this->getBelowFoldFontsFileInfo($cssCacheObj);
+        $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css');
+        $url = $this->htmlManager->buildUrl($id, 'css', $cacheObj);
+        $link = $this->htmlManager->getNewCssLink($url);
+        $this->htmlManager->preloadStyleSheet($link);
+
+        return $link;
+    }
+
+    private function getBelowFoldFontsFileInfo(CacheObject $cssCacheObj): FileInfo
+    {
+        $style = HtmlElementBuilder::style()
+            ->addChild($cssCacheObj->getBelowFoldFontsKeyFrame());
+        $fileInfo = new FileInfo($style);
+        $fileInfo->setAlreadyProcessed(true);
+
+        return $fileInfo;
+    }
+
+    private function getDynamicCriticalCssEl(CacheObject $cssCacheObj): Link
+    {
+        $style = HtmlElementBuilder::style()
+            ->addChild($cssCacheObj->getDynamicCriticalCss());
+        $fileInfo = new FileInfo($style);
+        $fileInfo->setAlreadyProcessed(true);
+
+        $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css');
+        $url = $this->htmlManager->buildUrl($id, 'css', $cacheObj);
+        $link = $this->htmlManager->getNewCssLink($url);
+        $this->htmlManager->preloadStyleSheet($link);
+
+        return $link;
+    }
+}

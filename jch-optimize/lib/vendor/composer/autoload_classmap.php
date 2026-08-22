@@ -195,6 +195,7 @@ return array(
     'JchOptimize\\Core\\Html\\Parser' => $baseDir . '/src/Html/Parser.php',
     'JchOptimize\\Core\\Html\\SmartCombinePlanner' => $baseDir . '/src/Html/SmartCombinePlanner.php',
     'JchOptimize\\Core\\ImageAttributes' => $baseDir . '/src/ImageAttributes.php',
+    'JchOptimize\\Core\\ImagePathMatcher' => $baseDir . '/src/ImagePathMatcher.php',
     'JchOptimize\\Core\\Laminas\\ArrayPaginator' => $baseDir . '/src/Laminas/ArrayPaginator.php',
     'JchOptimize\\Core\\Laminas\\CacheConfigurationContainerFactory' => $baseDir . '/src/Laminas/CacheConfigurationContainerFactory.php',
     'JchOptimize\\Core\\Laminas\\ClearExpiredByFactor' => $baseDir . '/src/Laminas/ClearExpiredByFactor.php',

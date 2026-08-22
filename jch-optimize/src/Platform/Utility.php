@@ -168,6 +168,16 @@ class Utility implements UtilityInterface
         return wp_is_mobile();
     }
 
+    public function getMobileUserAgentPattern(): string
+    {
+        return 'Mobile|Android|Silk/|Kindle|BlackBerry|Opera Mini|Opera Mobi';
+    }
+
+    public function usesMobileClientHint(): bool
+    {
+        return true;
+    }
+
     /**
      * @param   Registry  $params
      *

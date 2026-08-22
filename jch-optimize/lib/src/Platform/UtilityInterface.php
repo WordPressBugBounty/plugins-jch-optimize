@@ -56,6 +56,16 @@ interface UtilityInterface
     public function isMobile(): bool;
 
     /**
+     * Returns a regular expression fragment that web-server rules can use to identify mobile user agents.
+     */
+    public function getMobileUserAgentPattern(): string;
+
+    /**
+     * Indicates whether Sec-CH-UA-Mobile takes precedence over user-agent detection on this platform.
+     */
+    public function usesMobileClientHint(): bool;
+
+    /**
      * Indicates if page cache is enabled. If nativeCache is true then we're specifically checking the
      * jchoptimize page cache
      *

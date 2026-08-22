@@ -521,6 +521,11 @@ abstract class FieldCallbacks
         ControlRenderer::render('switch', __FUNCTION__, '1');
     }
 
+    public static function page_cache_browser_caching(): void
+    {
+        ControlRenderer::render('switch', __FUNCTION__, '0');
+    }
+
     public static function page_cache_lifetime(): void
     {
         $aOptions = [

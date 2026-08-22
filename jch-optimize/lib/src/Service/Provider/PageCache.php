@@ -192,7 +192,9 @@ class PageCache implements ServiceProviderInterface
         $store = new CaptureCacheStore(
             $container->get(LaminasCaptureCache::class),
             $container->get(PathsInterface::class),
-            $container->get(CurrentPageResolver::class)
+            $container->get(CurrentPageResolver::class),
+            $container->get(Registry::class),
+            $container->get(UtilityInterface::class)
         );
         $store->setLogger($container->get(LoggerInterface::class));
 
@@ -205,7 +207,8 @@ class PageCache implements ServiceProviderInterface
             $container->get(Registry::class),
             $container->get(CacheInterface::class),
             $container->get(PathsInterface::class),
-            $container->get(CaptureCachePolicy::class)
+            $container->get(CaptureCachePolicy::class),
+            $container->get(UtilityInterface::class)
         );
     }
 

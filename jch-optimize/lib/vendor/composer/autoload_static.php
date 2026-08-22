@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInitf654702ad75e1383ba038506d4967f04
+class ComposerStaticInitce1c420cfa913fe41fc5b861bdf26bb7
 {
     public static $files = array (
         '6e3fae29631ef280660b3cdad06f25a8' => __DIR__ . '/..' . '/symfony/deprecation-contracts/function.php',
@@ -475,6 +475,7 @@ class ComposerStaticInitf654702ad75e1383ba038506d4967f04
         'JchOptimize\\Core\\Html\\Parser' => __DIR__ . '/../..' . '/src/Html/Parser.php',
         'JchOptimize\\Core\\Html\\SmartCombinePlanner' => __DIR__ . '/../..' . '/src/Html/SmartCombinePlanner.php',
         'JchOptimize\\Core\\ImageAttributes' => __DIR__ . '/../..' . '/src/ImageAttributes.php',
+        'JchOptimize\\Core\\ImagePathMatcher' => __DIR__ . '/../..' . '/src/ImagePathMatcher.php',
         'JchOptimize\\Core\\Laminas\\ArrayPaginator' => __DIR__ . '/../..' . '/src/Laminas/ArrayPaginator.php',
         'JchOptimize\\Core\\Laminas\\CacheConfigurationContainerFactory' => __DIR__ . '/../..' . '/src/Laminas/CacheConfigurationContainerFactory.php',
         'JchOptimize\\Core\\Laminas\\ClearExpiredByFactor' => __DIR__ . '/../..' . '/src/Laminas/ClearExpiredByFactor.php',
@@ -1031,9 +1032,9 @@ class ComposerStaticInitf654702ad75e1383ba038506d4967f04
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInitf654702ad75e1383ba038506d4967f04::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInitf654702ad75e1383ba038506d4967f04::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInitf654702ad75e1383ba038506d4967f04::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInitce1c420cfa913fe41fc5b861bdf26bb7::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitce1c420cfa913fe41fc5b861bdf26bb7::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInitce1c420cfa913fe41fc5b861bdf26bb7::$classMap;
         }, null, ClassLoader::class);
     }
 }

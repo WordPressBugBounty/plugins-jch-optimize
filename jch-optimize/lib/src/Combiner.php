@@ -367,7 +367,7 @@ JS;
     {
         $comment = '';
 
-        if ($this->params->get('debug', '1')) {
+        if ($this->params->get(Settings::DEBUG)) {
             $comment = $this->wrapInComments($fileInfos->display());
         }
 

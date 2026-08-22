@@ -115,6 +115,16 @@ class PageCache
         return $this->policy->getCachingEnabled();
     }
 
+    public function shouldDisableBrowserCaching(): bool
+    {
+        return $this->policy->shouldDisableBrowserCaching();
+    }
+
+    public function hasCachedPage(): bool
+    {
+        return $this->repository->has($this->cacheId);
+    }
+
     /**
      * @deprecated Use PageCachePolicy::setCaching() instead.
      */

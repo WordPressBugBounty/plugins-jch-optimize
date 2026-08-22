@@ -2,22 +2,20 @@
 # This file is distributed under the GNU/GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: JCH Optimize 6.0.1\n"
+"Project-Id-Version: JCH Optimize Pro pro-6.0.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/jch-optimize\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-07-11T15:12:28+00:00\n"
+"POT-Creation-Date: 2026-07-11T15:53:25+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.7.1\n"
 "X-Domain: jch-optimize\n"
 
 #. Plugin Name of the plugin
-#: mu-plugins/jch-optimize-mode-switcher.php:101
-#: src/Plugin/Loader.php:324
-msgid "JCH Optimize"
+msgid "JCH Optimize Pro"
 msgstr ""
 
 #. Plugin URI of the plugin
@@ -38,6 +36,11 @@ msgstr ""
 
 #: jch-optimize.php:88
 msgid "An error occurred while trying to initialize the JCH Optimize plugin. Please deactivate the plugin and report all errors to the developer."
+msgstr ""
+
+#: mu-plugins/jch-optimize-mode-switcher.php:101
+#: src/Plugin/Loader.php:323
+msgid "JCH Optimize"
 msgstr ""
 
 #: mu-plugins/jch-optimize-mode-switcher.php:106
@@ -660,7 +663,7 @@ msgid "Use Http Requests"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:652
-msgid "<p>Will generate static resources to return via HTTP request so pages are shipped without calling PHP again and significantly reduce server response time. This currently only works on servers that are configured to use .htaccess in the root of the site, such as Apache.<p>Will automatically be disabled if platform specific caching is required.<p>Currently not compatible with multi-sites."
+msgid "<p>Will generate static resources to return via HTTP request so pages are shipped without calling PHP again and significantly reduce server response time. Apache configuration is updated automatically. Nginx users must enable equivalent platform-specific routing manually.<p>Currently not compatible with multi-sites."
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:661
@@ -1593,7 +1596,7 @@ msgid "Load or refresh the front-end site first then refresh this page to popula
 msgstr ""
 
 #: src/Platform/Profiler.php:116
-#: src/Plugin/Loader.php:333
+#: src/Plugin/Loader.php:332
 msgid "Profiler"
 msgstr ""
 

@@ -629,6 +629,13 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                         'jch-optimize'
                     )
                 ],
+                'page_cache_browser_caching'    => [
+                    __('Browser caching', 'jch-optimize'),
+                    __(
+                        'Allow browsers to cache pages served by the Page Cache plugin for the configured cache lifetime.',
+                        'jch-optimize'
+                    )
+                ],
                 'page_cache_lifetime'            => [
                     __('Cache lifetime', 'jch-optimize'),
                     __(
@@ -650,7 +657,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                 'pro_capture_cache_enable'       => [
                     __('Use Http Requests', 'jch-optimize'),
                     __(
-                        '<p>Will generate static resources to return via HTTP request so pages are shipped without calling PHP again and significantly reduce server response time. This currently only works on servers that are configured to use .htaccess in the root of the site, such as Apache.<p>Will automatically be disabled if platform specific caching is required.<p>Currently not compatible with multi-sites.',
+                        '<p>Will generate static resources to return via HTTP request so pages are shipped without calling PHP again and significantly reduce server response time. Apache configuration is updated automatically. Nginx users must enable equivalent platform-specific routing manually.<p>Currently not compatible with multi-sites.',
                         'jch-optimize'
                     )
                 ],
