@@ -3,7 +3,7 @@
 Contributors: codealfa
 Tags: performance, pagespeed, cache, optimize, seo
 Tested up to: 7.1
-Stable tag: 6.0.2-dev202608222249-rev252afba
+Stable tag: 6.0.2
 License: GPLv3 or later
 Requires at least: 6.7.0
 Requires PHP: 8.0
