@@ -1,0 +1,228 @@
+<?php
+
+/**
+ * JCH Optimize - Performs several front-end optimizations for fast downloads
+ *
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2023 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
+ *
+ *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
+ */
+
+namespace JchOptimize\Core;
+
+use JchOptimize\Core\Platform\PathsInterface;
+use RuntimeException;
+use Throwable;
+
+use function array_slice;
+use function file_exists;
+use function implode;
+use function is_resource;
+use function preg_match;
+use function preg_match_all;
+use function preg_quote;
+use function preg_replace;
+use function preg_replace_callback;
+use function strlen;
+
+use const PHP_EOL;
+use const PREG_OFFSET_CAPTURE;
+
+abstract class Htaccess
+{
+    /**
+     * @throws Throwable
+     */
+    public static function updateHtaccess(
+        PathsInterface $pathsUtils,
+        string $directives,
+        array $lineDelimiters,
+        string $position = 'prepend'
+    ): bool {
+        $file = self::getHtaccessFile($pathsUtils);
+
+        if (!file_exists($file)) {
+            throw new Exception\FileNotFoundException('Htaccess file doesn\'t exist');
+        }
+
+        return self::withLockedHtaccess(
+            $file,
+            [self::class, 'updateHtaccessContent'],
+            $lineDelimiters,
+            $directives,
+            $position
+        );
+    }
+
+    private static function updateHtaccessContent(
+        string $existingContents,
+        array $delimiters,
+        string $directives,
+        string $position
+    ): string {
+        $delimitedContent = $delimiters[0] . PHP_EOL . $directives . PHP_EOL . $delimiters[1];
+
+        //Get existing content of file, removing previous contents within delimiters if existing
+        $cleanedContents = self::cleanHtaccessContents($existingContents, $delimiters);
+
+        switch ($position) {
+            case 'append':
+                $updatedContents = $cleanedContents . PHP_EOL . PHP_EOL . $delimitedContent;
+                break;
+            case 'prepend':
+                $updatedContents = $delimitedContent . PHP_EOL . PHP_EOL . $cleanedContents;
+                break;
+            default:
+                //If neither 'append' not 'prepend' specified, $position should contain a marker in
+                //the htaccess file that if existing, the content will be appended to, otherwise,
+                //it is prepended to the file
+                $positionRegex = preg_quote($position, "#") . '\s*?[\r\n]?';
+
+                if (preg_match('#' . $positionRegex . '#', $cleanedContents)) {
+                    $updatedContents = preg_replace(
+                        '#' . $positionRegex . '#',
+                        '\0' . PHP_EOL . PHP_EOL . $delimitedContent . PHP_EOL,
+                        $cleanedContents
+                    );
+                } else {
+                    $updatedContents = $delimitedContent . PHP_EOL . PHP_EOL . $cleanedContents;
+                }
+        }
+
+        if ($updatedContents === null) {
+            return $existingContents;
+        }
+
+        return $updatedContents;
+    }
+
+    /**
+     * Will remove the target section from the htaccess file
+     * @throws Throwable
+     */
+    public static function cleanHtaccess(PathsInterface $pathsUtils, array $lineDelimiters): void
+    {
+        $file = self::getHtaccessFile($pathsUtils);
+
+        if (file_exists($file)) {
+            self::withLockedHtaccess($file, [self::class, 'cleanHtaccessContents'], $lineDelimiters);
+        }
+    }
+
+    private static function cleanHtaccessContents(string $existingContents, array $delimiters): string
+    {
+        $delimiter0 = preg_quote($delimiters[0], '#');
+        $delimiter1 = preg_quote($delimiters[1], '#');
+        // The section with the line breaks around it, some of which updateHtaccessContent() added with it
+        $regex = "#(?<before>\R*)[ \t]*{$delimiter0}.*?{$delimiter1}[ \t]*(?<after>\R*)#s";
+
+        $cleaned = preg_replace_callback(
+            $regex,
+            static function (array $match) use ($existingContents): string {
+                $before = self::lineBreaks($match['before'][0]);
+                $after = self::lineBreaks($match['after'][0]);
+                $atStart = $match[0][1] === 0;
+                $atEnd = $match[0][1] + strlen($match[0][0]) === strlen($existingContents);
+
+                // Remove the line breaks that were added with the section, so the file is left as it was before
+                return match (true) {
+                    $atStart && $atEnd => '',
+                    // Prepended: the section was followed by two line breaks
+                    $atStart => implode('', array_slice($after, 2)),
+                    // Appended: the section was preceded by two line breaks
+                    $atEnd => implode('', array_slice($before, 2)),
+                    // After a marker: the section was preceded by two line breaks and followed by one. The rules on
+                    // either side stay on lines of their own.
+                    default => implode('', array_slice($before, 2)) . implode('', array_slice($after, 1))
+                        ?: ($before[0] ?? $after[0] ?? PHP_EOL),
+                };
+            },
+            $existingContents,
+            -1,
+            $count,
+            PREG_OFFSET_CAPTURE
+        );
+
+        return $cleaned ?? $existingContents;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function lineBreaks(string $lineBreaks): array
+    {
+        preg_match_all('/\R/', $lineBreaks, $matches);
+
+        return $matches[0];
+    }
+
+    /**
+     * @throws Throwable
+     */
+    private static function withLockedHtaccess(
+        string $file,
+        callable $callback,
+        array $delimiters,
+        ?string $directives = null,
+        ?string $position = null
+    ): bool {
+        $fp = fopen($file, 'c+');
+        if ($fp === false) {
+            throw new Exception\FileNotFoundException('Htaccess File not writable');
+        }
+
+        try {
+            if (!flock($fp, LOCK_EX)) {
+                throw new RuntimeException('Could not lock .htaccess for writing');
+            }
+
+            // Read *after* lock
+            rewind($fp);
+            $contents = stream_get_contents($fp);
+            if ($contents === false) {
+                throw new RuntimeException('Could not read .htaccess for writing');
+            }
+
+            $newContents = $directives === null && $position === null
+                ? $callback($contents, $delimiters)
+                : $callback($contents, $delimiters, $directives, $position);
+
+            if (!is_string($newContents)) {
+                throw new RuntimeException('Htaccess update callback must return string');
+            }
+
+            if ($newContents === $contents) {
+                flock($fp, LOCK_UN);
+                fclose($fp);
+
+                return true;
+            }
+
+            // Write in-place under lock
+            rewind($fp);
+            ftruncate($fp, 0);
+            $bytes = fwrite($fp, $newContents);
+            fflush($fp);
+
+            flock($fp, LOCK_UN);
+            fclose($fp);
+
+            return $bytes !== false;
+        } catch (Throwable $e) {
+            // Best effort unlock/close
+            if (is_resource($fp)) {
+                @flock($fp, LOCK_UN);
+                @fclose($fp);
+            }
+            throw $e;
+        }
+    }
+
+    private static function getHtaccessFile(PathsInterface $pathsUtils): string
+    {
+        return $pathsUtils->rootPath() . '/.htaccess';
+    }
+}

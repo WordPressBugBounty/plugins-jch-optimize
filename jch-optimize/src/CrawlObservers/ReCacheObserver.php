@@ -28,7 +28,12 @@ class ReCacheObserver extends CrawlObserver implements LoggerAwareInterface
     {
     }
 
-    public function crawled(UriInterface $url, ResponseInterface $response, ?UriInterface $foundOnUrl = null): void
+    public function crawled(
+        UriInterface $url,
+        ResponseInterface $response,
+        ?UriInterface $foundOnUrl = null,
+        ?string $linkText = null
+    ): void
     {
         $this->logger?->info(sprintf('Crawled: %s', (string)$url));
     }
@@ -36,7 +41,8 @@ class ReCacheObserver extends CrawlObserver implements LoggerAwareInterface
     public function crawlFailed(
         UriInterface $url,
         RequestException $requestException,
-        ?UriInterface $foundOnUrl = null
+        ?UriInterface $foundOnUrl = null,
+        ?string $linkText = null
     ): void {
         $this->logger?->error(sprintf('Failed: %s (%s)', (string)$url, (string)$requestException->getMessage()));
     }

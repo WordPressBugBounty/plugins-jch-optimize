@@ -16,6 +16,7 @@ defined('_JCH_EXEC') or die('Restricted Access');
 use JchOptimize\Core\Admin\Icons;
 
 $url = admin_url('admin-ajax.php');
+$isPro = (new \JchOptimize\WordPress\Service\Edition())->isPro();
 $page = wp_nonce_url(add_query_arg(
     [
         'action' => 'optimizeimages',
@@ -32,7 +33,8 @@ $aAutoOptimize = [
         'script'  => 'onclick="jchOptimizeImageApi.optimizeImages(\'' . $page . '\', \'auto\'); return false;"',
         'id'      => 'auto-optimize-images',
         'class'   => [],
-        'proonly' => true
+        'proonly' => true,
+        'isPro'   => $isPro
 ];
 
 $page = wp_nonce_url(add_query_arg(
@@ -51,7 +53,8 @@ $aManualOptimize = [
         'script'  => 'onclick="jchOptimizeImageApi.optimizeImages(\'' . $page . '\', \'manual\'); return false;"',
         'id'      => 'manual-optimize-images',
         'class'   => [],
-        'proonly' => true
+        'proonly' => true,
+        'isPro'   => $isPro
 ];
 
 $iconsRenderer = clone $this;
@@ -74,7 +77,7 @@ $iconsRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
         </div>
         <div class="jch-dashboard-status">
             <span class="jch-dashboard-status__label"><?= __('Optimization mode', 'jch-optimize') ?></span>
-            <strong><?= JCH_PRO ? __('Pro API enabled', 'jch-optimize') : __('Pro feature', 'jch-optimize') ?></strong>
+            <strong><?= $isPro ? __('Pro API enabled', 'jch-optimize') : __('Pro feature', 'jch-optimize') ?></strong>
         </div>
     </section>
 

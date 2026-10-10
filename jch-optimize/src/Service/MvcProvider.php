@@ -13,9 +13,12 @@
 
 namespace JchOptimize\WordPress\Service;
 
+
+use JchOptimize\Core\Settings\Settings;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
+use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
 use _JchOptimizeVendor\V91\Joomla\Renderer\RendererInterface;
 use _JchOptimizeVendor\V91\Psr\Http\Client\ClientInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
@@ -29,7 +32,7 @@ use JchOptimize\Core\Mvc\View;
 use JchOptimize\Core\PageCache\PageCache as CorePageCache;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Controller\ApplyAutoSetting;
 use JchOptimize\WordPress\Controller\BrowserCaching;
 use JchOptimize\WordPress\Controller\CfVerifyToken;
@@ -124,7 +127,7 @@ class MvcProvider implements ServiceProviderInterface
         //Renderer
         $container->share(RendererInterface::class, [$this, 'getRendererService']);
 
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $container->alias(ReCache::class, 'recache')
                       ->share('recache', [$this, 'getControllerReCacheService']);
             $container->alias(CfVerifyToken::class, 'CfVerifyToken')
@@ -286,7 +289,7 @@ class MvcProvider implements ServiceProviderInterface
     public function getControllerPageCacheService(Container $container): PageCache
     {
         $controller = new PageCache(
-            $container->get(Registry::class),
+            $container->get(SettingsRegistry::class),
             $container->get(PageCacheHtml::class),
             $container->get(PageCacheModel::class),
             $container,
@@ -360,7 +363,7 @@ class MvcProvider implements ServiceProviderInterface
     public function getModelConfigureService(Container $container): Configure
     {
         $model = new Configure($container->get(CacheInterface::class));
-        $model->setState($container->get(Registry::class));
+        $model->setState(new Registry($container->get(SettingsRegistry::class)->toArray()));
         $model->setContainer($container);
 
         return $model;
@@ -369,7 +372,7 @@ class MvcProvider implements ServiceProviderInterface
     public function getModelNotificationIconsService(Container $container): NotificationIcons
     {
         return new NotificationIcons(
-            $container->get(Registry::class),
+            $container->get(SettingsRegistry::class),
             $container->get(Updater::class)
         );
     }
@@ -386,7 +389,7 @@ class MvcProvider implements ServiceProviderInterface
     public function getModelReCacheModelService(Container $container): ReCacheModel
     {
         $reCacheModel = new ReCacheModel(
-            $container->get(Registry::class),
+            $container->get(SettingsRegistry::class),
             $container->get(PathsInterface::class),
             $container->get(CacheMaintainer::class)
         );
@@ -399,7 +402,7 @@ class MvcProvider implements ServiceProviderInterface
     public function getModelBulKSettingsService(Container $container): BulkSettings
     {
         $model = new BulkSettings();
-        $model->setState($container->get(Registry::class));
+        $model->setState(new Registry($container->get(SettingsRegistry::class)->toArray()));
 
         return $model;
     }
@@ -417,7 +420,7 @@ class MvcProvider implements ServiceProviderInterface
     public function getViewOptimizeImageHtmlService(Container $container): OptimizeImageHtml
     {
         return (new OptimizeImageHtml(
-            $container->get(Registry::class),
+            $container->get(SettingsRegistry::class),
             $container->get(RendererInterface::class)
         ))->setLayout('optimizeimages.php');
     }

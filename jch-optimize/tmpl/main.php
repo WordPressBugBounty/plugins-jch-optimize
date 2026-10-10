@@ -383,11 +383,11 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
     <section class="jch-dashboard-support">
         <div>
             <span class="fa fa-copyright me-2"></span>
-            JCH Optimize Pro <?= JCH_VERSION ?> Copyright <?= date('Y') ?> &copy;
+            JCH Optimize Pro <?= (new \JchOptimize\WordPress\Service\Version())->getRelease() ?> Copyright <?= date('Y') ?> &copy;
             <a href="https://www.jch-optimize.net/" target="_blank" rel="noopener">JCH Optimize</a>
         </div>
         <div>
-            <?php if (!JCH_PRO) : ?>
+            <?php if (!(new \JchOptimize\WordPress\Service\Edition())->isPro()) : ?>
                 <a class="btn btn-primary btn-sm me-3"
                    href="https://www.jch-optimize.net/subscribes/subscribe-wordpress/new/wpstarter.html?layout=default&coupon=JCHGOPRO20"
                    target="_blank" rel="noopener">

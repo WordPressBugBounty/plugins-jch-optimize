@@ -13,8 +13,10 @@
 
 namespace JchOptimize\WordPress\Platform;
 
+
+use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Platform\CacheInterface;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function get_current_blog_id;
 use function header;
@@ -48,20 +50,20 @@ class Cache implements CacheInterface
     }
 
     /**
-     * @param   Registry  $params
+     * @param   SettingsRegistry  $params
      *
      * @return string
      */
-    public static function getCacheStorage(Registry $params): string
+    public static function getCacheStorage(SettingsRegistry $params): string
     {
         /** @var string */
-        return $params->get('pro_cache_storage_adapter', 'filesystem');
+        return $params->get(Settings::CACHE_STORAGE_ADAPTER, 'filesystem');
     }
 
 
-    public function isPageCacheEnabled(Registry $params, bool $nativeCache = false): bool
+    public function isPageCacheEnabled(SettingsRegistry $params, bool $nativeCache = false): bool
     {
-        return (bool)$params->get('cache_enable', '0');
+        return (bool)$params->get(Settings::CACHE_ENABLE, '0');
     }
 
     /**

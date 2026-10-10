@@ -15,19 +15,19 @@ namespace JchOptimize\WordPress\Plugin;
 
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
-use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use _JchOptimizeVendor\V91\Psr\Log\LogLevel;
 use Exception;
 use JchOptimize\Core\Helper;
+use JchOptimize\Core\OptimizationRequestPolicy;
 use JchOptimize\Core\Optimize;
 use JchOptimize\Core\PageCache\CaptureCache;
 use JchOptimize\Core\PageCache\PageCache;
 use JchOptimize\Core\Platform\UtilityInterface;
-use JchOptimize\Core\Registry;
-use JchOptimize\Core\Settings;
+use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Model\ReCache;
@@ -53,10 +53,8 @@ use function time;
 use function update_option;
 use function wp_is_mobile;
 
-use const JCH_PRO;
 use const SHORTINIT;
 use const WP_USE_THEMES;
-use const WPMU_PLUGIN_DIR;
 
 class Loader implements LoggerAwareInterface, ContainerAwareInterface
 {
@@ -64,7 +62,7 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
     use ContainerAwareTrait;
 
     public function __construct(
-        private Registry $params,
+        private SettingsRegistry $params,
         private Admin $admin,
         private Installer $installer,
         private PageCache $pageCache,
@@ -117,18 +115,13 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
                 $this->installer->fixMetaFileSecurity();
             }
         } else {
-            $url_exclude = (array)$this->params->get('menuexcludedurl', []);
-            /** @var Input $input */
-            $input = $this->container->get(Input::class);
-            $jch_backend = (string)$input->get('jchbackend');
-            /** @var string|null $nooptimize */
-            $nooptimize = $input->get('jchnooptimize');
+            $url_exclude = (array)$this->params->get(Settings::MENUEXCLUDEDURL, []);
 
+            // Pages left unoptimized for this request only (jchnooptimize, iframes) aren't cached either.
             if (
                 defined('WP_USE_THEMES')
                 && WP_USE_THEMES
-                && $jch_backend != '1'
-                && is_null($nooptimize)
+                && !$this->container->get(OptimizationRequestPolicy::class)->isBypassed()
                 && version_compare(PHP_VERSION, '7.4.0', '>=')
                 && !defined('DOING_AJAX')
                 && !defined('DOING_CRON')
@@ -136,7 +129,6 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
                 && !defined('XMLRPC_REQUEST')
                 && (!defined('SHORTINIT') || (defined('SHORTINIT') && !SHORTINIT))
                 && !Helper::findExcludes($url_exclude, SystemUri::toString())
-                && $input->server->getString('HTTP_SEC_FETCH_DEST') != 'iframe'
             ) {
                 //Disable NextGen Resource Manager; incompatible with plugin
                 //add_filter( 'run_ngg_resource_manager', '__return_false' );
@@ -144,7 +136,7 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
 
                 ob_start([$this, 'runOptimize']);
 
-                if (JCH_DEBUG && !$this->params->get('disable_logged_in_users', '1')) {
+                if (JCH_DEBUG && !$this->params->get(Settings::DISABLE_LOGGED_IN_USERS, '1')) {
                     add_action('admin_bar_menu', [$this, 'addMenuToAdminBar'], 101);
                 }
             }
@@ -154,15 +146,15 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         //Function register_uninstall_hook can only be used with a static class method
         register_uninstall_hook(JCH_PLUGIN_FILE, [__CLASS__, 'runUninstallRoutines']);
 
-        if ($this->params->get('order_plugin', '1')) {
+        if ($this->params->get(Settings::ORDER_PLUGIN, '1')) {
             add_action('activated_plugin', [$this, 'orderPlugin']);
             add_action('deactivated_plugin', [$this, 'orderPlugin']);
         }
 
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $this->loadProUpdater();
 
-            if ($this->params->get('pro_cache_platform', '0')) {
+            if ($this->params->get(Settings::CACHE_PLATFORM, '0')) {
                 add_filter('jch_optimize_get_page_cache_id', [$this, 'getPageCacheHash'], 10, 2);
             }
 
@@ -178,18 +170,14 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         //Handles activation routines
         register_activation_hook(JCH_PLUGIN_FILE, [$this->installer, 'activate']);
 
-        $mu_folder = ABSPATH . 'wp-content/mu-plugins';
-
-        if (defined('WPMU_PLUGIN_DIR') && WPMU_PLUGIN_DIR) {
-            $mu_folder = WPMU_PLUGIN_DIR;
+        // An update replaced the plugin folder
+        if (!file_exists(JCH_PLUGIN_DIR . 'dir.php')) {
+            $this->installer->writeDirFile();
+            $this->installer->schedulePostUpdateTasks();
         }
 
-        if (
-            !file_exists(JCH_PLUGIN_DIR . 'dir.php')
-            || (JCH_PRO && is_admin()
-                && !file_exists($mu_folder . '/jch-optimize-mode-switcher.php'))
-        ) {
-            $this->installer->activate();
+        if (is_admin()) {
+            add_action('admin_init', [$this->installer, 'runPostUpdateTasks']);
         }
     }
 
@@ -198,14 +186,14 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         $new = get_option('jch-optimize_settings');
         $container = $this->getContainer();
 
-        if (JCH_PRO) {
-            if ($this->params->get('recache_frequency') != '0') {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
+            if ($this->params->get(Settings::RECACHE_FREQUENCY) != '0') {
                 /** @see ReCache::reSchedule() */
                 $container->get(ReCache::class)->reSchedule();
             }
 
             $pageCacheSettings = [
-                'cache_enable',
+                Settings::CACHE_ENABLE,
                 Settings::CACHE_PLATFORM,
                 Settings::CAPTURE_CACHE_ENABLE,
                 Settings::PAGE_CACHE_BROWSER_CACHING,
@@ -215,8 +203,16 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             $updateHtaccess = false;
 
             foreach ($pageCacheSettings as $pageCacheSetting) {
-                if ($old[$pageCacheSetting] != $new[$pageCacheSetting]) {
-                    $this->params->set($pageCacheSetting, $new[$pageCacheSetting]);
+                // Imported or reset settings can leave a setting out, so it takes its default
+                $newValue = $new[$pageCacheSetting->value] ?? null;
+
+                if (($old[$pageCacheSetting->value] ?? null) != $newValue) {
+                    if ($newValue === null) {
+                        $this->params->remove($pageCacheSetting);
+                    } else {
+                        $this->params->set($pageCacheSetting, $newValue);
+                    }
+
                     $updateHtaccess = true;
                 }
             }
@@ -257,7 +253,7 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             }
 
             $disableOptimizing = apply_filters('jch_optimize_no_optimize', false);
-            $disableLoggedInUsers = (bool)$this->params->get('disable_logged_in_users', '1');
+            $disableLoggedInUsers = (bool)$this->params->get(Settings::DISABLE_LOGGED_IN_USERS, '1');
 
             //Need to call Utility::isGuest after init has been called
             if ($disableOptimizing || ($disableLoggedInUsers && !$this->utility->isGuest())) {
@@ -278,6 +274,11 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
 
             $optimizedHtml = $optimize->process($html);
 
+            // Optimize runs in its own container, so pass a failure on to the page cache's policy.
+            if ($container->get(OptimizationRequestPolicy::class)->isBypassed()) {
+                $this->container->get(OptimizationRequestPolicy::class)->markFailed();
+            }
+
             //required for compatibility with Hide My WP Ghost
             /** @see https://wordpress.org/support/topic/compatibility-with-hide-my-wp-ghost/ */
             /** @var string $optimizedHtml */
@@ -289,6 +290,7 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             }
         } catch (Exception $e) {
             $this->logger->log(LogLevel::ERROR, (string)$e);
+            $this->container->get(OptimizationRequestPolicy::class)->markFailed();
 
             $optimizedHtml = $html;
         }

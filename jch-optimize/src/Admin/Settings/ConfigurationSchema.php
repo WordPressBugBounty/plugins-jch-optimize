@@ -894,7 +894,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                 'pro_optimize_font_files'  => [
                     __('Optimize these files', 'jch-optimize'),
                     __(
-                        'If you have CSS files only containing @font-face content, or font files you want preloaded, you can add them here so they\'ll be optimized like the Google Font files. You may need to manually enter any external domain below to have them preconnected.',
+                        'For font stylesheets on other sites whose licenses don\'t allow copying the fonts, such as Adobe Fonts: they\'re loaded without blocking the page, like Google Fonts. Leave out stylesheets on your own site and fonts you may copy, which are better combined with the rest of your CSS. You may need to enter their domain below to have them preconnected.',
                         'jch-optimize'
                     )
                 ],

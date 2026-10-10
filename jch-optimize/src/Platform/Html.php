@@ -57,7 +57,7 @@ class Html implements HtmlInterface, LoggerAwareInterface
     {
         JCH_DEBUG ? $this->profiler->mark('beforeGetHtml') : null;
 
-        $url = home_url() . '/?jchbackend=1';
+        $url = home_url() . '/?jchnooptimize=1';
 
         try {
 
@@ -185,7 +185,7 @@ class Html implements HtmlInterface, LoggerAwareInterface
         $oUri   = Utils::uriFor($url);
         $sQuery = $oUri->getQuery();
         parse_str($sQuery, $aQuery);
-        $aNewQuery = array_merge($aQuery, array('jchbackend' => '1'));
+        $aNewQuery = array_merge($aQuery, array('jchnooptimize' => '1'));
         $oUri = Uri::withQueryValues($oUri, $aNewQuery);
 
         $options = [

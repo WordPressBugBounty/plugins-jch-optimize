@@ -20,7 +20,6 @@ use function wp_enqueue_script;
 use function wp_register_script;
 
 use const JCH_PLUGIN_URL;
-use const JCH_VERSION;
 
 class MainHtml extends View
 {
@@ -30,7 +29,7 @@ class MainHtml extends View
             'jch-fileupload-js',
             JCH_PLUGIN_URL . 'media/core/js/file_upload.js',
             ['jch-bootstrap'],
-            JCH_VERSION,
+            (new \JchOptimize\WordPress\Service\Version())->getRelease(),
             true
         );
 

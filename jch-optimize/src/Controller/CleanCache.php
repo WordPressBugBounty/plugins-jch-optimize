@@ -19,10 +19,13 @@ use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\WordPress\Log\WordpressNoticeLogger;
 
 use function __;
+use function admin_url;
+use function check_admin_referer;
 use function JchOptimize\WordPress\base64_decode_url;
 use function time;
 use function update_option;
-use function wp_redirect;
+use function wp_safe_redirect;
+use function wp_validate_redirect;
 
 class CleanCache extends Controller
 {
@@ -36,6 +39,7 @@ class CleanCache extends Controller
     public function execute(): bool
     {
         $this->authorizeAnyCapability(['manage_options', 'jch_clear_page_cache']);
+        check_admin_referer('cleancache');
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;
         /** @var Input $input */
@@ -52,13 +56,14 @@ class CleanCache extends Controller
             $result = false;
         }
 
+        $redirect = admin_url('options-general.php?page=jch_optimize');
+
+        // Only redirect back to this site
         if (($return = (string)$input->get('return')) != '') {
-            $redirect = base64_decode_url($return);
-        } else {
-            $redirect = 'options-general.php?page=jch_optimize';
+            $redirect = wp_validate_redirect(base64_decode_url($return), $redirect);
         }
 
-        wp_redirect($redirect);
+        wp_safe_redirect($redirect);
 
         return $result;
     }

@@ -62,7 +62,7 @@ class ControlRenderer
 
         list($function, $proOnly) = static::extract($key);
 
-        if ($proOnly && !JCH_PRO) {
+        if ($proOnly && !(new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $html = '<div>
                          <em style="padding: 5px; background-color: white; border: 1px #ccc;">'
                     . __('Only available in Pro Version!', 'jch-optimize')

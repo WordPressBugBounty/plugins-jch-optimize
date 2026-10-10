@@ -33,7 +33,7 @@ $pageUrl = add_query_arg(['page'=>'jch_optimize'], admin_url('options-general.ph
             <?=__('Export settings', 'jch-optimize')?>
         </button>
         <button id="reset-settings-button" type="submit" class="btn btn-warning"
-                name="task" value="setdefaultsettings" onclick="return confirm('<?=$confirmDelete?>')">
+                name="task" value="setdefaultsettings" onclick="return confirm('<?= esc_js($confirmDelete) ?>')">
             <span class="fa fa-redo-alt"></span>
             <?=__('Reset default settings', 'jch-optimize')?>
         </button>

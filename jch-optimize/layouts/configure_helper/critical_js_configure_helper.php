@@ -16,6 +16,7 @@
  * @var $baseUrl
  * @var $tableBodyAjaxUrl
  * @var $autoSaveAjaxUrl
+ * @var string $version
  */
 ?>
 
@@ -184,7 +185,7 @@ function setBody() {
         method: 'GET',
         headers: new Headers({
              'Content-Type': 'text/html',
-             'User-Agent': 'JchOptimizeCrawler/<?= JCH_VERSION ?>'
+             'User-Agent': 'JchOptimizeCrawler/<?= $version ?>'
         }),
         cache: 'no-store',
     })

@@ -19,6 +19,7 @@ use JchOptimize\WordPress\Log\WordpressNoticeLogger;
 use JchOptimize\WordPress\Plugin\Loader;
 
 use function __;
+use function check_admin_referer;
 use function wp_redirect;
 
 class OrderPlugins extends Controller
@@ -33,6 +34,7 @@ class OrderPlugins extends Controller
     public function execute(): bool
     {
         $this->authorizeManageOptions();
+        check_admin_referer('orderplugins');
         $this->loader->orderPlugin();
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;

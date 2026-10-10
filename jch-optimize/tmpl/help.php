@@ -29,7 +29,7 @@
                         <p class="card-text">
                             <?= __( 'This plugin speeds up your website by performing a number of front end optimizations to your website automatically. These optimizations reduce both your webpage size and the number of http requests required to download your webpages and results in reduced server load, lower bandwidth requirements, and faster page loading times.', 'jch-optimize' ) ?>
                         </p>
-                        <?php if(!JCH_PRO): ?>
+                        <?php if(!(new \JchOptimize\WordPress\Service\Edition())->isPro()): ?>
                             <a href="https://www.jch-optimize.net/subscribes/subscribe-wordpress/levels.html"
                                class="btn btn-success" target="_blank">Upgrade To Pro</a>
                         <?php endif; ?>

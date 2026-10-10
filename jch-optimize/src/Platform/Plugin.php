@@ -14,7 +14,7 @@
 namespace JchOptimize\WordPress\Platform;
 
 use JchOptimize\Core\Platform\PluginInterface;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function get_option;
 use function update_option;
@@ -33,18 +33,18 @@ class Plugin implements PluginInterface
     {
     }
 
-    public function saveSettings(Registry $params): void
+    public function saveSettings(SettingsRegistry $params): void
     {
         $options = $params->toArray();
 
         update_option('jch-optimize_settings', $options);
     }
 
-    public function getPluginParams(): Registry
+    public function getPluginParams(): SettingsRegistry
     {
         /** @var array $options */
         $options = get_option('jch-optimize_settings');
 
-        return new Registry($options);
+        return new SettingsRegistry($options);
     }
 }

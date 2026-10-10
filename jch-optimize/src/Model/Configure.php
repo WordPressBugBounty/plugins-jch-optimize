@@ -17,6 +17,7 @@ use JchOptimize\Core\Admin\Icons;
 use JchOptimize\Core\Mvc\Model;
 use JchOptimize\Core\PageCache\CaptureCache;
 use JchOptimize\Core\Platform\CacheInterface;
+use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function abs;
 use function array_column;
@@ -79,12 +80,12 @@ class Configure extends Model
         }
 
         if ($setting == 'integrated_page_cache_enable') {
-            $bCurrentSetting = $this->cache->isPageCacheEnabled($this->state);
+            $bCurrentSetting = $this->cache->isPageCacheEnabled(new SettingsRegistry($this->state));
             $newSetting      = (string)(! $bCurrentSetting);
 
             $this->state->set('cache_enable', $newSetting);
 
-            if (JCH_PRO) {
+            if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
                 /** @see CaptureCache::updateHtaccess() */
                 $this->getContainer()->get(CaptureCache::class)->updateHtaccess();
             }

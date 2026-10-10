@@ -13,8 +13,10 @@
 
 namespace JchOptimize\WordPress\Platform;
 
+
+use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Platform\UtilityInterface;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use stdClass;
 
 use function __;
@@ -152,15 +154,15 @@ class Utility implements UtilityInterface
     }
 
     /**
-     * @param   Registry  $params
+     * @param   SettingsRegistry  $params
      * @param   bool      $nativeCache
      *
      * @return bool
      * @deprecated Use Cache::isPageCacheEnabled()
      */
-    public function isPageCacheEnabled(Registry $params, bool $nativeCache = false): bool
+    public function isPageCacheEnabled(SettingsRegistry $params, bool $nativeCache = false): bool
     {
-        return (bool)$params->get('cache_enable', '0');
+        return (bool)$params->get(Settings::CACHE_ENABLE, '0');
     }
 
     public function isMobile(): bool
@@ -179,14 +181,14 @@ class Utility implements UtilityInterface
     }
 
     /**
-     * @param   Registry  $params
+     * @param   SettingsRegistry  $params
      *
      * @return string
      * @deprecated Use Cache::getCacheStorage()
      */
-    public function getCacheStorage(Registry $params): string
+    public function getCacheStorage(SettingsRegistry $params): string
     {
-        return $params->get('pro_cache_storage_adapter', 'filesystem');
+        return $params->get(Settings::CACHE_STORAGE_ADAPTER, 'filesystem');
     }
 
     public function getHeaders(): array

@@ -26,12 +26,12 @@
                 <span class="fa fa-trash-alt"></span> Delete all
             </button>
             <button id="recache-button" type="submit" name="action" value="recache" class="btn btn-outline-dark ms-1"
-                    <?php if(!JCH_PRO): ?>
+                    <?php if(!(new \JchOptimize\WordPress\Service\Edition())->isPro()): ?>
                         disabled
                     <?php endif; ?>
             >
                 <span class="fa fa-refresh"></span> Recache
-                <?php if(!JCH_PRO): ?>
+                <?php if(!(new \JchOptimize\WordPress\Service\Edition())->isPro()): ?>
                     <span style="font-size: 0.6em; display: inline; padding-left: 5px;"><span class="fa fa-lock"></span> Pro</span>
                 <?php endif; ?>
             </button>

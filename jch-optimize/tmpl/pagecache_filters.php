@@ -34,13 +34,13 @@ defined('_JCH_EXEC') or die('Restricted Access');
             <?= __('Delete all', 'jch-optimize') ?>
         </button>
         <button id="recache-button" type="submit" name="action" value="recache" class="button button-primary"
-            <?php if (!JCH_PRO) : ?>
+        <?php if (!(new \JchOptimize\WordPress\Service\Edition())->isPro()) : ?>
                 disabled
             <?php endif; ?>
         >
             <span class="fa fa-sync-alt"></span>
             <?= __('Recache', 'jch-optimize') ?>
-            <?php if (!JCH_PRO) : ?>
+        <?php if (!(new \JchOptimize\WordPress\Service\Edition())->isPro()) : ?>
                 <span class="jch-page-cache-pro-lock">
                     <span class="fa fa-lock"></span>
                     <?= __('Pro', 'jch-optimize') ?>
@@ -71,7 +71,7 @@ defined('_JCH_EXEC') or die('Restricted Access');
         <?= $filterTime2SelectHtml ?>
         <?= $filterDeviceSelectHtml ?>
         <?= $filterAdapterSelectHtml ?>
-        <?php if (JCH_PRO) : ?>
+        <?php if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) : ?>
             <?= $filterHttpRequestSelectHtml ?>
         <?php endif; ?>
         <button id="clear-search" type="submit" class="button button-secondary">

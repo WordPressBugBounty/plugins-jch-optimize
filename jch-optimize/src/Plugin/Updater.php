@@ -13,7 +13,8 @@
 
 namespace JchOptimize\WordPress\Plugin;
 
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\Settings\Settings;
 use SimpleXMLElement;
 use stdClass;
 
@@ -41,15 +42,15 @@ class Updater
 {
     private ?SimpleXMLElement $updateInfo = null;
     /**
-     * @var Registry
+     * @var SettingsRegistry
      */
-    private Registry $params;
+    private SettingsRegistry $params;
 
     /**
      * Class constructor
      *
      */
-    public function __construct(Registry $params)
+    public function __construct(SettingsRegistry $params)
     {
         $this->params = $params;
     }
@@ -69,7 +70,7 @@ class Updater
      */
     public function filterTransient(object $transient): object
     {
-        $downloadId = (string)$this->params->get('pro_downloadid', '');
+        $downloadId = (string)$this->params->get(Settings::PRO_DOWNLOADID, '');
 
         if (empty($downloadId) || ! $this->queryUpdateSite()) {
             return $transient;
@@ -80,7 +81,7 @@ class Updater
             $downloadUrl = (string)$this->updateInfo->downloads->downloadurl;
             $downloadUrl = add_query_arg(array('dlid' => $downloadId),
                 $downloadUrl);//Check if there's a newer version to the current version installed
-            $doUpdate = version_compare($updateVersion, str_replace('pro-', '', JCH_VERSION), '>');
+            $doUpdate = version_compare($updateVersion, str_replace('pro-', '', (new \JchOptimize\WordPress\Service\Version())->getRelease()), '>');
             if ($doUpdate) {//Insert the transient for the new version
                 $obj = new stdClass();
 
@@ -126,12 +127,12 @@ class Updater
 
     public function updateAvailable(): bool
     {
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $this->queryUpdateSite();
             if ($this->updateInfo instanceof SimpleXMLElement) {
                 return version_compare(
                     (string)$this->updateInfo->version,
-                    str_replace('pro-', '', JCH_VERSION),
+                    str_replace('pro-', '', (new \JchOptimize\WordPress\Service\Version())->getRelease()),
                     '>'
                 );
             } else {
@@ -147,7 +148,7 @@ class Updater
 
             return version_compare(
                 $newVersion,
-                JCH_VERSION,
+                (new \JchOptimize\WordPress\Service\Version())->getRelease(),
                 '>'
             );
         }

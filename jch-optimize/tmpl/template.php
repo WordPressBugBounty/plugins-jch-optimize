@@ -13,7 +13,7 @@
 
 defined('_JCH_EXEC') or die('Restricted Access');
 
-$appName = JCH_PRO ? 'JCH Optimize Pro' : 'JCH Optimize';
+$appName = (new \JchOptimize\WordPress\Service\Edition())->isPro() ? 'JCH Optimize Pro' : 'JCH Optimize';
 
 /**
  * @var string $content

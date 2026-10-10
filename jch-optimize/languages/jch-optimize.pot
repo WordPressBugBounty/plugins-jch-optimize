@@ -2,14 +2,14 @@
 # This file is distributed under the GNU/GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: JCH Optimize 6.0.2\n"
+"Project-Id-Version: JCH Optimize 6.1.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/jch-optimize\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-08-22T22:58:44+00:00\n"
+"POT-Creation-Date: 2026-10-10T16:20:41+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: jch-optimize\n"
@@ -17,7 +17,7 @@ msgstr ""
 #. Plugin Name of the plugin
 #: jch-optimize.php
 #: mu-plugins/jch-optimize-mode-switcher.php:101
-#: src/Plugin/Loader.php:357
+#: src/Plugin/Loader.php:359
 msgid "JCH Optimize"
 msgstr ""
 
@@ -38,10 +38,10 @@ msgstr ""
 
 #: jch-optimize.php:34
 #, php-format
-msgid "JCH Optimize requires at least PHP 8.0. Your current version is %s. Please update your PHP version or deactivate the plugin."
+msgid "JCH Optimize requires at least PHP 8.1. Your current version is %s. Please update your PHP version or deactivate the plugin."
 msgstr ""
 
-#: jch-optimize.php:88
+#: jch-optimize.php:87
 msgid "An error occurred while trying to initialize the JCH Optimize plugin. Please deactivate the plugin and report all errors to the developer."
 msgstr ""
 
@@ -63,8 +63,8 @@ msgstr ""
 
 #: mu-plugins/jch-optimize-mode-switcher.php:157
 #: src/Admin/Settings/SectionCallbacks.php:195
-#: src/Plugin/Admin.php:121
-#: tmpl/configurations.php:124
+#: src/Plugin/Admin.php:120
+#: tmpl/configurations.php:130
 #: tmpl/help.php:50
 #: tmpl/pagecache.php:24
 #: tmpl/template.php:36
@@ -84,7 +84,7 @@ msgid "Size"
 msgstr ""
 
 #: mu-plugins/jch-optimize-mode-switcher.php:210
-#: tmpl/optimizeimages.php:117
+#: tmpl/optimizeimages.php:120
 msgid "Files"
 msgstr ""
 
@@ -102,7 +102,7 @@ msgid "JCH Optimize set in Development mode."
 msgstr ""
 
 #: mu-plugins/jch-optimize-mode-switcher.php:415
-#: src/Controller/CleanCache.php:46
+#: src/Controller/CleanCache.php:50
 msgid "Cache deleted successfully!"
 msgstr ""
 
@@ -887,7 +887,7 @@ msgid "Optimize these files"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:896
-msgid "If you have CSS files only containing @font-face content, or font files you want preloaded, you can add them here so they'll be optimized like the Google Font files. You may need to manually enter any external domain below to have them preconnected."
+msgid "For font stylesheets on other sites whose licenses don't allow copying the fonts, such as Adobe Fonts: they're loaded without blocking the page, like Google Fonts. Leave out stylesheets on your own site and fonts you may copy, which are better combined with the rest of your CSS. You may need to enter their domain below to have them preconnected."
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:908
@@ -1185,37 +1185,37 @@ msgid "Redis"
 msgstr ""
 
 #: src/Admin/Settings/FieldCallbacks.php:117
-#: src/Admin/Settings/FieldCallbacks.php:533
+#: src/Admin/Settings/FieldCallbacks.php:534
 msgid "30 min"
 msgstr ""
 
 #: src/Admin/Settings/FieldCallbacks.php:118
-#: src/Admin/Settings/FieldCallbacks.php:534
+#: src/Admin/Settings/FieldCallbacks.php:535
 msgid "1 hour"
 msgstr ""
 
 #: src/Admin/Settings/FieldCallbacks.php:119
-#: src/Admin/Settings/FieldCallbacks.php:535
+#: src/Admin/Settings/FieldCallbacks.php:536
 msgid "3 hours"
 msgstr ""
 
 #: src/Admin/Settings/FieldCallbacks.php:120
-#: src/Admin/Settings/FieldCallbacks.php:536
+#: src/Admin/Settings/FieldCallbacks.php:537
 msgid "6 hours"
 msgstr ""
 
 #: src/Admin/Settings/FieldCallbacks.php:121
-#: src/Admin/Settings/FieldCallbacks.php:537
+#: src/Admin/Settings/FieldCallbacks.php:538
 msgid "12 hours"
 msgstr ""
 
 #: src/Admin/Settings/FieldCallbacks.php:122
-#: src/Admin/Settings/FieldCallbacks.php:538
+#: src/Admin/Settings/FieldCallbacks.php:539
 msgid "1 day"
 msgstr ""
 
 #: src/Admin/Settings/FieldCallbacks.php:123
-#: src/Admin/Settings/FieldCallbacks.php:539
+#: src/Admin/Settings/FieldCallbacks.php:540
 msgid "2 days"
 msgstr ""
 
@@ -1227,86 +1227,86 @@ msgstr ""
 msgid "2 weeks"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:198
+#: src/Admin/Settings/FieldCallbacks.php:199
 #: tmpl/main.php:52
 msgid "Disabled"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:199
+#: src/Admin/Settings/FieldCallbacks.php:200
 msgid "On save only"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:200
+#: src/Admin/Settings/FieldCallbacks.php:201
 msgid "Hourly"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:201
+#: src/Admin/Settings/FieldCallbacks.php:202
 msgid "Twice Daily"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:202
+#: src/Admin/Settings/FieldCallbacks.php:203
 msgid "Daily"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:237
+#: src/Admin/Settings/FieldCallbacks.php:238
 msgid "Basic"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:238
+#: src/Admin/Settings/FieldCallbacks.php:239
 msgid "Advanced"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:239
+#: src/Admin/Settings/FieldCallbacks.php:240
 msgid "Ultra"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:248
+#: src/Admin/Settings/FieldCallbacks.php:249
 msgid "Static css and js files"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:249
+#: src/Admin/Settings/FieldCallbacks.php:250
 msgid "PHP file with query"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:250
+#: src/Admin/Settings/FieldCallbacks.php:251
 msgid "PHP using url re-write"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:251
+#: src/Admin/Settings/FieldCallbacks.php:252
 msgid "PHP using url re-write (Without Options +FollowSymLinks)"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:532
+#: src/Admin/Settings/FieldCallbacks.php:533
 msgid "15 min"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:540
+#: src/Admin/Settings/FieldCallbacks.php:541
 msgid "1 week"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:609
+#: src/Admin/Settings/FieldCallbacks.php:610
 msgid "vertical"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:610
+#: src/Admin/Settings/FieldCallbacks.php:611
 msgid "horizontal"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:856
+#: src/Admin/Settings/FieldCallbacks.php:857
 msgid "scheme relative"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:857
+#: src/Admin/Settings/FieldCallbacks.php:858
 msgid "http"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:858
+#: src/Admin/Settings/FieldCallbacks.php:859
 msgid "https"
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:24
 #: src/Admin/Settings/SectionCallbacks.php:321
-#: tmpl/configurations.php:81
+#: tmpl/configurations.php:87
 msgid "General"
 msgstr ""
 
@@ -1467,7 +1467,7 @@ msgid "Preconnect Third-party Origins"
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:308
-#: tmpl/configurations.php:157
+#: tmpl/configurations.php:163
 msgid "CDN"
 msgstr ""
 
@@ -1519,44 +1519,44 @@ msgstr ""
 msgid "Mode Switcher Menu"
 msgstr ""
 
-#: src/Controller/BrowserCaching.php:43
+#: src/Controller/BrowserCaching.php:45
 msgid "Failed trying to add browser caching codes to the .htaccess file"
 msgstr ""
 
-#: src/Controller/BrowserCaching.php:47
+#: src/Controller/BrowserCaching.php:49
 msgid "No .htaccess file were found in the root of this site"
 msgstr ""
 
-#: src/Controller/BrowserCaching.php:50
+#: src/Controller/BrowserCaching.php:52
 msgid "The .htaccess file was updated successfully"
 msgstr ""
 
-#: src/Controller/BrowserCaching.php:53
+#: src/Controller/BrowserCaching.php:55
 msgid "Failed to update the .htaccess file"
 msgstr ""
 
-#: src/Controller/BrowserCaching.php:57
+#: src/Controller/BrowserCaching.php:59
 msgid "Successfully added codes to the .htaccess file to promote browser caching"
 msgstr ""
 
-#: src/Controller/CleanCache.php:50
+#: src/Controller/CleanCache.php:54
 msgid "Error cleaning cache!"
 msgstr ""
 
-#: src/Controller/DeleteBackups.php:41
+#: src/Controller/DeleteBackups.php:43
 msgid "Failed trying to delete backup images"
 msgstr ""
 
-#: src/Controller/DeleteBackups.php:46
-#: src/Controller/RestoreImages.php:47
+#: src/Controller/DeleteBackups.php:48
+#: src/Controller/RestoreImages.php:49
 msgid "The folder containing backup images wasn't created yet. Try optimizing some images first."
 msgstr ""
 
-#: src/Controller/DeleteBackups.php:54
+#: src/Controller/DeleteBackups.php:56
 msgid "Successfully deleted backup images"
 msgstr ""
 
-#: src/Controller/KeyCache.php:40
+#: src/Controller/KeyCache.php:42
 msgid "New cache key generated!"
 msgstr ""
 
@@ -1565,19 +1565,20 @@ msgstr ""
 msgid "%1$d images successfully optimized, %2$s WEBPs generated."
 msgstr ""
 
-#: src/Controller/OptimizeImages.php:68
-msgid "The Optimize Image function failed with message \""
+#: src/Controller/OptimizeImages.php:70
+#, php-format
+msgid "The Optimize Image function failed with message \"%s\""
 msgstr ""
 
-#: src/Controller/OrderPlugins.php:39
+#: src/Controller/OrderPlugins.php:41
 msgid "Plugins ordered successfully"
 msgstr ""
 
-#: src/Controller/RestoreImages.php:42
+#: src/Controller/RestoreImages.php:44
 msgid "Failed restoring all original images"
 msgstr ""
 
-#: src/Controller/RestoreImages.php:55
+#: src/Controller/RestoreImages.php:57
 msgid "Successfully restored all images"
 msgstr ""
 
@@ -1589,28 +1590,32 @@ msgstr ""
 msgid "Failed restoring default settings"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:39
+#: src/Model/NotificationIcons.php:40
 msgid "Plugin update available"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:42
+#: src/Model/NotificationIcons.php:43
 msgid "Plugin is up to date"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:57
+#: src/Model/NotificationIcons.php:58
 msgid "Download ID missing"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:60
+#: src/Model/NotificationIcons.php:61
 msgid "Download ID entered"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:70
+#: src/Model/NotificationIcons.php:71
 msgid "Page Cache enabled"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:73
+#: src/Model/NotificationIcons.php:74
 msgid "Page Cache disabled"
+msgstr ""
+
+#: src/Model/ReCache.php:84
+msgid "The cache wasn't cleaned before the Recache because the cache storage can't be reached from the command line."
 msgstr ""
 
 #: src/Platform/Html.php:69
@@ -1622,158 +1627,158 @@ msgid "Load or refresh the front-end site first then refresh this page to popula
 msgstr ""
 
 #: src/Platform/Profiler.php:116
-#: src/Plugin/Loader.php:366
+#: src/Plugin/Loader.php:368
 msgid "Profiler"
 msgstr ""
 
-#: src/Plugin/Admin.php:96
+#: src/Plugin/Admin.php:95
 msgid "JCH Optimize Settings"
 msgstr ""
 
-#: src/Plugin/Admin.php:120
-#: src/Plugin/Admin.php:145
+#: src/Plugin/Admin.php:119
+#: src/Plugin/Admin.php:144
 #: tmpl/page_cache_only.php:20
 msgid "JCH Optimize Page Cache"
 msgstr ""
 
-#: src/Plugin/Admin.php:147
+#: src/Plugin/Admin.php:146
 msgid "Delete specific cached pages without accessing full settings."
 msgstr ""
 
-#: src/Plugin/Admin.php:151
+#: src/Plugin/Admin.php:150
 msgid "Open Page Cache"
 msgstr ""
 
-#: src/View/OptimizeImageHtml.php:86
+#: src/View/OptimizeImageHtml.php:87
 msgid "Please open a directory to optimize images."
 msgstr ""
 
-#: src/View/OptimizeImageHtml.php:87
+#: src/View/OptimizeImageHtml.php:88
 msgid "Please enter your Download ID on the Configurations tab."
 msgstr ""
 
-#: tmpl/configurations.php:43
+#: tmpl/configurations.php:49
 msgid "Settings Workspace"
 msgstr ""
 
-#: tmpl/configurations.php:44
+#: tmpl/configurations.php:50
 #: tmpl/template.php:40
 msgid "Configurations"
 msgstr ""
 
-#: tmpl/configurations.php:46
+#: tmpl/configurations.php:52
 msgid "Tune optimization behavior across files, cache, media, CDN, and advanced delivery settings."
 msgstr ""
 
-#: tmpl/configurations.php:52
+#: tmpl/configurations.php:58
 msgid "Configuration summary"
 msgstr ""
 
-#: tmpl/configurations.php:54
+#: tmpl/configurations.php:60
 msgid "Sections"
 msgstr ""
 
-#: tmpl/configurations.php:55
+#: tmpl/configurations.php:61
 msgid "10 groups"
 msgstr ""
 
-#: tmpl/configurations.php:58
+#: tmpl/configurations.php:64
 msgid "Scope"
 msgstr ""
 
-#: tmpl/configurations.php:59
+#: tmpl/configurations.php:65
 msgid "Site wide"
 msgstr ""
 
-#: tmpl/configurations.php:62
+#: tmpl/configurations.php:68
 msgid "Saving"
 msgstr ""
 
-#: tmpl/configurations.php:63
+#: tmpl/configurations.php:69
 msgid "Manual"
 msgstr ""
 
-#: tmpl/configurations.php:73
+#: tmpl/configurations.php:79
 msgid "Setting Sections"
 msgstr ""
 
-#: tmpl/configurations.php:74
+#: tmpl/configurations.php:80
 msgid "Move between configuration groups."
 msgstr ""
 
-#: tmpl/configurations.php:82
+#: tmpl/configurations.php:88
 msgid "Download ID, Exclude menus, Combine files"
 msgstr ""
 
-#: tmpl/configurations.php:92
+#: tmpl/configurations.php:98
 msgid "Optimize Files"
 msgstr ""
 
-#: tmpl/configurations.php:102
+#: tmpl/configurations.php:108
 msgid "CSS"
 msgstr ""
 
-#: tmpl/configurations.php:103
+#: tmpl/configurations.php:109
 msgid "Exclude CSS, Google fonts, Optimize CSS delivery, Reduce unused CSS"
 msgstr ""
 
-#: tmpl/configurations.php:113
+#: tmpl/configurations.php:119
 msgid "JavaScript"
 msgstr ""
 
-#: tmpl/configurations.php:114
+#: tmpl/configurations.php:120
 msgid "Optimize JS, Exclude JS, Don't move to bottom, Remove JS"
 msgstr ""
 
-#: tmpl/configurations.php:125
+#: tmpl/configurations.php:131
 msgid "Mobile caching, Cache lifetime, Exclude urls"
 msgstr ""
 
-#: tmpl/configurations.php:135
+#: tmpl/configurations.php:141
 msgid "Media"
 msgstr ""
 
-#: tmpl/configurations.php:136
+#: tmpl/configurations.php:142
 msgid "Lazy-load, Add image attributes, Sprite generator"
 msgstr ""
 
-#: tmpl/configurations.php:146
+#: tmpl/configurations.php:152
 msgid "Preloads"
 msgstr ""
 
-#: tmpl/configurations.php:147
+#: tmpl/configurations.php:153
 msgid "Http/2 preload, Optimize fonts"
 msgstr ""
 
-#: tmpl/configurations.php:158
+#: tmpl/configurations.php:164
 msgid "Preconnect domains, Select file types, 3 Domains"
 msgstr ""
 
-#: tmpl/configurations.php:168
+#: tmpl/configurations.php:174
 #: tmpl/help.php:54
 #: tmpl/main.php:307
-#: tmpl/optimizeimages.php:67
+#: tmpl/optimizeimages.php:70
 #: tmpl/template.php:32
 msgid "Optimize Images"
 msgstr ""
 
-#: tmpl/configurations.php:169
+#: tmpl/configurations.php:175
 msgid "Webp generation, Optimize by page, Optimize by folders"
 msgstr ""
 
-#: tmpl/configurations.php:180
+#: tmpl/configurations.php:186
 msgid "Misc"
 msgstr ""
 
-#: tmpl/configurations.php:180
+#: tmpl/configurations.php:186
 msgid "ellaneous"
 msgstr ""
 
-#: tmpl/configurations.php:182
+#: tmpl/configurations.php:188
 msgid "Reduce DOM, Mode Switcher"
 msgstr ""
 
-#: tmpl/critical_js_table_body.php:40
+#: tmpl/critical_js_table_body.php:42
 msgid "No scripts found"
 msgstr ""
 
@@ -2025,76 +2030,76 @@ msgstr ""
 msgid "Import settings"
 msgstr ""
 
-#: tmpl/optimizeimages.php:30
+#: tmpl/optimizeimages.php:31
 msgid "Crawl image URLs"
 msgstr ""
 
-#: tmpl/optimizeimages.php:31
+#: tmpl/optimizeimages.php:32
 msgid "Crawler"
 msgstr ""
 
-#: tmpl/optimizeimages.php:49
+#: tmpl/optimizeimages.php:51
 msgid "Optimize by folders"
 msgstr ""
 
-#: tmpl/optimizeimages.php:50
-#: tmpl/optimizeimages.php:108
+#: tmpl/optimizeimages.php:52
+#: tmpl/optimizeimages.php:111
 msgid "Folders"
 msgstr ""
 
-#: tmpl/optimizeimages.php:66
+#: tmpl/optimizeimages.php:69
 msgid "Media Optimization Workspace"
 msgstr ""
 
-#: tmpl/optimizeimages.php:69
+#: tmpl/optimizeimages.php:72
 msgid "Browse local image folders or crawl site pages, then send discovered images to the optimization API."
 msgstr ""
 
-#: tmpl/optimizeimages.php:76
+#: tmpl/optimizeimages.php:79
 msgid "Optimization mode"
 msgstr ""
 
-#: tmpl/optimizeimages.php:77
+#: tmpl/optimizeimages.php:80
 msgid "Pro API enabled"
 msgstr ""
 
-#: tmpl/optimizeimages.php:77
+#: tmpl/optimizeimages.php:80
 msgid "Pro feature"
 msgstr ""
 
-#: tmpl/optimizeimages.php:87
+#: tmpl/optimizeimages.php:90
 msgid "Image Browser"
 msgstr ""
 
-#: tmpl/optimizeimages.php:88
+#: tmpl/optimizeimages.php:91
 msgid "Browse local folders, review detected image files, and choose what should be sent to the optimization API."
 msgstr ""
 
-#: tmpl/optimizeimages.php:132
+#: tmpl/optimizeimages.php:135
 msgid "Optimize By Folders"
 msgstr ""
 
-#: tmpl/optimizeimages.php:133
+#: tmpl/optimizeimages.php:136
 msgid "Send selected local folders or files to the image optimization API."
 msgstr ""
 
-#: tmpl/optimizeimages.php:147
+#: tmpl/optimizeimages.php:150
 msgid "Optimize By URLs"
 msgstr ""
 
-#: tmpl/optimizeimages.php:148
+#: tmpl/optimizeimages.php:151
 msgid "Crawl site pages to discover image URLs to send to the API."
 msgstr ""
 
-#: tmpl/optimizeimages.php:164
+#: tmpl/optimizeimages.php:167
 msgid "Utility Settings"
 msgstr ""
 
-#: tmpl/optimizeimages.php:165
+#: tmpl/optimizeimages.php:168
 msgid "Open image API utilities and supporting maintenance actions."
 msgstr ""
 
-#: tmpl/optimizeimages.php:185
+#: tmpl/optimizeimages.php:188
 msgid "Optimizing Images"
 msgstr ""
 
@@ -2134,11 +2139,11 @@ msgstr ""
 msgid "Please select an item"
 msgstr ""
 
-#: tmpl/pagecache_body_with_records.php:49
+#: tmpl/pagecache_body_with_records.php:50
 msgid "HTTP request capture enabled"
 msgstr ""
 
-#: tmpl/pagecache_body_with_records.php:52
+#: tmpl/pagecache_body_with_records.php:53
 msgid "HTTP request capture disabled"
 msgstr ""
 

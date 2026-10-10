@@ -22,7 +22,7 @@ use Exception;
 use JchOptimize\Core\Admin\Ajax\Ajax;
 use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Contracts\WillEnqueueAssets;
 use JchOptimize\WordPress\Controller\PageCache;
@@ -41,6 +41,7 @@ use function add_settings_section;
 use function add_submenu_page;
 use function admin_url;
 use function check_admin_referer;
+use function check_ajax_referer;
 use function current_user_can;
 use function delete_transient;
 use function esc_url_raw;
@@ -54,8 +55,6 @@ use function wp_enqueue_style;
 use function wp_register_script;
 use function wp_register_style;
 
-use const JCH_PRO;
-use const JCH_VERSION;
 
 class Admin implements LoggerAwareInterface, ContainerAwareInterface
 {
@@ -67,7 +66,7 @@ class Admin implements LoggerAwareInterface, ContainerAwareInterface
     private ?Controller $resolvedController = null;
 
     public function __construct(
-        private Registry $params,
+        private SettingsRegistry $params,
         private ControllerResolver $controllerResolver,
         private PathsInterface $paths,
     ) {
@@ -91,7 +90,7 @@ HTML;
 
     public function addAdminMenu(): void
     {
-        $menuTitle = JCH_PRO ? 'JCH Optimize Pro' : 'JCH Optimize';
+        $menuTitle = (new \JchOptimize\WordPress\Service\Edition())->isPro() ? 'JCH Optimize Pro' : 'JCH Optimize';
         $this->hookSuffix = (string)add_options_page(
             __('JCH Optimize Settings', 'jch-optimize'),
             $menuTitle,
@@ -229,24 +228,24 @@ HTML;
             'jch-bootstrap',
             JCH_PLUGIN_URL . 'media/bootstrap/css/bootstrap.min.css',
             [],
-            JCH_VERSION
+            (new \JchOptimize\WordPress\Service\Version())->getRelease()
         );
 
-        wp_register_style('jch-admin', JCH_PLUGIN_URL . 'media/core/css/admin.css', [], JCH_VERSION);
+        wp_register_style('jch-admin', JCH_PLUGIN_URL . 'media/core/css/admin.css', [], (new \JchOptimize\WordPress\Service\Version())->getRelease());
         wp_register_style('jch-fonts', 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css');
-        //wp_register_style('jch-choices-base', JCH_PLUGIN_URL . 'media/choices.js/styles/base.css', [], JCH_VERSION);
-        wp_register_style('jch-wordpress', JCH_PLUGIN_URL . 'media/css/wordpress.css', ['jch-dashicons'], JCH_VERSION);
+        //wp_register_style('jch-choices-base', JCH_PLUGIN_URL . 'media/choices.js/styles/base.css', [], (new \JchOptimize\WordPress\Service\Version())->getRelease());
+        wp_register_style('jch-wordpress', JCH_PLUGIN_URL . 'media/css/wordpress.css', ['jch-dashicons'], (new \JchOptimize\WordPress\Service\Version())->getRelease());
         wp_register_style(
             'jch-dashicons-wordpress',
             JCH_PLUGIN_URL . 'media/css/dashicons-wordpress.css',
             [],
-            JCH_VERSION
+            (new \JchOptimize\WordPress\Service\Version())->getRelease()
         );
         wp_register_style(
             'jch-dashicons',
             JCH_PLUGIN_URL . 'media/core/css/dashicons.css',
             ['jch-dashicons-wordpress'],
-            JCH_VERSION
+            (new \JchOptimize\WordPress\Service\Version())->getRelease()
         );
 
         //JavaScript files
@@ -254,21 +253,21 @@ HTML;
             'jch-bootstrap',
             JCH_PLUGIN_URL . 'media/bootstrap/js/bootstrap.bundle.min.js',
             ['jquery'],
-            JCH_VERSION,
+            (new \JchOptimize\WordPress\Service\Version())->getRelease(),
             true
         );
         wp_register_script(
             'jch-platform-wordpress',
             JCH_PLUGIN_URL . 'media/js/platform-wordpress.js',
             ['jquery'],
-            JCH_VERSION,
+            (new \JchOptimize\WordPress\Service\Version())->getRelease(),
             true
         );
         wp_register_script(
             'jch-admin-utility',
             JCH_PLUGIN_URL . 'media/core/js/admin-utility.js',
             ['jquery'],
-            JCH_VERSION,
+            (new \JchOptimize\WordPress\Service\Version())->getRelease(),
             true
         );
 
@@ -446,6 +445,7 @@ JS;
     #[NoReturn]
     public function doAjaxJchConfigureJsTableBody(): void
     {
+        check_ajax_referer('jch_configure_js_table_body');
         $container = ContainerFactory::getInstance();
         $container->get('criticaljstablebody')->execute();
 
@@ -455,6 +455,7 @@ JS;
     #[NoReturn]
     public function doAjaxJchConfigureJsAutoSave(): void
     {
+        check_ajax_referer('jch_configure_js_auto_save');
         $container = ContainerFactory::getInstance();
         $container->get('criticaljsautosave')->execute();
 

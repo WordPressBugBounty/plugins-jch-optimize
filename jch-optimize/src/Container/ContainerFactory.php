@@ -15,6 +15,12 @@ namespace JchOptimize\WordPress\Container;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use JchOptimize\Core\AbstractContainerFactory;
+use JchOptimize\Core\Build\EditionInterface;
+use JchOptimize\Core\Build\VersionInterface;
+use JchOptimize\Core\Platform\AdminInterface;
+use JchOptimize\WordPress\Service\Edition;
+use JchOptimize\WordPress\Service\Version;
+use JchOptimize\WordPress\Platform\Admin;
 use JchOptimize\Core\Service\Provider\PsrLogger;
 use JchOptimize\WordPress\Service\ConfigurationProvider;
 use JchOptimize\WordPress\Service\CriticalJsConfigureHelperProvider;
@@ -22,19 +28,20 @@ use JchOptimize\WordPress\Service\MvcProvider;
 use JchOptimize\WordPress\Service\PlatformProvider;
 use JchOptimize\WordPress\Service\PluginProvider;
 
-use const JCH_PRO;
-
 class ContainerFactory extends AbstractContainerFactory
 {
     protected function registerPlatformServiceProviders(Container $container): void
     {
+        $container->share(VersionInterface::class, static fn (): VersionInterface => new Version());
+        $container->share(EditionInterface::class, static fn (): EditionInterface => new Edition());
+
         $container->registerServiceProvider(new ConfigurationProvider())
           ->registerServiceProvider(new PsrLogger())
           ->registerServiceProvider(new PlatformProvider())
           ->registerServiceProvider(new MvcProvider())
           ->registerServiceProvider(new PluginProvider());
 
-        if (JCH_PRO) {
+        if ($container->get(EditionInterface::class)->isPro()) {
             $container->registerServiceProvider(new CriticalJsConfigureHelperProvider());
         }
     }

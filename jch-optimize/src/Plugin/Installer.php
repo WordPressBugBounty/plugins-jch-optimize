@@ -13,32 +13,40 @@
 
 namespace JchOptimize\WordPress\Plugin;
 
+
+use JchOptimize\Core\Settings\Settings;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
 use _JchOptimizeVendor\V91\Joomla\Filesystem\Folder;
 use Exception;
+use FilesystemIterator;
 use JchOptimize\Core\Admin\AdminHelper;
 use JchOptimize\Core\Admin\AdminTasks;
 use JchOptimize\Core\Model\CacheMaintainer;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Model\ReCache;
 
+use function current_user_can;
 use function defined;
 use function delete_option;
 use function dirname;
 use function file_exists;
 use function file_get_contents;
+use function is_file;
 use function is_dir;
 use function json_decode;
 use function md5_file;
+use function rmdir;
+use function touch;
+use function unlink;
 use function update_option;
+use function wp_upload_dir;
 
 use const ABSPATH;
+use const JCH_CACHE_DIR;
 use const JCH_PLUGIN_DIR;
-use const JCH_PRO;
-use const JCH_VERSION;
 use const WPMU_PLUGIN_DIR;
 
 class Installer implements ContainerAwareInterface
@@ -48,7 +56,7 @@ class Installer implements ContainerAwareInterface
     private ?ReCache $recache = null;
 
     public function __construct(
-        private Registry $params,
+        private SettingsRegistry $params,
         private AdminTasks $tasks,
         private AdminHelper $helper,
         private CacheMaintainer $cacheMaintainer,
@@ -56,7 +64,7 @@ class Installer implements ContainerAwareInterface
     ) {
         $this->setContainer($container);
 
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $this->recache = $this->getContainer()->get(ReCache::class);
         }
     }
@@ -66,6 +74,16 @@ class Installer implements ContainerAwareInterface
      * absolute path of plugin install
      */
     public function activate(): void
+    {
+        $this->writeDirFile();
+        $this->runPrivilegedTasks();
+        @unlink(self::postUpdateFlagFile());
+    }
+
+    /**
+     * media/assets/jscss.php serves files to visitors with it, so it's written on any request.
+     */
+    public function writeDirFile(): void
     {
         $file = JCH_PLUGIN_DIR . 'dir.php';
         $absPath = ABSPATH;
@@ -77,15 +95,55 @@ class Installer implements ContainerAwareInterface
 PHPCODE;
 
         File::write($file, $code);
+    }
+
+    /**
+     * An update replaces the plugin folder, so dir.php is missing on the next request. The tasks that rewrite the
+     * site's .htaccess file and the must-use plugin wait for an administrator who can activate plugins, instead of
+     * running on a visitor's request, where a failure isn't noticed.
+     */
+    public function schedulePostUpdateTasks(): void
+    {
+        @touch(self::postUpdateFlagFile());
+    }
+
+    public function runPostUpdateTasks(): void
+    {
+        if (!current_user_can('activate_plugins')) {
+            return;
+        }
+
+        $muPluginMissing = (new \JchOptimize\WordPress\Service\Edition())->isPro()
+            && !file_exists($this->getMUPluginDir() . '/jch-optimize-mode-switcher.php');
+
+        // Remove the flag first so concurrent requests don't repeat the work.
+        if (is_file(self::postUpdateFlagFile())) {
+            if (!@unlink(self::postUpdateFlagFile())) {
+                return;
+            }
+        } elseif (!$muPluginMissing) {
+            return;
+        }
+
+        $this->runPrivilegedTasks();
+    }
+
+    private function runPrivilegedTasks(): void
+    {
         $this->tasks->leverageBrowserCaching();
 
         $this->installMUPlugin();
         $this->rescheduleRecacheCron();
     }
 
+    private static function postUpdateFlagFile(): string
+    {
+        return JCH_PLUGIN_DIR . 'post_update_pending';
+    }
+
     public function installMUPlugin(): void
     {
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             // Copy the mu-plugins in the correct folder
 
             $mu_folder = $this->getMUPluginDir();
@@ -110,7 +168,7 @@ PHPCODE;
  */
 PHP;
 
-            $buffer = str_replace(['<?php', '{VERSION}'], [$header, JCH_VERSION], file_get_contents($src));
+            $buffer = str_replace(['<?php', '{VERSION}'], [$header, (new \JchOptimize\WordPress\Service\Version())->getRelease()], file_get_contents($src));
             File::write($target, $buffer);
         }
     }
@@ -133,11 +191,35 @@ PHP;
         $this->tasks->cleanHtaccess();
         $this->deleteMUPlugin();
         $this->clearRecacheCron();
+        $this->deleteFolders();
+    }
+
+    /**
+     * Deletes the folders the plugin creates while it runs: the cache folder, and the next-gen and responsive images
+     * in the uploads folder. Backups of optimized images are kept. WordPress doesn't ship with the cache and
+     * mu-plugins folders, which other plugins use too, so they're removed only if nothing else is left in them.
+     */
+    private function deleteFolders(): void
+    {
+        foreach ([JCH_CACHE_DIR, wp_upload_dir()['basedir'] . '/jch-optimize'] as $folder) {
+            try {
+                if (is_dir($folder)) {
+                    Folder::delete($folder);
+                }
+            } catch (Exception $e) {
+            }
+        }
+
+        foreach ([dirname(JCH_CACHE_DIR), $this->getMUPluginDir()] as $folder) {
+            if (is_dir($folder) && !(new FilesystemIterator($folder))->valid()) {
+                @rmdir($folder);
+            }
+        }
     }
 
     public function deleteMUPlugin(): void
     {
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $mu_folder = $this->getMUPluginDir();
 
             if (defined('WPMU_PLUGIN_DIR') && WPMU_PLUGIN_DIR) {
@@ -155,12 +237,12 @@ PHP;
     {
         //Update new Load WEBP setting
         /** @var string|null $loadWebp */
-        $loadWebp = $this->params->get('pro_load_webp_images');
+        $loadWebp = $this->params->get(Settings::LOAD_WEBP_IMAGES);
         /** @var string|null $nextGenImages */
-        $nextGenImages = $this->params->get('pro_next_gen_images');
+        $nextGenImages = $this->params->get(Settings::NEXT_GEN_IMAGES);
 
         if (is_null($loadWebp) && $nextGenImages) {
-            $this->params->set('pro_load_webp_images', '1');
+            $this->params->set(Settings::LOAD_WEBP_IMAGES, '1');
         }
 
         //Update Exclude JavaScript settings
@@ -179,7 +261,7 @@ PHP;
 
         foreach ($oldJsSettings as $oldJsSetting) {
             /** @var array $oldJsSettingValue */
-            $oldJsSettingValue = json_decode(json_encode($this->params->get($oldJsSetting)), true);
+            $oldJsSettingValue = json_decode(json_encode($this->params->get(Settings::from($oldJsSetting))), true);
 
             if ($oldJsSettingValue) {
                 $firstValue = array_shift($oldJsSettingValue);
@@ -192,10 +274,10 @@ PHP;
         }
 
         if ($updateJsSettings) {
-            $dontMoveJs = (array)$this->params->get('excludeJs');
-            $dontMoveScripts = (array)$this->params->get('dontmoveScripts');
-            $this->params->remove('dontmoveJs');
-            $this->params->remove('dontmoveScripts');
+            $dontMoveJs = (array)$this->params->get(Settings::EXCLUDE_JS);
+            $dontMoveScripts = (array)$this->params->get(Settings::DONTMOVE_SCRIPTS);
+            $this->params->remove(Settings::DONTMOVE_JS);
+            $this->params->remove(Settings::DONTMOVE_SCRIPTS);
 
             /** @var array<string, array{ieo:string, valueType: string, dontmove: array<array-key, string>}> $excludeJsPeoSettingsMap */
             $excludeJsPeoSettingsMap = [
@@ -218,8 +300,8 @@ PHP;
 
             foreach ($excludeJsPeoSettingsMap as $excludeJsPeoSettingName => $settingsMap) {
                 /** @var string[] $excludeJsPeoSetting */
-                $excludeJsPeoSetting = (array)$this->params->get($excludeJsPeoSettingName);
-                $this->params->remove($excludeJsPeoSettingName);
+            $excludeJsPeoSetting = (array)$this->params->get(Settings::from($excludeJsPeoSettingName));
+            $this->params->remove(Settings::from($excludeJsPeoSettingName));
                 $newExcludeJs_peo = [];
                 $i = 0;
 
@@ -235,8 +317,8 @@ PHP;
                 }
 
                 /** @var string[] $excludeJsIeoSetting */
-                $excludeJsIeoSetting = $this->params->get($settingsMap['ieo']);
-                $this->params->remove($settingsMap['ieo']);
+            $excludeJsIeoSetting = $this->params->get(Settings::from($settingsMap['ieo']));
+            $this->params->remove(Settings::from($settingsMap['ieo']));
 
                 foreach ($excludeJsIeoSetting as $excludeJsIeoSettingValue) {
                     $i++;
@@ -250,7 +332,7 @@ PHP;
                     }
                 }
 
-                $this->params->set($excludeJsPeoSettingName, $newExcludeJs_peo);
+            $this->params->set(Settings::from($excludeJsPeoSettingName), $newExcludeJs_peo);
             }
 
             update_option('jch-optimize_settings', $this->params->toArray());

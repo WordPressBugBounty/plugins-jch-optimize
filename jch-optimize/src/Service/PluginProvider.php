@@ -11,7 +11,7 @@ use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\PageCache\PageCache;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\ControllerResolver;
 use JchOptimize\WordPress\Model\ReCache;
 use JchOptimize\WordPress\Plugin\Admin;
@@ -32,7 +32,7 @@ class PluginProvider implements ServiceProviderInterface
     public function getLoaderService(Container $container): Loader
     {
         $loader = new Loader(
-            $container->get(Registry::class),
+            $container->get(SettingsRegistry::class),
             $container->get(Admin::class),
             $container->get(Installer::class),
             $container->get(PageCache::class),
@@ -62,7 +62,7 @@ class PluginProvider implements ServiceProviderInterface
     public function getInstallerService(Container $container): Installer
     {
         return new Installer(
-            $container->get(Registry::class),
+            $container->get(SettingsRegistry::class),
             $container->get(AdminTasks::class),
             $container->get(AdminHelper::class),
             $container->get(CacheMaintainer::class),

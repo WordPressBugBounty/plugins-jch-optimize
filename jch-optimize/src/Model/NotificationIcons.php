@@ -13,7 +13,8 @@
 
 namespace JchOptimize\WordPress\Model;
 
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\Settings;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Plugin\Updater;
 
 use function add_query_arg;
@@ -22,7 +23,7 @@ use function strlen;
 
 class NotificationIcons
 {
-    public function __construct(private Registry $params, private Updater $updater)
+    public function __construct(private SettingsRegistry $params, private Updater $updater)
     {
     }
 
@@ -47,12 +48,12 @@ class NotificationIcons
             admin_url('options-general.php')
         );
 
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $buttons[1]['id'] = 'download-id-status';
             $buttons[1]['link'] = "{$configurationsUrl}#general";
             $buttons[1]['icon'] = 'fa fa-id-badge';
 
-            if (strlen($this->params->get('pro_downloadid', '')) < 32) {
+            if (strlen($this->params->get(Settings::PRO_DOWNLOADID, '')) < 32) {
                 $buttons[1]['class'] = ['danger'];
                 $buttons[1]['name'] = __('Download ID missing', 'jch-optimize');
             } else {
@@ -65,7 +66,7 @@ class NotificationIcons
         $buttons[2]['link'] = "{$configurationsUrl}#page-cache";
         $buttons[2]['icon'] = 'fa fa-archive';
 
-        if ($this->params->get('cache_enable')) {
+        if ($this->params->get(Settings::CACHE_ENABLE)) {
             $buttons[2]['class' ] = ['success'];
             $buttons[2]['name'] = __('Page Cache enabled', 'jch-optimize');
         } else {

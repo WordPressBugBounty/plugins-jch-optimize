@@ -13,15 +13,15 @@
 
 namespace JchOptimize\WordPress\Controller;
 
-use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
 use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\WordPress\Model\BulkSettings;
 
-use function basename;
 use function check_admin_referer;
-use function file_exists;
 use function header;
 use function nocache_headers;
+use function ob_end_clean;
+use function ob_get_level;
+use function strlen;
 
 class ExportSettings extends Controller
 {
@@ -37,24 +37,20 @@ class ExportSettings extends Controller
         $this->authorizeManageOptions();
         check_admin_referer('jch_bulksettings');
 
-        $file = $this->bulkSettings->exportSettings();
+        $json = $this->bulkSettings->exportSettings();
 
-        if (file_exists($file)) {
-            header('Content-Description: FileTransfer');
-            header('Content-Type: application/json');
-            header('Content-Disposition: attachment; filename="' . basename($file) . '"');
-            nocache_headers();
-            header('Content-Length: ' . filesize($file));
-            while (ob_get_level()) {
-                ob_end_clean();
-            }
-            readfile($file);
-
-            File::delete($file);
-
-            die();
+        while (ob_get_level()) {
+            ob_end_clean();
         }
 
-        return true;
+        nocache_headers();
+        header('Content-Type: application/json');
+        header('Content-Disposition: attachment; filename="jchoptimize_settings.json"');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Length: ' . strlen($json));
+
+        echo $json;
+
+        die();
     }
 }

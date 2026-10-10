@@ -27,8 +27,14 @@ use JchOptimize\WordPress\Admin\Settings\SettingsPageLayout;
 $modalData = [
     'baseUrl'          => SystemUri::homePageAbsolute($pathsUtils),
     'loadingImageUrl'  => $pathsUtils->mediaUrl() . '/core/images/loader.gif',
-    'tableBodyAjaxUrl' => admin_url('admin-ajax.php') . '?action=jch_configure_js_table_body',
-    'autoSaveAjaxUrl'  => admin_url('admin-ajax.php') . '?action=jch_configure_js_auto_save',
+    'tableBodyAjaxUrl' => add_query_arg(
+        ['action' => 'jch_configure_js_table_body', '_wpnonce' => wp_create_nonce('jch_configure_js_table_body')],
+        admin_url('admin-ajax.php')
+    ),
+    'autoSaveAjaxUrl'  => add_query_arg(
+        ['action' => 'jch_configure_js_auto_save', '_wpnonce' => wp_create_nonce('jch_configure_js_auto_save')],
+        admin_url('admin-ajax.php')
+    ),
 ];
 /** @var PhpRenderer $modalRenderer */
 $modalRenderer = clone $this;

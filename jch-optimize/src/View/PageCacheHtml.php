@@ -14,7 +14,7 @@
 namespace JchOptimize\WordPress\View;
 
 use JchOptimize\Core\Mvc\View;
-use JchOptimize\Core\Registry;
+use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
 use JchOptimize\WordPress\Admin\Settings\ControlRenderer;
 
 use function wp_add_inline_script;
@@ -97,7 +97,7 @@ class PageCacheHtml extends View
         $filterAdapterSelectHtml  = $this->selectListGenerator('filter', $filterAdapterOptionsHtml, 'adapter');
         $this->addData('filterAdapterSelectHtml', $filterAdapterSelectHtml);
 
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             //Generate HTML for filter HTTP Request
             $filterHttpRequestOptions = [
                 ''    => '- Filter by HTTP Request -',

@@ -15,7 +15,7 @@
  * @var array $displayData
  */
 $showProOnly = false;
-if (!JCH_PRO && !empty($displayData['proonly'])) :
+if (!($displayData['isPro'] ?? false) && !empty($displayData['proonly'])) :
     $displayData['link'] = '';
     $displayData['script'] = ' onclick="return false;"';
     $displayData['class'] = ['disabled', 'pro-only'];

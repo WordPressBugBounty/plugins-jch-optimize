@@ -19,6 +19,7 @@ use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\WordPress\Log\WordpressNoticeLogger;
 
 use function __;
+use function check_admin_referer;
 use function wp_redirect;
 
 class DeleteBackups extends Controller
@@ -33,6 +34,7 @@ class DeleteBackups extends Controller
     public function execute(): bool
     {
         $this->authorizeManageOptions();
+        check_admin_referer('deletebackups');
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;
         $mResult = $this->tasks->deleteBackupImages();

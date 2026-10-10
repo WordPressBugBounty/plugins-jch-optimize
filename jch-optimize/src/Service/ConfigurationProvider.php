@@ -13,9 +13,11 @@
 
 namespace JchOptimize\WordPress\Service;
 
+
+use JchOptimize\Core\Settings\Settings;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function define;
 use function defined;
@@ -25,14 +27,14 @@ class ConfigurationProvider implements ServiceProviderInterface
 {
     public function register(Container $container): void
     {
-        $container->alias('params', Registry::class)
+        $container->alias('params', SettingsRegistry::class)
             ->share(
-                Registry::class,
-                function (): Registry {
-                    $params = new Registry(get_option('jch-optimize_settings'));
+                SettingsRegistry::class,
+                function (): SettingsRegistry {
+                    $params = new SettingsRegistry(get_option('jch-optimize_settings'));
 
                     if (!defined('JCH_DEBUG')) {
-                        define('JCH_DEBUG', ($params->get('debug', 0)));
+                        define('JCH_DEBUG', ($params->get(Settings::DEBUG, 0)));
                     }
 
                     return $params;

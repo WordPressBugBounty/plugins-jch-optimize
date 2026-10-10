@@ -17,9 +17,26 @@ if (! defined('_JCH_EXEC')) {
     define('_JCH_EXEC', 1);
 }
 
-require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/vendor/autoload.php';
-require_once __DIR__ . '/lib/vendor/scoper-autoload.php';
+
+$scoperAutoload = file_get_contents(__DIR__ . '/vendor/scoper-autoload.php');
+
+if ($scoperAutoload === false
+    || !preg_match(
+        "/humbug_phpscoper_expose_class\\('([^']+)', '([^']+)'\\)/",
+        $scoperAutoload,
+        $matches
+    )
+    || !str_ends_with($matches[2], $matches[1])
+) {
+    throw new \RuntimeException('Unable to determine the scoped vendor prefix.');
+}
+
+$vendorPrefix = rtrim(substr($matches[2], 0, -strlen($matches[1])), '\\');
+
+require_once __DIR__ . '/vendor/scoper-autoload.php';
+
+define($vendorPrefix . '\\JPATH_ROOT', rtrim(ABSPATH, '/\\'));
 
 if (!class_exists('\JchOptimize\Container\ContainerFactory', false)) {
     class_alias(ContainerFactory::class, '\\JchOptimize\\Container\\ContainerFactory');

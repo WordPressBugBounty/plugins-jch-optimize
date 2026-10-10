@@ -150,7 +150,8 @@ abstract class FieldCallbacks
 
     public static function redis_server_password(): void
     {
-        ControlRenderer::render('input.pro', __FUNCTION__, '', 'password');
+        // Stops browsers autofilling the administrator's login password
+        ControlRenderer::render('input.pro', __FUNCTION__, '', 'password', ['autocomplete' => 'new-password']);
     }
 
     public static function redis_server_database(): void
@@ -975,7 +976,7 @@ abstract class FieldCallbacks
 
     public static function cropgravity(): void
     {
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $subfields = [
                 [
                     'name'    => 'gravity',

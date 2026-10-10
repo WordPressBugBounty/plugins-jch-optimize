@@ -17,7 +17,9 @@ use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
 use _JchOptimizeVendor\V91\Psr\Http\Client\ClientInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
+use JchOptimize\Core\Platform\AdminInterface;
 use JchOptimize\Core\Platform\CacheInterface;
+use JchOptimize\Core\Platform\CookieOptionsInterface;
 use JchOptimize\Core\Platform\ExcludesInterface;
 use JchOptimize\Core\Platform\HooksInterface;
 use JchOptimize\Core\Platform\HtmlInterface;
@@ -25,7 +27,9 @@ use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\PluginInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
+use JchOptimize\WordPress\Platform\Admin;
 use JchOptimize\WordPress\Platform\Cache;
+use JchOptimize\WordPress\Platform\CookieOptions;
 use JchOptimize\WordPress\Platform\Excludes;
 use JchOptimize\WordPress\Platform\Hooks;
 use JchOptimize\WordPress\Platform\Html;
@@ -40,6 +44,10 @@ class PlatformProvider implements ServiceProviderInterface
     {
         $container->share(CacheInterface::class, function (): CacheInterface {
             return new Cache();
+        });
+
+        $container->share(CookieOptionsInterface::class, function (): CookieOptionsInterface {
+            return new CookieOptions();
         });
 
         $container->share(ExcludesInterface::class, function (Container $container): ExcludesInterface {
@@ -78,5 +86,7 @@ class PlatformProvider implements ServiceProviderInterface
         $container->share(ProfilerInterface::class, function (Container $container): ProfilerInterface {
             return new Profiler();
         });
+
+        $container->share(AdminInterface::class, static fn(): AdminInterface => new Admin());
     }
 }

@@ -22,7 +22,6 @@ use function wp_register_script;
 use function wp_register_style;
 
 use const JCH_PLUGIN_URL;
-use const JCH_VERSION;
 
 class ConfigurationsHtml extends View
 {
@@ -32,19 +31,19 @@ class ConfigurationsHtml extends View
             'jch-multiselect',
             JCH_PLUGIN_URL . 'media/core/css/multiselect.css',
             [],
-            JCH_VERSION
+            (new \JchOptimize\WordPress\Service\Version())->getRelease()
         );
         wp_register_style(
             'jch-wp-multiselect',
             JCH_PLUGIN_URL . 'media/css/wp-multiselect.css',
             ['jch-multiselect'],
-            JCH_VERSION
+            (new \JchOptimize\WordPress\Service\Version())->getRelease()
         );
         wp_register_style(
             'jch-choices',
             JCH_PLUGIN_URL . 'media/choices.js/styles/choices.css',
             [],
-            JCH_VERSION
+            (new \JchOptimize\WordPress\Service\Version())->getRelease()
         );
 
         wp_enqueue_style('jch-multiselect');
@@ -54,23 +53,23 @@ class ConfigurationsHtml extends View
         wp_register_script('jch-tab-state', JCH_PLUGIN_URL . 'media/js/tabs-state.js', [
             'jquery',
             'jch-bootstrap'
-        ], JCH_VERSION, ['in_footer' => false]);
+        ], (new \JchOptimize\WordPress\Service\Version())->getRelease(), ['in_footer' => false]);
         wp_register_script(
             'jch-sticky-overlap-observer',
             JCH_PLUGIN_URL . 'media/js/sticky-overlap-observer.js',
             [],
-            JCH_VERSION,
+            (new \JchOptimize\WordPress\Service\Version())->getRelease(),
         );
         wp_register_script('jch-multiselect', JCH_PLUGIN_URL . 'media/core/js/multiselect.js', [
             'jquery',
             'jch-admin-utility',
             'jch-platform-wordpress'
-        ],JCH_VERSION, ['in_footer' => false]);
+        ],(new \JchOptimize\WordPress\Service\Version())->getRelease(), ['in_footer' => false]);
         wp_register_script(
             'jch-choices',
             JCH_PLUGIN_URL . 'media/choices.js/scripts/choices.min.js',
             [],
-            JCH_VERSION,
+            (new \JchOptimize\WordPress\Service\Version())->getRelease(),
             ['in_footer' => false]
         );
 
@@ -79,12 +78,12 @@ class ConfigurationsHtml extends View
         wp_enqueue_script('jch-multiselect');
         wp_enqueue_script('jch-choices');
 
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             wp_register_script(
                 'jch-page-cache-form-control',
                 JCH_PLUGIN_URL . 'media/js/pagecache-form-control.js',
                 ['jquery'],
-                JCH_VERSION,
+                (new \JchOptimize\WordPress\Service\Version())->getRelease(),
                 ['in_footer' => true]
             );
 

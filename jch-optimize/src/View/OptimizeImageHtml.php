@@ -13,9 +13,10 @@
 
 namespace JchOptimize\WordPress\View;
 
-use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
 use _JchOptimizeVendor\V91\Joomla\Renderer\RendererInterface;
 use JchOptimize\Core\Mvc\View;
+use JchOptimize\Core\Settings\Settings;
+use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function __;
 use function json_encode;
@@ -30,20 +31,20 @@ use const JCH_PLUGIN_URL;
 
 class OptimizeImageHtml extends View
 {
-    public function __construct(private Registry $params, RendererInterface $renderer)
+    public function __construct(private SettingsRegistry $params, RendererInterface $renderer)
     {
         parent::__construct($renderer);
     }
 
     public function loadResources(): void
     {
-        wp_register_style('jch-file-tree', JCH_PLUGIN_URL . 'media/filetree/jquery.filetree.css', [], JCH_VERSION);
+        wp_register_style('jch-file-tree', JCH_PLUGIN_URL . 'media/filetree/jquery.filetree.css', [], (new \JchOptimize\WordPress\Service\Version())->getRelease());
 
         wp_register_script(
             'jch-file-tree',
             JCH_PLUGIN_URL . 'media/filetree/jquery.filetree.js',
             ['jquery', 'jch-platform-wordpress'],
-            JCH_VERSION,
+            (new \JchOptimize\WordPress\Service\Version())->getRelease(),
             true
         );
 
@@ -54,12 +55,12 @@ JS;
 
         wp_add_inline_script('jch-platform-wordpress', $js, 'before');
 
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             wp_register_script_module(
                 'jch-optimize-image',
                 JCH_PLUGIN_URL . 'media/core/js/optimize-image.js',
                 [],
-                JCH_VERSION
+                (new \JchOptimize\WordPress\Service\Version())->getRelease()
             );
             wp_enqueue_script_module('jch-optimize-image');
         }
@@ -69,17 +70,17 @@ JS;
 
         $params = json_encode([
             'auth'          => [
-                'dlid' => $this->params->get('pro_downloadid', ''),
+                'dlid' => $this->params->get(Settings::PRO_DOWNLOADID),
                 'secret' => '11e603aa',
             ],
-            'resize_mode'   => $this->params->get('pro_api_resize_mode', '1') ? 'auto' : 'manual',
-            'webp'          => (bool)$this->params->get('pro_next_gen_images', '1'),
-            'avif'          => (bool)$this->params->get('gen_avif_images', '1'),
-            'lossy'         => (bool)$this->params->get('lossy', '1'),
-            'save_metadata' => (bool)$this->params->get('save_metadata', '0'),
-            'quality'       => $this->params->get('quality', '85'),
-            'cropgravity'   => $this->params->get('cropgravity', []),
-            'responsive'    => (bool)$this->params->get('pro_gen_responsive_images', '1')
+            'resize_mode'   => $this->params->get(Settings::API_RESIZE_MODE) ? 'auto' : 'manual',
+            'webp'          => (bool)$this->params->get(Settings::NEXT_GEN_IMAGES),
+            'avif'          => (bool)$this->params->get(Settings::GEN_AVIF_IMAGES),
+            'lossy'         => (bool)$this->params->get(Settings::LOSSY),
+            'save_metadata' => (bool)$this->params->get(Settings::SAVE_METADATA),
+            'quality'       => $this->params->get(Settings::QUALITY),
+            'cropgravity'   => $this->params->get(Settings::CROPGRAVITY),
+            'responsive'    => (bool)$this->params->get(Settings::GEN_RESPONSIVE_IMAGES)
         ]);
 
 

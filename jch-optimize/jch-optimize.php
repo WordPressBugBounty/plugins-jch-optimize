@@ -4,12 +4,12 @@
  * Plugin Name: JCH Optimize
  * Plugin URI: https://www.jch-optimize.net/
  * Description: Boost your WordPress site's performance with JCH Optimize as measured on PageSpeed
- * Version: 6.0.2
+ * Version: 6.1.0
  * Author: Samuel Marshall
  * License: GNU/GPLv3
  * Text Domain: jch-optimize
  * Domain Path: /languages
- * Requires PHP: 8.0
+ * Requires PHP: 8.1
  * Requires at least: 6.7.0
  */
 
@@ -27,12 +27,12 @@
 use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Plugin\Loader;
 
-if (version_compare(PHP_VERSION, '8.0', 'lt')) {
+if (version_compare(PHP_VERSION, '8.1', 'lt')) {
     function jchoptimize_update_php_message(): void
     {
         $message = sprintf(
             __(
-                'JCH Optimize requires at least PHP 8.0.'
+                'JCH Optimize requires at least PHP 8.1.'
                 . ' Your current version is %s. Please update your PHP version or deactivate the plugin.',
                 'jch-optimize'
             ),
@@ -62,7 +62,6 @@ HTML;
 $jch_no_optimize = false;
 
 define('_WP_EXEC', '1');
-
 define('JCH_PLUGIN_FILE', __FILE__);
 define('JCH_PLUGIN_URL', plugin_dir_url(JCH_PLUGIN_FILE));
 define('JCH_PLUGIN_DIR', plugin_dir_path(JCH_PLUGIN_FILE));

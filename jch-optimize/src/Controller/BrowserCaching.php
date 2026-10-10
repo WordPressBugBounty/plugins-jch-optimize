@@ -19,6 +19,7 @@ use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\WordPress\Log\WordpressNoticeLogger;
 
 use function __;
+use function check_admin_referer;
 use function wp_redirect;
 
 class BrowserCaching extends Controller
@@ -33,6 +34,7 @@ class BrowserCaching extends Controller
     public function execute(): bool
     {
         $this->authorizeManageOptions();
+        check_admin_referer('browsercaching');
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;
         $success = null;

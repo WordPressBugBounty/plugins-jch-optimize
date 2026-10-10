@@ -17,6 +17,7 @@ use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use JchOptimize\Core\Admin\Icons;
 use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\Core\Platform\CacheInterface;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Model\Configure;
 
 use function array_column;
@@ -52,7 +53,7 @@ class ToggleSetting extends Controller
         $currentSettingValue = $this->model->getState()->get($setting);
 
         if ($setting == 'integrated_page_cache_enable') {
-            $currentSettingValue = $this->cache->isPageCacheEnabled($this->model->getState());
+            $currentSettingValue = $this->cache->isPageCacheEnabled(new SettingsRegistry($this->model->getState()));
         }
 
         $class = $currentSettingValue ? 'enabled' : 'disabled';

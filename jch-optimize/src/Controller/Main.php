@@ -21,8 +21,8 @@ use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\Core\PageCache\CaptureCache;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\Registry;
-use JchOptimize\Core\Settings;
+use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\Settings\Settings;
 use JchOptimize\WordPress\Contracts\WillEnqueueAssets;
 use JchOptimize\WordPress\Model\NotificationIcons;
 use JchOptimize\WordPress\Model\PageCache as PageCacheModel;
@@ -58,7 +58,7 @@ class Main extends Controller implements WillEnqueueAssets
     public function execute(): bool
     {
         $this->authorizeManageOptions();
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $this->getContainer()->get(CaptureCache::class)->updateHtaccess();
         }
 
@@ -67,7 +67,7 @@ class Main extends Controller implements WillEnqueueAssets
         $pageCacheItems = $this->getContainer()->get(PageCacheModel::class)->getItems();
         $adminHelper = $this->getContainer()->get(AdminHelper::class);
         $paths = $this->getContainer()->get(PathsInterface::class);
-        $params = $this->getContainer()->get(Registry::class);
+        $params = $this->getContainer()->get(SettingsRegistry::class);
         $optimizedImages = count(array_filter($adminHelper->getOptimizedFiles()));
         $webpImages = $this->countFilesByExtension($paths->nextGenImagesPath(), ['webp']);
         $avifImages = $this->countFilesByExtension($paths->nextGenImagesPath(), ['avif']);

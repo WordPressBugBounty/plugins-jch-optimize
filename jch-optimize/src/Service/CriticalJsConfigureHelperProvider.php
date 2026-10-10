@@ -16,11 +16,12 @@ namespace JchOptimize\WordPress\Service;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
+use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
 use _JchOptimizeVendor\V91\Joomla\Renderer\RendererInterface;
 use JchOptimize\Core\Admin\HtmlCrawler;
 use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Mvc\View;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Controller\CriticalJsAutoSave;
 use JchOptimize\WordPress\Controller\CriticalJsTableBody;
 use JchOptimize\WordPress\Model\CriticalJsConfigureHelper;
@@ -61,7 +62,7 @@ class CriticalJsConfigureHelperProvider implements ServiceProviderInterface
     public function getModelCriticalJsConfigureHelperService(Container $container): CriticalJsConfigureHelper
     {
         $model = new CriticalJsConfigureHelper();
-        $model->setState($container->get(Registry::class));
+        $model->setState(new Registry($container->get(SettingsRegistry::class)->toArray()));
 
         return $model;
     }
@@ -72,7 +73,7 @@ class CriticalJsConfigureHelperProvider implements ServiceProviderInterface
             $container->get(HtmlCrawler::class),
             $container->get(HtmlProcessor::class),
         );
-        $model->setState($container->get(Registry::class));
+        $model->setState(new Registry($container->get(SettingsRegistry::class)->toArray()));
         $model->setContainer($container);
 
         return $model;

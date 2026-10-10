@@ -15,9 +15,12 @@ namespace JchOptimize\WordPress\Controller;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
-use JchOptimize\Core\Laminas\ArrayPaginator;
+use _JchOptimizeVendor\V91\Laminas\Paginator\Adapter\ArrayAdapter;
+use _JchOptimizeVendor\V91\Laminas\Paginator\Paginator;
+use _JchOptimizeVendor\V91\Laminas\Paginator\ScrollingStyle\Sliding;
 use JchOptimize\Core\Mvc\Controller;
-use JchOptimize\Core\Registry;
+use JchOptimize\Core\Settings\Settings;
+use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Contracts\WillEnqueueAssets;
 use JchOptimize\WordPress\Log\WordpressNoticeLogger;
 use JchOptimize\WordPress\Model\PageCache as PageCacheModel;
@@ -36,7 +39,7 @@ class PageCache extends Controller implements WillEnqueueAssets
     private ?ReCache $reCache = null;
 
     public function __construct(
-        private Registry $params,
+        private SettingsRegistry $params,
         private PageCacheHtml $view,
         private PageCacheModel $model,
         Container $container,
@@ -46,7 +49,7 @@ class PageCache extends Controller implements WillEnqueueAssets
 
         $this->setContainer($container);
 
-        if (JCH_PRO) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $this->reCache = $this->getContainer()->get(ReCache::class);
         }
     }
@@ -80,7 +83,7 @@ class PageCache extends Controller implements WillEnqueueAssets
             $success = $this->model->deleteAll();
         }
 
-        if (JCH_PRO && $input->get('action') == 'recache') {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro() && $input->get('action') == 'recache') {
             $this->reCache->runOnce();
             $logger->success(__('ReCache successfully started.'));
 
@@ -99,7 +102,7 @@ class PageCache extends Controller implements WillEnqueueAssets
             exit();
         }
 
-        if (!$this->params->get('cache_enable', '0')) {
+        if (!$this->params->get(Settings::CACHE_ENABLE, '0')) {
             $logger->warning(
                 __(
                     'Page Cache is not enabled. Please enable it on the Dashboard or Configurations tab.'
@@ -114,14 +117,16 @@ class PageCache extends Controller implements WillEnqueueAssets
         $limit = (int)$this->model->getState()->get('list_limit', '20');
         $page = (int)$input->get('list_page', '1');
 
-        $paginator = new ArrayPaginator($this->model->getItems());
+        $paginator = new Paginator(new ArrayAdapter($this->model->getItems()));
         $paginator->setCurrentPageNumber($page)
                   ->setItemCountPerPage($limit);
 
         $this->view->setData([
             'items'       => $paginator,
             'tab'         => 'pagecache',
-            'paginator'   => $paginator->getPages(),
+            // Passing the style avoids Paginator's ScrollingStylePluginManager, which cannot load alongside
+            // laminas-servicemanager 4 (laminas-paginator 2 declares its $aliases untyped).
+            'paginator'   => $paginator->getPages(new Sliding()),
             'pageLink'    => $this->redirect,
             'action'      => $this->redirect,
             'adapter'     => $this->model->getAdapterName(),

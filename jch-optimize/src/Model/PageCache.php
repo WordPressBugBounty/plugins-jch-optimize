@@ -19,7 +19,7 @@ use Exception;
 use JchOptimize\Core\Mvc\Model;
 use JchOptimize\Core\PageCache\CaptureCache;
 use JchOptimize\Core\PageCache\PageCache as CorePageCache;
-use JchOptimize\Core\Registry;
+use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
 
 use function get_transient;
 use function is_array;
@@ -86,7 +86,7 @@ class PageCache extends Model
 
     public function updateHtaccess(): void
     {
-        if (JCH_PRO && $this->pageCache instanceof CaptureCache) {
+        if ((new \JchOptimize\WordPress\Service\Edition())->isPro() && $this->pageCache instanceof CaptureCache) {
             /** @see CaptureCache::updateHtaccess() */
             $this->getContainer()->get(CaptureCache::class)->updateHtaccess();
         }

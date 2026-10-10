@@ -3,10 +3,10 @@
 Contributors: codealfa
 Tags: performance, pagespeed, cache, optimize, seo
 Tested up to: 7.1
-Stable tag: 6.0.2
+Stable tag: 6.1.0
 License: GPLv3 or later
 Requires at least: 6.7.0
-Requires PHP: 8.0
+Requires PHP: 8.1
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
 This plugin automatically performs several front end optimizations to your site to boost performance and increase PageSpeed scores.
@@ -79,6 +79,50 @@ The combined files are accessed by the browser via a jscss.php file in the `/wp-
 Simply deactivate or uninstall the plugin to reverse any changes it has made. The plugin doesn't modify any existing file or code but merely manipulates the HTML before it is sent to the browser. Any apparent persistent change after the plugin is deactivated is due to caching so ensure to flush all your WordPress, third party or browser cache.
 
 == Changelog ==
+= 6.1.0 =
+* Raised the minimum PHP version to 8.1.
+* Updated bundled third-party libraries to current stable releases, including Symfony DomCrawler, Guzzle and Laminas.
+* Improved cache storage by deduplicating identical optimized content, reducing cache size on disk.
+* Settings exports are now downloaded directly and no longer include the Cloudflare API token, Redis password or Download ID.
+* Importing settings keeps the site's current Cloudflare API token, Redis password and Download ID when the file doesn't include them.
+* Page Cache only stores pages requested on the host of the site's home URL.
+* Redis hosts written as unix:///path, or any absolute path, are recognized as Unix sockets.
+* Uninstalling deletes the plugin's cache folder and the next-gen and responsive images it created. Backups of optimized images are kept.
+* [HIGH] Fixed a cross-site scripting vulnerability where encoded characters in URLs, such as search query links, were decoded during optimization.
+* [HIGH] Required a valid nonce for all administrator tasks that change settings or files.
+* [HIGH] Fixed an open redirect through the return parameter of the Clean Cache task.
+* [HIGH] Validated image URLs and paths returned by the image optimization service and kept image folders within the site root.
+* [HIGH] Fixed CSS and JavaScript files outside the site root being readable through encoded slashes (..%2F) in their URLs when files are combined.
+* [HIGH] Removed the jchbackend URL parameter that disabled optimization for any visitor.
+* [MEDIUM] Page Cache no longer stores pages left unoptimized for a single request, such as pages loaded in an iframe, requested with jchnooptimize, or where optimization failed.
+* [MEDIUM] Combining files no longer fetches files from private network addresses, or follows redirects to them.
+* [MEDIUM] Page Cache's cookies follow the COOKIEPATH and COOKIE_DOMAIN settings, are HTTPS only on HTTPS sites, and cover the whole site.
+* [MEDIUM] After an update, the .htaccess changes and the Mode Switcher must-use plugin wait for an administrator who can activate plugins, instead of running on a visitor's request.
+* [MEDIUM] Only one Recache runs at a time.
+* [MEDIUM] Fixed Recache not falling back to the site URL when Recache Base URL is empty.
+* [MEDIUM] Fixed Recache failing when the cache storage adapter is unavailable.
+* [MEDIUM] Recache from the command line, such as WP-CLI running the cron event, no longer cleans the cache when the selected cache storage can't be reached from the command line, such as APCu. It logs a warning instead.
+* [MEDIUM] Ignored malformed Host headers instead of letting them change the detected page URL.
+* [MEDIUM] Rejected malformed host names in Page Cache and Capture Cache keys, and unsafe characters and path segments in Capture Cache file paths.
+* [MEDIUM] Escaped file and folder names in the Optimize Images file tree.
+* [MEDIUM] With Optimize CSS Delivery on, Optimize Fonts keeps the @font-face rules used above the fold in the critical CSS, so fonts are no longer delayed.
+* [MEDIUM] Fixed stylesheets listed in Optimize these files being removed from the page while Optimize Fonts is off.
+* [MEDIUM] Fixed responsive background CSS being lost on LCP images and excluded files.
+* [MEDIUM] Fixed critical CSS from @import chains overwriting each other in the cache.
+* [MEDIUM] Fixed garbage collection removing cache files that were still in use.
+* [LOW] Fixed browsers autofilling the administrator login password into the Redis password field.
+* [LOW] Fixed links being injectable into the error message on the Optimize Images page.
+* [LOW] Escaped page URLs and details on the Page Cache list.
+* [LOW] Fixed PHP warnings after importing or resetting settings that leave out Page Cache settings.
+* [LOW] Validated Page Cache IDs before deleting cached pages.
+* [LOW] Fixed the total cache size being under-reported for some cache storage adapters.
+* [LOW] Fixed invalid width and height attributes on images.
+* [LOW] Fixed HTML minification options and settings serialization.
+* [LOW] Fixed a duplicated @import being combined again when Resolve @imports is on.
+* [LOW] Removing JCH Optimize's section from .htaccess leaves the rest of the file as it was, instead of collapsing blank lines.
+* [LOW] Fixed relative URLs on pages with a `<base>` tag being resolved against the page URL instead of the base, affecting combined files, image dimensions, CDN URLs and preloads.
+* [LOW] Composer's list of installed packages no longer includes packages that aren't shipped.
+
 = 6.0.2 =
 * Added browser caching controls for Page Cache and Capture Cache, honoring the configured cache lifetime.
 * Added mobile client detection support to Capture Cache.

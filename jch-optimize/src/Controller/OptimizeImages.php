@@ -65,7 +65,12 @@ class OptimizeImages extends Controller implements WillEnqueueAssets
                 );
             } else {
                 $msg = $input->getString('msg');
-                $logger->error(__('The Optimize Image function failed with message "' . $msg, 'jch-optimize'));
+                $logger->error(
+                    sprintf(
+                        __('The Optimize Image function failed with message "%s"', 'jch-optimize'),
+                        esc_html($msg)
+                    )
+                );
             }
 
             wp_redirect('options-general.php?page=jch_optimize&tab=optimizeimages');
