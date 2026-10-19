@@ -361,13 +361,13 @@ class LazyLoad extends AbstractCallback
             $inline = $element->getStyle();
             $bgUrls = [];
 
-            foreach ($matches as $match) {
-                $bgUrls[] = $match[0];
-                $inline = str_replace($match[0], '', $inline);
+            foreach ($matches[0] as $url) {
+                $bgUrls[] = $url;
+                $inline = str_replace($url, '', $inline);
             }
 
             $bgUrlStr = implode(',', $bgUrls);
-            $inline = preg_replace('#background(?:-image)?:\s*+(;|$)#i', '', $inline);
+            $inline = preg_replace('#background(?:-image)?:[\s,]*+(;|$)#i', '', $inline);
 
             if (!in_array($class, $this->classes)) {
                 $style = new Style($this->getContainer());

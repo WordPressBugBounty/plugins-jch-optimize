@@ -10,9 +10,4 @@ final class Edition implements EditionInterface
     {
         return false;
     }
-
-    public function isDevelopment(): bool
-    {
-        return true;
-    }
 }

@@ -19,12 +19,18 @@ use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use Throwable;
 
+use function array_chunk;
 use function json_encode;
 use function sprintf;
 
 class CloudflareManager implements LoggerAwareInterface
 {
     use LoggerAwareTrait;
+
+    /**
+     * The most URLs one purge request takes on every Cloudflare plan
+     */
+    private const MAX_URLS_PER_PURGE = 30;
 
     public function __construct(private SettingsRegistry $params, private CloudflareApiClient $api)
     {
@@ -45,6 +51,9 @@ class CloudflareManager implements LoggerAwareInterface
         return $this->params->isEnabled(Settings::CF_ENABLE);
     }
 
+    /**
+     * @param string[]|null $urls The URLs to purge, or null to purge everything
+     */
     public function purge(?array $urls = null): void
     {
         if (!$this->isEnabled()) {
@@ -58,6 +67,17 @@ class CloudflareManager implements LoggerAwareInterface
             return;
         }
 
+        // Cloudflare takes a limited number of URLs in each request
+        foreach ($urls ? array_chunk($urls, self::MAX_URLS_PER_PURGE) : [null] as $batch) {
+            $this->purgeBatch($token, $zoneId, $batch);
+        }
+    }
+
+    /**
+     * @param string[]|null $urls
+     */
+    private function purgeBatch(string $token, string $zoneId, ?array $urls): void
+    {
         try {
             $data = $this->api->purgeCache($token, $zoneId, $urls);
 

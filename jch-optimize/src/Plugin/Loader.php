@@ -25,6 +25,7 @@ use JchOptimize\Core\OptimizationRequestPolicy;
 use JchOptimize\Core\Optimize;
 use JchOptimize\Core\PageCache\CaptureCache;
 use JchOptimize\Core\PageCache\PageCache;
+use JchOptimize\Core\PageCache\UserSessionCookies;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Settings\Settings;
@@ -142,6 +143,9 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             }
         }
 
+        // Users log in and out on wp-login.php too, where the page cache isn't loaded
+        add_action('wp_logout', [$this, 'onLogout']);
+
         add_action('plugins_loaded', [$this, 'loadPluginTextDomain']);
         //Function register_uninstall_hook can only be used with a static class method
         register_uninstall_hook(JCH_PLUGIN_FILE, [__CLASS__, 'runUninstallRoutines']);
@@ -153,6 +157,8 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
 
         if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $this->loadProUpdater();
+            // Only the capture cache, which the web server serves, needs to know the user logged in
+            add_action('wp_login', [$this, 'onLogin']);
 
             if ($this->params->get(Settings::CACHE_PLATFORM, '0')) {
                 add_filter('jch_optimize_get_page_cache_id', [$this, 'getPageCacheHash'], 10, 2);
@@ -163,6 +169,16 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             add_action(ReCache::RECACHE_CRON_HOOK, [$reCacheModel, 'reCache']);
             add_action('update_option_jch-optimize_settings', [$this, 'respondToOptionUpdates']);
         }
+    }
+
+    public function onLogin(): void
+    {
+        $this->getContainer()->get(UserSessionCookies::class)->loggedIn();
+    }
+
+    public function onLogout(): void
+    {
+        $this->getContainer()->get(UserSessionCookies::class)->loggedOut();
     }
 
     public function runActivationRoutines(): void

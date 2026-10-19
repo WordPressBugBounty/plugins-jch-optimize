@@ -524,6 +524,7 @@ class ComposerStaticInit741ed083668b73d99054ab57732ac88d
         'JchOptimize\\Core\\PageCache\\PageCacheKeyFactory' => __DIR__ . '/..' . '/jchoptimize/core/src/PageCache/PageCacheKeyFactory.php',
         'JchOptimize\\Core\\PageCache\\PageCachePolicy' => __DIR__ . '/..' . '/jchoptimize/core/src/PageCache/PageCachePolicy.php',
         'JchOptimize\\Core\\PageCache\\PageCacheRepository' => __DIR__ . '/..' . '/jchoptimize/core/src/PageCache/PageCacheRepository.php',
+        'JchOptimize\\Core\\PageCache\\UserSessionCookies' => __DIR__ . '/..' . '/jchoptimize/core/src/PageCache/UserSessionCookies.php',
         'JchOptimize\\Core\\Platform\\AdminInterface' => __DIR__ . '/..' . '/jchoptimize/core/src/Platform/AdminInterface.php',
         'JchOptimize\\Core\\Platform\\CacheInterface' => __DIR__ . '/..' . '/jchoptimize/core/src/Platform/CacheInterface.php',
         'JchOptimize\\Core\\Platform\\CookieOptionsInterface' => __DIR__ . '/..' . '/jchoptimize/core/src/Platform/CookieOptionsInterface.php',

@@ -73,9 +73,13 @@ class ImageAttributes
             return false;
         }
 
-        if ($imgObj instanceof Img) {
-            $this->currentImgObj = $imgObj;
+        // Not an img element, or one that couldn't be parsed
+        if (!$imgObj instanceof Img) {
+            return false;
         }
+
+        $this->currentImgObj = $imgObj;
+        $this->imageSize = [];
 
         $uri = $this->getUriFromImageObj($this->currentImgObj);
 

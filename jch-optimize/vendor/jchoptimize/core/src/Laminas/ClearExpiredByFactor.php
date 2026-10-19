@@ -35,6 +35,8 @@ use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_keys;
+use function array_unique;
+use function array_values;
 use function defined;
 use function filemtime;
 use function glob;
@@ -129,6 +131,7 @@ class ClearExpiredByFactor implements LoggerAwareInterface
         $pageCacheTtl = $this->pageCache->getStorage()->getOptions()->getTtl();
         $time = time();
         $itemDeletedFlag = false;
+        $expiredPageUrls = [];
 
         foreach ($this->taggableCache as $item) {
             $metaData = $this->taggableCache->getMetadata($item);
@@ -154,17 +157,17 @@ class ClearExpiredByFactor implements LoggerAwareInterface
                 continue;
             }
 
-            $urls = [];
             if ($tags[0] == 'pagecache') {
                 if ($mtime && $time > $mtime + (int)$pageCacheTtl) {
                     $this->pageCache->deleteItemById($item);
-                    $urls[] = $tags[1];
+
+                    if (isset($tags[1])) {
+                        $expiredPageUrls[] = $tags[1];
+                    }
                 }
 
                 continue;
             }
-
-            $this->cloudflarePurger?->purge($urls);
 
             if ($mtime && $time > $mtime + (int)$ttl) {
                 $allRelatedPageCachesSuccessfullyProcessed = true; // Initialize flag
@@ -172,7 +175,10 @@ class ClearExpiredByFactor implements LoggerAwareInterface
                 foreach ($tags as $pageCacheUrl) {
                     $pageCacheId = $this->pageCache->getPageCacheId(Utils::uriFor($pageCacheUrl));
 
-                    if (!$this->pageCache->deleteItemById($pageCacheId)) {
+                    if ($this->pageCache->deleteItemById($pageCacheId)) {
+                        // The page at Cloudflare still links to the asset that is about to be deleted
+                        $expiredPageUrls[] = $pageCacheUrl;
+                    } else {
                         $allRelatedPageCachesSuccessfullyProcessed = false;
                         $this->logger?->warning(
                             "ClearExpiredByFactor: Failed to delete page cache '$pageCacheUrl'
@@ -192,6 +198,11 @@ class ClearExpiredByFactor implements LoggerAwareInterface
                     }
                 }
             }
+        }
+
+        // Only the expired pages; purging with no URLs would purge the whole zone
+        if ($expiredPageUrls !== []) {
+            $this->cloudflarePurger?->purge(array_values(array_unique($expiredPageUrls)));
         }
 
         if ($itemDeletedFlag) {

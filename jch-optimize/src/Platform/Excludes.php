@@ -38,7 +38,7 @@ class Excludes implements ExcludesInterface
             if ($section == 'script') {
                 return array();
             } else {
-                return array('js.stripe.com');
+                return [['url' => 'js.stripe.com']];
             }
         }
 
@@ -70,7 +70,7 @@ class Excludes implements ExcludesInterface
             if ($section == 'script') {
                 return array();
             } else {
-                return array('js.stripe.com');
+                return [['url' => 'js.stripe.com']];
             }
         }
 

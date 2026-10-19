@@ -62,11 +62,19 @@ class PageCacheInvalidator
         $urls = [];
 
         foreach ($ids as $id) {
-            $urls[] = $this->repository->getUrlFromId($id);
+            $url = $this->repository->getUrlFromId($id);
+
+            if ($url !== '') {
+                $urls[] = $url;
+            }
+
             $result &= (int)$this->deleteItemById($id);
         }
 
-        $this->cloudflarePurger?->purge($urls);
+        // Only these pages; purging with no URLs would purge the whole zone
+        if ($urls !== []) {
+            $this->cloudflarePurger?->purge($urls);
+        }
 
         return (bool)$result;
     }

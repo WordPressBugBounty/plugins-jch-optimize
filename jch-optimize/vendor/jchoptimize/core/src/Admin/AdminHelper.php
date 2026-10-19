@@ -295,12 +295,10 @@ APACHECONFIG;
         } catch (FilesystemException $e) {
         }
 
-        if (is_dir($metafileDir)) {
-            $file = $this->normalizePath($file);
-            $file = $this->maskFileName($file) . PHP_EOL;
-            if (!in_array($file, $this->getOptimizedFiles())) {
-                File::write($metafile, $file, false, true);
-            }
+        // The list holds expanded paths, so compare the file before it's masked
+        if (is_dir($metafileDir) && !$this->isAlreadyOptimized($file)) {
+            File::write($metafile, $this->maskFileName($this->normalizePath($file)) . PHP_EOL, false, true);
+            $this->optimizedFiles = null;
         }
     }
 
@@ -378,6 +376,7 @@ APACHECONFIG;
         $sContents = implode(PHP_EOL, $aOptimizedFile) . PHP_EOL;
 
         file_put_contents($metafile, $sContents);
+        $this->optimizedFiles = null;
     }
 
     public static function proOnlyField(): string

@@ -230,6 +230,7 @@ return array(
     'JchOptimize\\Core\\PageCache\\PageCacheKeyFactory' => $vendorDir . '/jchoptimize/core/src/PageCache/PageCacheKeyFactory.php',
     'JchOptimize\\Core\\PageCache\\PageCachePolicy' => $vendorDir . '/jchoptimize/core/src/PageCache/PageCachePolicy.php',
     'JchOptimize\\Core\\PageCache\\PageCacheRepository' => $vendorDir . '/jchoptimize/core/src/PageCache/PageCacheRepository.php',
+    'JchOptimize\\Core\\PageCache\\UserSessionCookies' => $vendorDir . '/jchoptimize/core/src/PageCache/UserSessionCookies.php',
     'JchOptimize\\Core\\Platform\\AdminInterface' => $vendorDir . '/jchoptimize/core/src/Platform/AdminInterface.php',
     'JchOptimize\\Core\\Platform\\CacheInterface' => $vendorDir . '/jchoptimize/core/src/Platform/CacheInterface.php',
     'JchOptimize\\Core\\Platform\\CookieOptionsInterface' => $vendorDir . '/jchoptimize/core/src/Platform/CookieOptionsInterface.php',

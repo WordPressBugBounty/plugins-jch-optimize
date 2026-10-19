@@ -218,7 +218,7 @@ enum Settings: string
             self::DELETE_EXPIRY => '1',
             self::RECACHE_BASE_URL => '',
             self::RECACHE_CRAWL_LIMIT => '100',
-            self::RECACHE_CONCURRENCY => '10',
+            self::RECACHE_CONCURRENCY => '5',
             self::RECACHE_MAX_DEPTH => '3',
             self::COMBINE_FILES_ENABLE => '1',
             self::COMBINE_FILES => '0',

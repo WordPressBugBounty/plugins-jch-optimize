@@ -28,7 +28,6 @@ use function json_decode;
 use function set_url_scheme;
 use function simplexml_load_string;
 use function sprintf;
-use function str_replace;
 use function version_compare;
 use function wp_get_wp_version;
 use function wp_http_supports;
@@ -81,7 +80,7 @@ class Updater
             $downloadUrl = (string)$this->updateInfo->downloads->downloadurl;
             $downloadUrl = add_query_arg(array('dlid' => $downloadId),
                 $downloadUrl);//Check if there's a newer version to the current version installed
-            $doUpdate = version_compare($updateVersion, str_replace('pro-', '', (new \JchOptimize\WordPress\Service\Version())->getRelease()), '>');
+            $doUpdate = version_compare($updateVersion, (new \JchOptimize\WordPress\Service\Version())->getRelease(), '>');
             if ($doUpdate) {//Insert the transient for the new version
                 $obj = new stdClass();
 
@@ -132,7 +131,7 @@ class Updater
             if ($this->updateInfo instanceof SimpleXMLElement) {
                 return version_compare(
                     (string)$this->updateInfo->version,
-                    str_replace('pro-', '', (new \JchOptimize\WordPress\Service\Version())->getRelease()),
+                    (new \JchOptimize\WordPress\Service\Version())->getRelease(),
                     '>'
                 );
             } else {

@@ -30,6 +30,7 @@ use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\Core\Uri\UriConverter;
 use JchOptimize\Core\Uri\Utils;
 
+use function array_map;
 use function array_search;
 use function array_sum;
 use function count;
@@ -541,7 +542,12 @@ class Controller implements LoggerAwareInterface, ContainerAwareInterface
                 //See if image already exists
                 //
                 // create a unqiue filename for sprite image
-                $sSpriteMD5 = md5(implode($aFilesMD5) . implode($this->options));
+                // The build direction is an enum, which implode() can't convert
+                $optionValues = array_map(
+                    static fn($value) => $value instanceof SpriteDirection ? $value->value : $value,
+                    $this->options
+                );
+                $sSpriteMD5 = md5(implode($aFilesMD5) . implode($optionValues));
                 $this->sTempSpriteName = $path . DIRECTORY_SEPARATOR . 'csg-' . $sSpriteMD5 . ".$sOutputFormat";
 
                 if (!file_exists($path)) {

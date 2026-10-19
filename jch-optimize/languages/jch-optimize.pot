@@ -2,14 +2,14 @@
 # This file is distributed under the GNU/GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: JCH Optimize 6.1.0\n"
+"Project-Id-Version: JCH Optimize 6.1.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/jch-optimize\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-10T16:20:41+00:00\n"
+"POT-Creation-Date: 2026-10-19T12:34:32+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: jch-optimize\n"
@@ -17,7 +17,7 @@ msgstr ""
 #. Plugin Name of the plugin
 #: jch-optimize.php
 #: mu-plugins/jch-optimize-mode-switcher.php:101
-#: src/Plugin/Loader.php:359
+#: src/Plugin/Loader.php:375
 msgid "JCH Optimize"
 msgstr ""
 
@@ -1627,7 +1627,7 @@ msgid "Load or refresh the front-end site first then refresh this page to popula
 msgstr ""
 
 #: src/Platform/Profiler.php:116
-#: src/Plugin/Loader.php:368
+#: src/Plugin/Loader.php:384
 msgid "Profiler"
 msgstr ""
 

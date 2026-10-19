@@ -17,6 +17,15 @@ if (! defined('_JCH_EXEC')) {
     define('_JCH_EXEC', 1);
 }
 
+// Expose the build data that Service\Version reads. Only built packages have the file.
+if (is_file(__DIR__ . '/build-meta.php') && is_array($buildMeta = require __DIR__ . '/build-meta.php')) {
+    foreach ($buildMeta as $key => $value) {
+        if (is_string($key) && is_string($value)) {
+            $_ENV[$key] = $value;
+        }
+    }
+}
+
 require_once __DIR__ . '/vendor/autoload.php';
 
 $scoperAutoload = file_get_contents(__DIR__ . '/vendor/scoper-autoload.php');

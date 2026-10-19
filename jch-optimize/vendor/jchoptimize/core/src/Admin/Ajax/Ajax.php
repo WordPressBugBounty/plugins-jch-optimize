@@ -22,14 +22,12 @@ use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use JchOptimize\Container\ContainerFactory;
 use JchOptimize\Core\Admin\AdminHelper;
 use JchOptimize\Core\Admin\Json;
-use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Optimize;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function defined;
-use function error_reporting;
 use function ini_set;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -58,10 +56,8 @@ abstract class Ajax implements ContainerAwareInterface, LoggerAwareInterface
 
         $this->container = ContainerFactory::create();
 
-        if (!$this->container->get(EditionInterface::class)->isDevelopment()) {
-            error_reporting(0);
-            @ini_set('display_errors', 'Off');
-        }
+        // PHP messages would break the JSON responses. They are still logged.
+        @ini_set('display_errors', '0');
 
         $this->logger = $this->container->get(LoggerInterface::class);
         $this->input = $this->container->get(Input::class);

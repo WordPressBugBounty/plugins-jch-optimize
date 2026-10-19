@@ -294,7 +294,7 @@ class MultiSelectItems implements ContainerAwareInterface
         } elseif ($type == 'images') {
             $group = 'file';
             $aM = explode('_', $excludeParams);
-            $fieldOptions = $this->getImages($aM[1]);
+            $fieldOptions = $this->getImages($aM[1] ?? 'exclude');
         } else {
             $fieldOptions = $this->getOptions($type, $group . 's');
         }
@@ -389,8 +389,9 @@ class MultiSelectItems implements ContainerAwareInterface
                 //$aImage = explode('/', $sImage);
                 //$sImage = array_pop($aImage);
 
+                $imageUri = Utils::uriFor($sImage);
                 $aOptions = array_merge($aOptions, [
-                    FileUtils::prepareUrlValue($sImage) => FileUtils::prepareFileForDisplay($sImage)
+                    FileUtils::prepareUrlValue($imageUri) => FileUtils::prepareFileForDisplay($imageUri)
                 ]);
             }
         }

@@ -37,6 +37,7 @@ use JchOptimize\Core\PageCache\PageCacheItemQuery;
 use JchOptimize\Core\PageCache\PageCacheKeyFactory;
 use JchOptimize\Core\PageCache\PageCachePolicy;
 use JchOptimize\Core\PageCache\PageCacheRepository;
+use JchOptimize\Core\PageCache\UserSessionCookies;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\CookieOptionsInterface;
 use JchOptimize\Core\Platform\HooksInterface;
@@ -79,6 +80,13 @@ class PageCache implements ServiceProviderInterface
         }
         $container->share(CaptureCacheStore::class, [$this, 'getCaptureCacheStoreService']);
         $container->set(CaptureCacheHtaccessManager::class, [$this, 'getCaptureCacheHtaccessManagerService']);
+        $container->set(
+            UserSessionCookies::class,
+            static fn(Container $container): UserSessionCookies => new UserSessionCookies(
+                $container->get(Input::class),
+                $container->get(CookieOptionsInterface::class)
+            )
+        );
     }
 
     /**
