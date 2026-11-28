@@ -15,14 +15,13 @@ use const E_NOTICE;
 use const E_WARNING;
 use const PHP_VERSION_ID;
 
-final class PhpSerialize extends AbstractAdapter
+final class PhpSerialize implements AdapterInterface
 {
     /**
      * Serialized boolean false value
      */
     private static null|string $serializedFalse = null;
-    /** @var PhpSerializeOptions|null */
-    protected AdapterOptions|null $options = null;
+    private PhpSerializeOptions|null $options = null;
     /**
      * @param iterable<string,mixed>|PhpSerializeOptions|null $options
      */
@@ -33,14 +32,16 @@ final class PhpSerialize extends AbstractAdapter
         if (self::$serializedFalse === null) {
             self::$serializedFalse = serialize(\false);
         }
-        parent::__construct($options);
+        if ($options !== null) {
+            $this->setOptions($options);
+        }
     }
     /**
      * Set options
      *
      * @param iterable<string,mixed>|PhpSerializeOptions $options
      */
-    public function setOptions(iterable|AdapterOptions $options): void
+    public function setOptions(iterable|PhpSerializeOptions $options): void
     {
         if (!$options instanceof PhpSerializeOptions) {
             $options = new PhpSerializeOptions($options);
@@ -94,7 +95,7 @@ final class PhpSerialize extends AbstractAdapter
         }
         ErrorHandler::start($errorLevel);
         // The second parameter to unserialize() is only available on PHP 7.0 or higher
-        $ret = unserialize($serialized, ['allowed_classes' => $this->getOptions()->getUnserializeClassWhitelist()]);
+        $ret = unserialize($serialized, ['allowed_classes' => $this->getOptions()->getAllowedClasses()]);
         $err = ErrorHandler::stop();
         if ($ret === \false) {
             throw new Exception\RuntimeException('Unserialization failed', 0, $err);

@@ -27,6 +27,9 @@ final class PreloadsResourceAggregator
     ) {
     }
 
+    /**
+     * @param Event<object|string|null, array<array-key, mixed>> $event
+     */
     public function injectHeadResources(Event $event): void
     {
         $this->profiler->measure(
@@ -35,6 +38,9 @@ final class PreloadsResourceAggregator
         );
     }
 
+    /**
+     * @param Event<object|string|null, array<array-key, mixed>> $event
+     */
     private function internalInjectHeadResources(Event $event): void
     {
         /** @var HtmlManager $htmlManager */

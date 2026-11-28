@@ -15,15 +15,18 @@ namespace JchOptimize\Core\PageCache;
 
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use JchOptimize\Core\Helper;
-use JchOptimize\Core\Laminas\ClearExpiredByFactor;
+use JchOptimize\Core\Cache\ExpiredCacheCleaner;
 use JchOptimize\Core\OptimizationRequestPolicy;
 use JchOptimize\Core\Platform\CacheInterface;
-use JchOptimize\Core\Platform\CookieOptionsInterface;
 use JchOptimize\Core\Platform\HooksInterface;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
+use JchOptimize\Core\Preview\PreviewOverlay;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Uri\Utils;
@@ -31,16 +34,29 @@ use JchOptimize\Core\Uri\Utils;
 use function array_merge;
 use function defined;
 use function strtolower;
-use function time;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
-class PageCachePolicy
+class PageCachePolicy implements LoggerAwareInterface
 {
+    use LoggerAwareTrait;
+
+    /**
+     * Logged at debug, with the page's url and the reason, whenever a page isn't served from or stored in the page
+     * cache, so the Logs page explains it. Platforms log their own reasons with it too.
+     */
+    public const NOT_CACHED_MESSAGE = '{url} isn\'t served from or stored in the page cache: {reason}';
+
     private bool $enabled = true;
 
     private bool $isCachingSet = false;
 
+    // Caching is set more than once a request, so each reason is logged once
+    private ?string $loggedReason = null;
+
+    /**
+     * @param StorageInterface<AdapterOptions> $pageCacheStorage
+     */
     public function __construct(
         private SettingsRegistry $params,
         private Input $input,
@@ -51,7 +67,8 @@ class PageCachePolicy
         private CurrentPageResolver $currentPageResolver,
         private PathsInterface $paths,
         private OptimizationRequestPolicy $optimizationRequestPolicy,
-        private CookieOptionsInterface $cookieOptions
+        // Whether this request carries a valid preview token, its overlay installed (PreviewOverlay::isActive())
+        private bool $previewActive = false
     ) {
     }
 
@@ -64,44 +81,117 @@ class PageCachePolicy
             $this->setCaching();
         }
 
-        // Optimization can fail after caching was set, while the page renders.
+        // Optimization can fail, or the user can log in, after caching was set, while the page renders.
         return $this->enabled
+            && $this->utility->isGuest()
             && !$this->optimizationRequestPolicy->isBypassed()
-            && !$this->pageCacheStorage->hasItem(ClearExpiredByFactor::getFlagId());
+            && !ExpiredCacheCleaner::isRunning($this->pageCacheStorage)
+            && !$this->renderedWhileAssetsWereDeleted();
+    }
+
+    /**
+     * A page that started rendering before expired assets were deleted may link to them, even
+     * when it's stored after the run ended
+     *
+     * @throws ExceptionInterface
+     */
+    private function renderedWhileAssetsWereDeleted(): bool
+    {
+        $started = $this->input->server->getFloat('REQUEST_TIME_FLOAT')
+            ?: (float)$this->input->server->getInt('REQUEST_TIME');
+
+        return $started > 0 && ExpiredCacheCleaner::deletedAssetsSince($this->pageCacheStorage, $started);
     }
 
     public function shouldDisableBrowserCaching(): bool
     {
         return !$this->utility->isGuest()
             || $this->input->server->get('REQUEST_METHOD') === 'POST'
-            || $this->input->cookie->get('jch_optimize_no_cache_user_activity') === 'user_posted_form';
+            || $this->input->cookie->get(UserSessionCookies::USER_ACTIVITY) === 'user_posted_form';
     }
 
     public function setCaching(): void
     {
         if (!$this->hooks->onPageCacheSetCaching()) {
+            $this->disable('another extension switched it off');
+
+            return;
+        }
+
+        if ($this->input->server->get('REQUEST_METHOD') == 'POST') {
+            $this->disable('the request is a POST');
+
+            return;
+        }
+
+        if ($this->input->cookie->get(UserSessionCookies::USER_ACTIVITY) == 'user_posted_form') {
+            $this->disable('the visitor submitted a form (Exclude form users)');
+
+            return;
+        }
+
+        $bypassReason = $this->optimizationRequestPolicy->bypassReason();
+
+        if ($bypassReason !== null) {
+            $this->disable("the page isn't optimized for this request: $bypassReason");
+
+            return;
+        }
+
+        // An AI-assisted optimization run's preview is cached on its own, so a run measures pages the way visitors
+        // get them: the cache key holds the URL, preview token included, and the effective settings, so no visitor
+        // is ever served a preview. Its own settings decide (the run sends CACHE_ENABLE with every preview),
+        // whatever switches the page cache on for visitors. Only a preview this site issued counts: with any other
+        // value of the parameter nothing is cached, so arbitrary parameters can't fill the cache.
+        if ($this->input->getString(PreviewOverlay::QUERY_PARAM, '') !== '') {
+            if (!$this->previewActive) {
+                $this->disable('the preview token isn\'t one this site issued');
+
+                return;
+            }
+
+            $this->enabled = $this->params->isEnabled(Settings::CACHE_ENABLE)
+                && $this->utility->isGuest()
+                && $this->isConfiguredHost()
+                && !$this->isExcluded()
+                && $this->input->server->get('REQUEST_METHOD') === 'GET';
+            $this->isCachingSet = true;
+
+            return;
+        }
+
+        // Switched on only for a run's previews: visitors aren't served or stored.
+        if ($this->params->isEnabled(Settings::PAGE_CACHE_PREVIEWS_ONLY)) {
             $this->disable();
 
             return;
         }
 
+        // Not logged: with the page cache off, there's nothing to explain on every request
         if (
-            $this->input->server->get('REQUEST_METHOD') == 'POST'
-            || $this->input->cookie->get('jch_optimize_no_cache_user_activity') == 'user_posted_form'
-            || $this->optimizationRequestPolicy->isBypassed()
+            !$this->params->get(Settings::PAGE_CACHE_SELECT, 'jchpagecache')
+            || !$this->cacheUtils->isPageCacheEnabled($this->params)
         ) {
             $this->disable();
 
             return;
         }
 
-        $this->enabled = ($this->params->get(Settings::PAGE_CACHE_SELECT, 'jchpagecache')
-            && $this->cacheUtils->isPageCacheEnabled($this->params)
-            && $this->utility->isGuest()
-            && $this->isConfiguredHost()
-            && !$this->isExcluded()
-            && $this->input->server->get('REQUEST_METHOD') === 'GET');
+        $reason = match (true) {
+            !$this->utility->isGuest() => 'the user is logged in',
+            !$this->isConfiguredHost() => 'the request isn\'t for the host of the site\'s URL',
+            $this->isExcluded() => 'the URL is excluded',
+            $this->input->server->get('REQUEST_METHOD') !== 'GET' => 'the request method isn\'t GET',
+            default => null,
+        };
 
+        if ($reason !== null) {
+            $this->disable($reason);
+
+            return;
+        }
+
+        $this->enabled = true;
         $this->isCachingSet = true;
     }
 
@@ -120,10 +210,22 @@ class PageCachePolicy
         return strtolower($this->currentPageResolver->resolve()->getHost()) === $configuredHost;
     }
 
-    public function disable(): void
+    /**
+     * @param string $reason Why the page isn't served from or stored in the page cache, logged with
+     *                       self::NOT_CACHED_MESSAGE
+     */
+    public function disable(string $reason = ''): void
     {
         $this->enabled = false;
         $this->isCachingSet = true;
+
+        if ($reason !== '' && $reason !== $this->loggedReason) {
+            $this->loggedReason = $reason;
+            $this->logger?->debug(self::NOT_CACHED_MESSAGE, [
+                'url' => (string)$this->currentPageResolver->resolve(),
+                'reason' => $reason,
+            ]);
+        }
     }
 
     public function isEnabled(): bool
@@ -131,36 +233,31 @@ class PageCachePolicy
         return $this->enabled;
     }
 
+    /**
+     * The platforms' listeners of these hooks set and delete the cookie through UserSessionCookies, so other
+     * extensions can trigger the same hooks
+     */
     public function handleFormActivity(): void
     {
         if ($this->input->server->get('REQUEST_METHOD') == 'POST') {
-            if ($this->params->get(Settings::PAGE_CACHE_EXCLUDE_FORM_USERS, '1') && !empty($_POST)) {
+            if ($this->params->isEnabled(Settings::PAGE_CACHE_EXCLUDE_FORM_USERS) && !empty($_POST)) {
                 $this->hooks->onUserPostForm();
-
-                if ($this->input->cookie->get('jch_optimize_no_cache_user_activity') != 'user_posted_form') {
-                    $this->input->cookie->set(
-                        'jch_optimize_no_cache_user_activity',
-                        'user_posted_form',
-                        $this->cookieOptions->getOptions(time() + (int)$this->params->get(Settings::PAGE_CACHE_LIFETIME, '900'))
-                    );
-                }
             }
 
             return;
         }
 
         if (
-            !$this->params->get(Settings::PAGE_CACHE_EXCLUDE_FORM_USERS, '0')
-            && $this->input->cookie->get('jch_optimize_no_cache_user_activity') == 'user_posted_form'
+            !$this->params->isEnabled(Settings::PAGE_CACHE_EXCLUDE_FORM_USERS)
+            && $this->input->cookie->get(UserSessionCookies::USER_ACTIVITY) == 'user_posted_form'
         ) {
             $this->hooks->onUserPostFormDeleteCookie();
-            $this->input->cookie->set('jch_optimize_no_cache_user_activity', '', $this->cookieOptions->getOptions(1));
         }
     }
 
     private function isExcluded(): bool
     {
-        $cacheExclude = array_merge(['/.'], $this->params->get(Settings::CACHE_EXCLUDE, []));
+        $cacheExclude = array_merge(['/.'], $this->params->getStringList(Settings::CACHE_EXCLUDE));
 
         return Helper::findExcludes($cacheExclude, (string)$this->currentPageResolver->resolve());
     }

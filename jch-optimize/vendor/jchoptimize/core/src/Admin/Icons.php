@@ -13,7 +13,6 @@
 
 namespace JchOptimize\Core\Admin;
 
-
 use JchOptimize\Core\Settings\Settings;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
@@ -30,15 +29,13 @@ use function array_flip;
 use function array_intersect_key;
 use function array_keys;
 use function array_map;
-use function array_merge;
-use function array_values;
-use function count;
+use function array_slice;
 use function defined;
 use function htmlspecialchars;
+use function is_scalar;
 use function str_replace;
 use function strtolower;
 use function trim;
-
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -56,142 +53,86 @@ class Icons implements ContainerAwareInterface
     ) {
     }
 
+    /**
+     * @return list<AutoSetting>
+     */
     public static function getAutoSettingsArray(): array
     {
         return [
-            [
-                'name' => 'Minimum',
-                'icon' => 'fa fa-compress-alt',
-                'setting' => 1,
-            ],
-            [
-                'name' => 'Intermediate',
-                'icon' => 'fa fa-align-center',
-                'setting' => 2
-            ],
-            [
-                'name' => 'Average',
-                'icon' => 'fa fa-chart-area',
-                'setting' => 3
-            ],
-            [
-                'name' => 'Deluxe',
-                'icon' => 'fa fa-step-forward',
-                'setting' => 4
-            ],
-            [
-                'name' => 'Premium',
-                'icon' => 'fa fa-fast-forward',
-                'setting' => 5
-            ],
-            [
-                'name' => 'Optimum',
-                'icon' => 'fa fa-tachometer-alt fa-fw',
-                'setting' => 6
-            ]
+            new AutoSetting('Minimum', 'fa fa-compress-alt', 1),
+            new AutoSetting('Intermediate', 'fa fa-align-center', 2),
+            new AutoSetting('Average', 'fa fa-chart-area', 3),
+            new AutoSetting('Deluxe', 'fa fa-step-forward', 4),
+            new AutoSetting('Premium', 'fa fa-fast-forward', 5),
+            new AutoSetting('Optimum', 'fa fa-tachometer-alt fa-fw', 6),
         ];
     }
 
     /**
-     * @param $buttons
+     * @param list<AutoSetting> $settings
      *
-     * @return string
+     * @return list<IconButton>
      */
-    public function printIconsHTML($buttons): string
+    public function compileAutoSettingsIcons(array $settings): array
     {
-        $sIconsHTML = '';
-
-        foreach ($buttons as $button) {
-            $sContentAttr = $this->utility->bsTooltipContentAttribute();
-            $sTooltip = @$button['tooltip']
-                ? " class=\"hasPopover fig-caption\" title=\"{$button['name']}\""
-                    . " {$sContentAttr}=\"{$button['tooltip']}\" "
-                : ' class="fig-caption"';
-            $sIconSrc = $this->paths->iconsUrl() . '/' . $button['icon'];
-            $sToggle = '<span class="toggle-wrapper" ><i class="toggle fa"></i></span>';
-            $onClickFalse = '';
-
-            if (!$this->edition->isPro() && !empty($button['proonly'])) {
-                $button['link'] = '';
-                $button['script'] = '';
-                $button['class'] = 'disabled proonly';
-                $sToggle = '<span id="proonly-span"><em>(Pro Only)</em></span>';
-                $onClickFalse = ' onclick="return false;"';
-            }
-
-            $sIconsHTML .= <<<HTML
-<figure id="{$button['id']}" class="icon {$button['class']}">
-	<a href="{$button['link']}" class="btn" {$button['script']}{$onClickFalse}>
-		<img src="{$sIconSrc}" alt="" width="50" height="50" />
-		<span{$sTooltip}>{$button['name']}</span>
-		{$sToggle}
-	</a>
-</figure>
-
-HTML;
-        }
-
-        return $sIconsHTML;
-    }
-
-    public function compileAutoSettingsIcons($settings): array
-    {
+        // The level whose settings are all the current ones is shown enabled
+        $currentLevel = $this->params->isEnabled(Settings::COMBINE_FILES_ENABLE)
+            ? self::currentAutoSetting($this->params)
+            : null;
         $buttons = [];
 
-        for ($i = 0; $i < count($settings); $i++) {
-            $id = $this->generateIdFromName($settings[$i]['name']);
-            $buttons[$i]['link'] = '';
-            $buttons[$i]['icon'] = $settings[$i]['icon'];
-            $buttons[$i]['name'] = $settings[$i]['name'];
-            $buttons[$i]['script'] = "onclick=\"jchPlatform.applyAutoSettings('{$settings[$i]['setting']}', '{$id}', '"
-                . $this->utility->getNonce(
-                    's' . $settings[$i]['setting']
-                ) . "'); return false;\"";
-            $buttons[$i]['id'] = $id;
-            $buttons[$i]['class'] = ['auto-setting', 'disabled'];
-            $buttons[$i]['tooltip'] = htmlspecialchars(self::generateAutoSettingTooltip($settings[$i]['setting']));
-            $buttons[$i]['enabled'] = false;
-            $buttons[$i]['isPro'] = $this->edition->isPro();
-        }
-
-        $sCombineFilesEnable = $this->params->get(Settings::COMBINE_FILES_ENABLE);
-        $aParamsArray = $this->params->toArray();
-
-        $aAutoSettings = self::autoSettingsArrayMap();
-
-        $aAutoSettingsInit = array_map(function ($a) {
-            return '0';
-        }, $aAutoSettings);
-
-        $aCurrentAutoSettings = array_intersect_key($aParamsArray, $aAutoSettingsInit);
-        //order array
-        $aCurrentAutoSettings = array_merge($aAutoSettingsInit, $aCurrentAutoSettings);
-
-        if ($sCombineFilesEnable) {
-            for ($j = 0; $j < 6; $j++) {
-                if (array_values($aCurrentAutoSettings) === array_column($aAutoSettings, 's' . ($j + 1))) {
-                    $buttons[$j]['class'] = ['auto-setting', 'enabled'];
-                    $buttons[$j]['enabled'] = true;
-
-                    break;
-                }
-            }
+        foreach ($settings as $setting) {
+            $id = $this->generateIdFromName($setting->name);
+            $nonce = $this->utility->getNonce('s' . $setting->level);
+            $enabled = $setting->level === $currentLevel;
+            $buttons[] = new IconButton(
+                id: $id,
+                name: $setting->name,
+                icon: $setting->icon,
+                script: "onclick=\"jchPlatform.applyAutoSettings('{$setting->level}', '{$id}', '{$nonce}');"
+                    . ' return false;"',
+                class: ['auto-setting', $enabled ? 'enabled' : 'disabled'],
+                tooltip: htmlspecialchars($this->generateAutoSettingTooltip($setting->level)),
+                isPro: $this->edition->isPro(),
+                enabled: $enabled
+            );
         }
 
         return $buttons;
     }
 
     /**
-     * @param $name
+     * The automatic settings level the given settings match, if any
      *
-     * @return string
+     * A setting the site hasn't saved counts as its default, so the settings a reset leaves match Minimum.
+     *
+     * @return int<1, 6>|null
      */
-    private function generateIdFromName($name): string
+    public static function currentAutoSetting(SettingsRegistry $params): ?int
+    {
+        $autoSettings = self::autoSettingsArrayMap();
+        $currentSettings = [];
+
+        foreach ($autoSettings as $setting => $levels) {
+            $value = $params->get(Settings::from($setting));
+            $currentSettings[] = is_scalar($value) ? (string)$value : '0';
+        }
+
+        for ($level = 1; $level <= 6; $level++) {
+            if ($currentSettings === array_column($autoSettings, 's' . $level)) {
+                return $level;
+            }
+        }
+
+        return null;
+    }
+
+    private function generateIdFromName(string $name): string
     {
         return strtolower(str_replace([' ', '/'], ['-', ''], trim($name)));
     }
 
-    private function generateAutoSettingTooltip($setting): string
+    private function generateAutoSettingTooltip(int $setting): string
     {
         $aAutoSettingsMap = self::autoSettingsArrayMap();
         $aCurrentSettingValues = array_column($aAutoSettingsMap, 's' . $setting);
@@ -214,11 +155,10 @@ HTML;
 <li>Minify JavaScript <i class="toggle fa fa-toggle-{$aSetting['js_minify']}"></i></li>
 <li>Include in-page scripts <i class="toggle fa fa-toggle-{$aSetting['inlineScripts']}"></i></li>
 <li>Place JavaScript at bottom <i class="toggle fa fa-toggle-{$aSetting['bottom_js']}"></i></li>
-<li>Defer JavaScript <i class="toggle fa fa-toggle-{$aSetting['loadAsynchronous']}"></i></li>
+<li>Defer JavaScript <i class="toggle fa fa-toggle-{$aSetting['defer_js']}"></i></li>
 </ul>
 <h4 class="list-header">Optimize files</h4>
 <ul class="unstyled list-unstyled">
-<li>Gzip JavaScript/CSS <i class="toggle fa fa-toggle-{$aSetting['gzip']}"></i> </li>
 <li>Minify HTML <i class="toggle fa fa-toggle-{$aSetting['html_minify']}"></i> </li>
 <li>Include third-party files <i class="toggle fa fa-toggle-{$aSetting['includeAllExtensions']}"></i></li>
 <li>Include external files <i class="toggle fa fa-toggle-{$aSetting['phpAndExternal']}"></i></li>
@@ -226,6 +166,11 @@ HTML;
 HTML;
     }
 
+    /**
+     * The value of each automatic setting at each level, s1 (Minimum) to s6 (Optimum)
+     *
+     * @return array<string, array<string, string>>
+     */
     public static function autoSettingsArrayMap(): array
     {
         return [
@@ -239,14 +184,6 @@ HTML;
             ],
             'javascript' => [
                 's1' => '1',
-                's2' => '1',
-                's3' => '1',
-                's4' => '1',
-                's5' => '1',
-                's6' => '1'
-            ],
-            'gzip' => [
-                's1' => '0',
                 's2' => '1',
                 's3' => '1',
                 's4' => '1',
@@ -325,115 +262,117 @@ HTML;
                 's5' => '1',
                 's6' => '1'
             ],
-            'loadAsynchronous' => ['s1' => '0', 's2' => '0', 's3' => '0', 's4' => '0', 's5' => '0', 's6' => '1']
+            'defer_js' => ['s1' => '0', 's2' => '0', 's3' => '0', 's4' => '0', 's5' => '0', 's6' => '1']
         ];
     }
 
+    /**
+     * @return array<string, UtilityAction>
+     */
     public function getApi2UtilityArray(): array
     {
         return self::getUtilityArray(['restoreimages', 'deletebackups']);
     }
 
     /**
-     * @param string[] $actions
+     * @param list<string> $actions The actions to return, or all of them when empty
      *
-     * @psalm-param list{0?: 'restoreimages', 1?: 'deletebackups'} $actions
+     * @return array<string, UtilityAction>
      */
     public function getUtilityArray(array $actions = []): array
     {
         $aUtilities = [
-            ($action = 'browsercaching') => [
-                'action' => $action,
-                'icon' => 'fa fa-file-alt',
-                'name' => 'Optimize .htaccess',
-                'tooltip' => $this->utility->translate(
+            'browsercaching' => new UtilityAction(
+                'browsercaching',
+                'Optimize .htaccess',
+                'fa fa-file-alt',
+                $this->utility->translate(
                     'Use this button to add codes to your htaccess file to enable leverage browser'
                     . ' caching and gzip compression.'
                 )
-            ],
-            ($action = 'filepermissions') => [
-                'action' => $action,
-                'icon' => 'file_permissions.png',
-                'name' => 'Fix file permissions',
-                'tooltip' => $this->utility->translate(
+            ),
+            'filepermissions' => new UtilityAction(
+                'filepermissions',
+                'Fix file permissions',
+                'file_permissions.png',
+                $this->utility->translate(
                     "If your site has lost CSS formatting after enabling the plugin,' 
                     . ' the problem could be that the plugin files were installed with incorrect file permissions' 
                     . ' so the browser cannot access the cached combined file.' 
                     . ' Click here to correct the plugin's file permissions."
                 )
-            ],
-            ($action = 'cleancache') => [
-                'action' => $action,
-                'icon' => 'fa fa-trash-alt',
-                'name' => 'Clean Cache',
-                'tooltip' => $this->utility->translate(
+            ),
+            'cleancache' => new UtilityAction(
+                'cleancache',
+                'Clean Cache',
+                'fa fa-trash-alt',
+                $this->utility->translate(
                     "Click this button to clean the plugin's cache and page cache.' 
                     . ' If you have edited any CSS or JavaScript files you need to clean the cache' 
                     . ' so the changes can be visible."
                 ),
-                'details' => '<span class="fileSize-container"><span class="fa fa-spinner"></span></span>
+                details: '<span class="fileSize-container"><span class="fa fa-spinner"></span></span>
                 <script>window.addEventListener(\'DOMContentLoaded\', () => {jchPlatform.getCacheInfo();});</script>'
-            ],
-            ($action = 'orderplugins') => [
-                'action' => $action,
-                'icon' => 'fa fa-sort',
-                'name' => 'Order Plugin',
-                'tooltip' => $this->utility->translate(
+            ),
+            'orderplugins' => new UtilityAction(
+                'orderplugins',
+                'Order Plugin',
+                'fa fa-sort',
+                $this->utility->translate(
                     'The published order of the plugin is important!'
                     . ' When you click on this icon, it will attempt to order the plugin correctly.'
                 )
-            ],
-            ($action = 'keycache') => [
-                'action' => $action,
-                'icon' => 'fa fa-key',
-                'name' => 'Generate new cache key',
-                'tooltip' => $this->utility->translate(
+            ),
+            'keycache' => new UtilityAction(
+                'keycache',
+                'Generate new cache key',
+                'fa fa-key',
+                $this->utility->translate(
                     "If you've made any changes to your files generate a new cache' 
                     . 'key to counter browser caching of the old content."
                 )
-            ],
-            ($action = 'recache') => [
-                'action' => $action,
-                'icon' => 'fa fa-redo',
-                'name' => 'Recache',
-                'proonly' => true,
-                'tooltip' => $this->utility->translate(
+            ),
+            'recache' => new UtilityAction(
+                'recache',
+                'Recache',
+                'fa fa-redo',
+                $this->utility->translate(
                     "Rebuild the cache for all the pages of the site."
-                )
-            ],
-            ($action = 'bulksettings') => [
-                'action' => $action,
-                'icon' => 'fa fa-sitemap',
-                'name' => 'Bulk Settings',
-                'tooltip' => $this->utility->translate(
+                ),
+                proOnly: true
+            ),
+            'bulksettings' => new UtilityAction(
+                'bulksettings',
+                'Bulk Settings',
+                'fa fa-sitemap',
+                $this->utility->translate(
                     "Opens a modal that provides options to import/export settings, or restore to default values."
                 ),
-                'script' => 'onclick="loadBulkSettingsModal(); return false;"'
-            ],
-            ($action = 'restoreimages') => [
-                'action' => $action,
-                'icon' => 'fa fa-trash-restore',
-                'name' => 'Restore Original Images',
-                'tooltip' => $this->utility->translate(
-                    "If you're not satisfied with the images that were optimized you can restore the original' 
-                    . 'ones by clicking this button if they were not deleted.' 
-                    . 'This will also remove any webp image created from the restored file."
+                script: 'onclick="loadBulkSettingsModal(); return false;"'
+            ),
+            'restoreimages' => new UtilityAction(
+                'restoreimages',
+                'Restore Original Images',
+                'fa fa-trash-restore',
+                $this->utility->translate(
+                    "If you're not satisfied with the images that were optimized you can restore the original "
+                    . 'ones by clicking this button if they were not deleted. '
+                    . 'This will also remove any WebP or AVIF image created from the restored file.'
                 ),
-                'proonly' => true,
-            ],
-            ($action = 'deletebackups') => [
-                'action' => $action,
-                'icon' => 'fa fa-trash',
-                'name' => 'Delete Backup Images',
-                'tooltip' => $this->utility->translate(
-                    "This will permanently delete the images that were backed up.' 
-                    . 'There's no way to undo this so be sure you're satisfied with the ones that were optimized' 
-                    . ' before clicking this button."
+                proOnly: true
+            ),
+            'deletebackups' => new UtilityAction(
+                'deletebackups',
+                'Delete Backup Images',
+                'fa fa-trash',
+                $this->utility->translate(
+                    'This will permanently delete the images that were backed up. They are the originals your '
+                    . 'images are optimized again from; without them, images are optimized again from their '
+                    . "optimized files, which loses a little more quality each time. There's no way to undo this."
                 ),
-                'proonly' => true,
-                'script' => 'onclick="return confirm(\'Are you sure? This cannot be undone!\');"'
-            ]
-
+                proOnly: true,
+                script: 'onclick="return confirm(\'Are you sure? The originals of your images will be deleted. This cannot be undone!\');"'
+            ),
         ];
 
         if (empty($actions)) {
@@ -443,243 +382,275 @@ HTML;
         }
     }
 
-    public function compileUtilityIcons($utilityIcons): array
+    /**
+     * @param array<array-key, UtilityAction> $utilityIcons
+     *
+     * @return list<IconButton>
+     */
+    public function compileUtilityIcons(array $utilityIcons): array
     {
         $icons = [];
-        $i = 0;
 
         foreach ($utilityIcons as $utilityIcon) {
-            $icons[$i]['link'] = $this->paths->adminController($utilityIcon['action']);
-            $icons[$i]['icon'] = $utilityIcon['icon'];
-            $icons[$i]['name'] = $this->utility->translate($utilityIcon['name']);
-            $icons[$i]['id'] = $this->generateIdFromName($utilityIcon['name']);
-            $icons[$i]['tooltip'] = @$utilityIcon['tooltip'] ?: false;
-            $icons[$i]['script'] = @$utilityIcon['script'] ?: '';
-            $icons[$i]['proonly'] = @$utilityIcon['proonly'] ?: false;
-            $icons[$i]['isPro'] = $this->edition->isPro();
-            $icons[$i]['details'] = @$utilityIcon['details'] ?: '';
-            $icons[$i]['class'] = [];
-
-            $i++;
+            $icons[] = new IconButton(
+                id: $this->generateIdFromName($utilityIcon->name),
+                name: $this->utility->translate($utilityIcon->name),
+                icon: $utilityIcon->icon,
+                link: $this->paths->adminController($utilityIcon->action),
+                script: $utilityIcon->script,
+                tooltip: $utilityIcon->tooltip,
+                proOnly: $utilityIcon->proOnly,
+                isPro: $this->edition->isPro(),
+                details: $utilityIcon->details
+            );
         }
 
         return $icons;
     }
 
-    public function getToggleSettings($context = ''): array
+    /**
+     * @param string $context images or css for those features only, or empty for all of them
+     *
+     * @return list<FeatureToggle>
+     */
+    public function getToggleSettings(string $context = ''): array
     {
         $pageCacheTooltip = $this->admin->getPageCacheTooltip()
             . $this->utility->translate('Toggles on/off the Page Cache feature.');
 
         $features = [
-            [
-                'name' => 'Add Image Attributes',
-                'setting' => ($setting = 'img_attributes_enable'),
-                'icon' => 'fa fa-file-code',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'tooltip' => $this->utility->translate(
+            new FeatureToggle(
+                'Add Image Attributes',
+                'img_attributes_enable',
+                'fa fa-file-code',
+                $this->params->isEnabled(Settings::IMG_ATTRIBUTES_ENABLE),
+                tooltip: $this->utility->translate(
                     'Adds \'height\' and/or \'width\' attributes to &lt:img&gt;\'s, if missing, to reduce CLS.'
                 )
-            ],
-            [
-                'name' => 'Lazy Load Images',
-                'setting' => ($setting = 'lazyload_enable'),
-                'icon' => 'fa fa-images',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'tooltip' => $this->utility->translate('Defer images that fall below the fold.')
-            ],
-            [
-                'name'    => 'Load WEBP/AVIF',
-                'setting' => ($setting = 'load_avif_webp_images'),
-                'icon' => 'fa fa-file-image',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'proonly' => true,
-                'tooltip' => $this->utility->translate(
+            ),
+            new FeatureToggle(
+                'Lazy Load Images',
+                'lazyload_enable',
+                'fa fa-images',
+                $this->params->isEnabled(Settings::LAZYLOAD_ENABLE),
+                tooltip: $this->utility->translate('Defer images that fall below the fold.')
+            ),
+            new FeatureToggle(
+                'Load WEBP/AVIF',
+                'load_avif_webp_images',
+                'fa fa-file-image',
+                $this->params->isEnabled(Settings::LOAD_AVIF_WEBP_IMAGES),
+                tooltip: $this->utility->translate(
                     'Loads generated WEBP or AVIF images in place of the original ones.'
                     . 'These images must be generated on the Optimize Image tab first.'
-                )
-            ],
-            [
-                'name' => 'Load Responsive',
-                'setting' => ($setting = 'pro_load_responsive_images'),
-                'icon' => 'fa fa-mobile',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'proonly' => true,
-                'tooltip' => $this->utility->translate(
+                ),
+                proOnly: true
+            ),
+            new FeatureToggle(
+                'Load Responsive',
+                'pro_load_responsive_images',
+                'fa fa-mobile',
+                $this->params->isEnabled(Settings::LOAD_RESPONSIVE_IMAGES),
+                tooltip: $this->utility->translate(
                     'Use responsive images where available.'
                     . 'These images must be generated on the Optimize Image tab first.'
-                )
-            ],
-            [
-                'name' => 'LCP Images',
-                'setting' => ($setting = 'pro_lcp_images_enable'),
-                'icon' => 'fa fa-portrait',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'proonly' => true,
-                'tooltip' => $this->utility->translate(
+                ),
+                proOnly: true
+            ),
+            new FeatureToggle(
+                'LCP Images',
+                'pro_lcp_images_enable',
+                'fa fa-portrait',
+                $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE),
+                tooltip: $this->utility->translate(
                     'Preload LCP images with a high fetch priority.'
                     . 'These images must be added on the Options page to be discovered.'
-                )
-            ],
-            [
-                'name' => 'CDN',
-                'setting' => ($setting = 'cookielessdomain_enable'),
-                'icon' => 'fa fa-network-wired',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'tooltip' => $this->utility->translate(
+                ),
+                proOnly: true
+            ),
+            new FeatureToggle(
+                'CDN',
+                'cookielessdomain_enable',
+                'fa fa-network-wired',
+                $this->params->isEnabled(Settings::COOKIELESSDOMAIN_ENABLE),
+                tooltip: $this->utility->translate(
                     'Loads static assets from a CDN server.'
                     . 'Requires the CDN domain(s) to be configured on the Configuration tab.'
                 )
-            ],
-            [
-                'name' => 'Sprite Generator',
-                'setting' => ($setting = 'csg_enable'),
-                'icon' => 'fa fa-object-group',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'tooltip' => $this->utility->translate('Combines select background images into a sprite.')
-            ],
-            [
-                'name' => 'Optimize CSS Delivery',
-                'setting' => ($setting = 'optimizeCssDelivery_enable'),
-                'icon' => 'fa fa-css3',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'tooltip' => $this->utility->translate('Eliminates CSS render-blocking')
-            ],
-            [
-                'name' => 'Http/2 Push',
-                'setting' => ($setting = 'http2_push_enable'),
-                'icon' => 'fa fa-cloud-upload-alt',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'tooltip' => $this->utility->translate(
-                    'Preloads critical assets using the http/2 protocol to improve LCP.'
-                )
-            ],
-            [
-                'name' => 'Optimize Fonts',
-                'setting' => ($setting = 'pro_optimizeFonts_enable'),
-                'icon' => 'fa fa-fonticons',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'proonly' => true,
-                'tooltip' => $this->utility->translate('Optimizes the loading of fonts, including Google Fonts.')
-            ],
-            [
-                'name' => 'Preconnects',
-                'setting' => ($setting = 'pro_preconnect_domains_enable'),
-                'icon' => 'fa fa-wifi',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'proonly' => true,
-                'tooltip' => $this->utility->translate(
+            ),
+            new FeatureToggle(
+                'Sprite Generator',
+                'csg_enable',
+                'fa fa-object-group',
+                $this->params->isEnabled(Settings::CSG_ENABLE),
+                tooltip: $this->utility->translate('Combines select background images into a sprite.')
+            ),
+            new FeatureToggle(
+                'Optimize CSS Delivery',
+                'optimizeCssDelivery_enable',
+                'fa fa-css3',
+                $this->params->isEnabled(Settings::OPTIMIZE_CSS_DELIVERY_ENABLE),
+                tooltip: $this->utility->translate('Eliminates CSS render-blocking')
+            ),
+            new FeatureToggle(
+                'Http/2 Push',
+                'http2_push_enable',
+                'fa fa-cloud-upload-alt',
+                $this->params->isEnabled(Settings::HTTP2_PUSH_ENABLE),
+                tooltip: $this->utility->translate('Preloads JavaScript modules and the files you choose.')
+            ),
+            new FeatureToggle(
+                'Optimize Fonts',
+                'pro_optimizeFonts_enable',
+                'fa fa-fonticons',
+                $this->params->isEnabled(Settings::OPTIMIZE_FONTS_ENABLE),
+                tooltip: $this->utility->translate('Optimizes the loading of fonts, including Google Fonts.'),
+                proOnly: true
+            ),
+            new FeatureToggle(
+                'Preconnects',
+                'pro_preconnect_domains_enable',
+                'fa fa-wifi',
+                $this->params->isEnabled(Settings::PRECONNECT_DOMAINS_ENABLE),
+                tooltip: $this->utility->translate(
                     'Preconnect external origins to reduce the impact of third-party domains.'
-                )
-            ],
-            [
-                'name' => 'Custom CSS',
-                'setting' => ($setting = 'custom_css_enable'),
-                'icon' => 'fa fa-code',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'tooltip' => $this->utility->translate('Add custom CSS on the Options page.')
-            ],
-            [
-                'name' => 'Page Cache',
-                'setting' => 'integrated_page_cache_enable',
-                'icon' => 'fa fa-archive',
-                'enabled' => $this->cache->isPageCacheEnabled($this->params),
-                'tooltip' => $pageCacheTooltip
-            ]
+                ),
+                proOnly: true
+            ),
+            new FeatureToggle(
+                'Custom CSS',
+                'custom_css_enable',
+                'fa fa-code',
+                $this->params->isEnabled(Settings::CUSTOM_CSS_ENABLE),
+                tooltip: $this->utility->translate('Add custom CSS on the Options page.')
+            ),
+            new FeatureToggle(
+                'Page Cache',
+                'integrated_page_cache_enable',
+                'fa fa-archive',
+                $this->cache->isPageCacheEnabled($this->params),
+                tooltip: $pageCacheTooltip
+            ),
         ];
 
-        if ($context == 'images') {
-            return array_slice($features, 0, 6);
-        } elseif ($context == 'css') {
-            return array_slice($features, 6, 6);
-        } else {
-            return $features;
-        }
+        return match ($context) {
+            'images' => array_slice($features, 0, 6),
+            'css' => array_slice($features, 6, 6),
+            default => $features,
+        };
     }
 
+    /**
+     * @return list<FeatureToggle>
+     */
     public function getCombineFilesEnableSetting(): array
     {
         $nonce = $this->utility->getNonce('combine_files_enable');
+
         return [
-            [
-                'name' => 'Combine Files Enable',
-                'setting' => ($setting = 'combine_files_enable'),
-                'icon' => 'combine_files_enable.png',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'script' => "onclick=\"jchPlatform.toggleCombineFilesEnable('$nonce'); return false;\""
-            ]
+            new FeatureToggle(
+                'Combine Files Enable',
+                'combine_files_enable',
+                'combine_files_enable.png',
+                $this->params->isEnabled(Settings::COMBINE_FILES_ENABLE),
+                script: "onclick=\"jchPlatform.toggleCombineFilesEnable('$nonce'); return false;\""
+            ),
         ];
     }
 
+    /**
+     * @return list<FeatureToggle>
+     */
+    public function getOptimizeEnableSetting(): array
+    {
+        $nonce = $this->utility->getNonce(Settings::OPTIMIZE_ENABLE->value);
+
+        // The dashboard's switch between Production and Development mode, where the setting is the switch
+        return [
+            new FeatureToggle(
+                'Optimize Enable',
+                Settings::OPTIMIZE_ENABLE->value,
+                'fa fa-power-off',
+                $this->params->isEnabled(Settings::OPTIMIZE_ENABLE),
+                script: "onclick=\"jchPlatform.toggleOptimizeEnable('$nonce'); return false;\""
+            ),
+        ];
+    }
+
+    /**
+     * @return list<FeatureToggle>
+     */
     public function getAdvancedToggleSettings(): array
     {
         return [
-            [
-                'name' => 'Reduce Unused CSS',
-                'setting' => ($setting = 'pro_reduce_unused_css'),
-                'icon' => 'fa fa-file-archive',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'proonly' => true,
-                'class' => 'warning',
-                'tooltip' => $this->utility->translate(
+            new FeatureToggle(
+                'Reduce Unused CSS',
+                'pro_reduce_unused_css',
+                'fa fa-file-archive',
+                $this->params->isEnabled(Settings::REDUCE_UNUSED_CSS),
+                tooltip: $this->utility->translate(
                     'Loads only the critical CSS required for rendering the page above the fold until user'
                     . ' interacts with the page. Requires Optimize CSS Delivery to be enabled and may need the CSS'
                     . ' Dynamic Selectors setting to be configured to work properly.'
-                )
-            ],
-            [
-                'name' => 'Reduce Unused JavaScript',
-                'setting' => ($setting = 'pro_reduce_unused_js_enable'),
-                'icon' => 'fa fa-file-export',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'proonly' => true,
-                'class' => 'warning',
-                'tooltip' => $this->utility->translate(
+                ),
+                proOnly: true,
+                class: 'warning'
+            ),
+            new FeatureToggle(
+                'Reduce Unused JavaScript',
+                'pro_reduce_unused_js_enable',
+                'fa fa-file-export',
+                $this->params->isEnabled(Settings::REDUCE_UNUSED_JS_ENABLE),
+                tooltip: $this->utility->translate(
                     'Will defer the loading of JavaScript until the user interacts with the page to improve'
                     . ' performance affected by unused JavaScript. If your site uses JavaScript to perform the initial'
                     . ' render you may need to \'exclude\' these critical JavaScript. These will be bundled together,'
                     . ' preloaded and loaded asynchronously.'
-                )
-            ],
-            [
-                'name' => 'Reduce DOM',
-                'setting' => ($setting = 'pro_reduce_dom'),
-                'icon' => 'fa fa-compress-arrows-alt',
-                'enabled' => $this->params->get(Settings::from($setting)),
-                'proonly' => true,
-                'class' => 'warning',
-                'tooltip' => $this->utility->translate(
+                ),
+                proOnly: true,
+                class: 'warning'
+            ),
+            new FeatureToggle(
+                'Reduce DOM',
+                'pro_reduce_dom',
+                'fa fa-compress-arrows-alt',
+                $this->params->isEnabled(Settings::REDUCE_DOM),
+                tooltip: $this->utility->translate(
                     '\'Defers\' the loading of some HTML block elements to speed up page rendering.'
-                )
-            ],
+                ),
+                proOnly: true,
+                class: 'warning'
+            ),
         ];
     }
 
-    public function compileToggleFeaturesIcons($settings): array
+    /**
+     * @param list<FeatureToggle> $settings
+     *
+     * @return list<IconButton>
+     */
+    public function compileToggleFeaturesIcons(array $settings): array
     {
         $buttons = [];
 
-        for ($i = 0; $i < count($settings); $i++) {
-            //id of figure icon
-            $id = $this->generateIdFromName($settings[$i]['name']);
-            $setting = $settings[$i]['setting'];
-            $nonce = $this->utility->getNonce($setting);
-            //script to run when icon is clicked
-            $script = <<<JS
-onclick="jchPlatform.toggleSetting('{$setting}', '{$id}', '{$nonce}'); return false;"
-JS;
+        foreach ($settings as $setting) {
+            $id = $this->generateIdFromName($setting->name);
+            $nonce = $this->utility->getNonce($setting->setting);
+            $class = $setting->class !== '' ? [$setting->class] : [];
+            $class[] = $setting->enabled ? 'enabled' : 'disabled';
 
-            $buttons[$i]['link'] = '';
-            $buttons[$i]['icon'] = $settings[$i]['icon'];
-            $buttons[$i]['name'] = $this->utility->translate($settings[$i]['name']);
-            $buttons[$i]['id'] = $id;
-            $buttons[$i]['script'] = $settings[$i]['script'] ?? $script;
-            $buttons[$i]['class'] = !empty($settings[$i]['class']) ? [$settings[$i]['class']] : [];
-            $buttons[$i]['class'][] = $settings[$i]['enabled'] ? 'enabled' : 'disabled';
-            $buttons[$i]['proonly'] = !empty($settings[$i]['proonly']);
-            $buttons[$i]['isPro'] = $this->edition->isPro();
-            $buttons[$i]['tooltip'] = @$settings[$i]['tooltip'] ?: false;
-            $buttons[$i]['enabled'] = (bool)$settings[$i]['enabled'];
+            $buttons[] = new IconButton(
+                id: $id,
+                name: $this->utility->translate($setting->name),
+                icon: $setting->icon,
+                script: $setting->script ?? "onclick=\"jchPlatform.toggleSetting('{$setting->setting}', '{$id}', "
+                    . "'{$nonce}'); return false;\"",
+                class: $class,
+                tooltip: $setting->tooltip,
+                proOnly: $setting->proOnly,
+                isPro: $this->edition->isPro(),
+                enabled: $setting->enabled
+            );
         }
 
         return $buttons;

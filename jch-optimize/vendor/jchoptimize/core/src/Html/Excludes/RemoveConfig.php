@@ -13,6 +13,8 @@
 
 namespace JchOptimize\Core\Html\Excludes;
 
+use JchOptimize\Core\TypeCast;
+
 final class RemoveConfig
 {
     /**
@@ -25,11 +27,14 @@ final class RemoveConfig
     ) {
     }
 
+    /**
+     * @param array<array-key, mixed> $raw
+     */
     public static function fromArray(array $raw): self
     {
         return new self(
-            js: $raw['js'] ?? [],
-            css: $raw['css'] ?? []
+            js: TypeCast::toStringList($raw['js'] ?? []),
+            css: TypeCast::toStringList($raw['css'] ?? [])
         );
     }
 }

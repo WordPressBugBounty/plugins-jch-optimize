@@ -16,16 +16,16 @@ defined('_JCH_EXEC') or die('Restricted Access');
 use _JchOptimizeVendor\V91\Slim\Views\PhpRenderer;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\PluginInterface;
-use JchOptimize\Core\SystemUri\SystemUri;
 use JchOptimize\WordPress\Admin\Settings\SettingsPageLayout;
 
 /**
  * @var PathsInterface  $pathsUtils
  * @var PluginInterface $plugin
+ * @var string          $homePageUrl
  */
 
 $modalData = [
-    'baseUrl'          => SystemUri::homePageAbsolute($pathsUtils),
+    'baseUrl'          => $homePageUrl,
     'loadingImageUrl'  => $pathsUtils->mediaUrl() . '/core/images/loader.gif',
     'tableBodyAjaxUrl' => add_query_arg(
         ['action' => 'jch_configure_js_table_body', '_wpnonce' => wp_create_nonce('jch_configure_js_table_body')],
@@ -35,6 +35,7 @@ $modalData = [
         ['action' => 'jch_configure_js_auto_save', '_wpnonce' => wp_create_nonce('jch_configure_js_auto_save')],
         admin_url('admin-ajax.php')
     ),
+    'version'          => (new \JchOptimize\WordPress\Service\Version())->getRelease(),
 ];
 /** @var PhpRenderer $modalRenderer */
 $modalRenderer = clone $this;
@@ -140,7 +141,7 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                             <div>
                                 <div class="jch-config-nav__title"><?= __('Media', 'jch-optimize') ?></div>
                                 <small><?= __(
-                                    'Lazy-load, Add image attributes, Sprite generator',
+                                    'Lazy-load, Load AVIF/WEBP, Load responsive images',
                                     'jch-optimize'
                                 ) ?></small>
                             </div>
@@ -174,6 +175,17 @@ $modalRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/configure_helper');
                                 <div class="jch-config-nav__title"><?= __('Optimize Images', 'jch-optimize') ?></div>
                                 <small><?= __(
                                     'Webp generation, Optimize by page, Optimize by folders',
+                                    'jch-optimize'
+                                ) ?></small>
+                            </div>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#page-experience-tab" data-bs-toggle="tab">
+                            <div>
+                                <div class="jch-config-nav__title"><?= __('Page Experience', 'jch-optimize') ?></div>
+                                <small><?= __(
+                                    'Real user monitoring, Regression alerts',
                                     'jch-optimize'
                                 ) ?></small>
                             </div>

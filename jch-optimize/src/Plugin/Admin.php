@@ -48,6 +48,7 @@ use function esc_url_raw;
 use function get_transient;
 use function plugin_basename;
 use function register_setting;
+use function status_header;
 use function wp_add_inline_script;
 use function wp_create_nonce;
 use function wp_enqueue_script;
@@ -118,7 +119,7 @@ HTML;
             'tools.php',                               // parent
             __('JCH Optimize Page Cache', 'jch-optimize'),      // page title
             __('Page Cache', 'jch-optimize'),      // menu title
-            'jch_clear_page_cache',                    // capability
+            Capabilities::CLEAR_PAGE_CACHE,            // capability
             'jch_optimize_page_cache',                 // slug
             [$this, 'renderPageCacheOnly']
         );
@@ -133,7 +134,7 @@ HTML;
 
         // Show a card on Tools → Available Tools
         add_action('tool_box', function () {
-            if (!current_user_can('jch_clear_page_cache')) {
+            if (!current_user_can(Capabilities::CLEAR_PAGE_CACHE)) {
                 return;
             }
 
@@ -284,17 +285,21 @@ JS;
 
         wp_add_inline_script('jch-platform-wordpress', $imageLoaderJs, 'before');
 
+        // A function of its own, so that a part of the dashboard drawn again after the page's load gets its popovers
+        // too (platform-wordpress.js, on "jch-optimize:dashboard-refreshed")
         $popoverJs = <<<JS
-window.onload = function(){
-	var popoverTriggerList = [].slice.call(document.querySelectorAll('.hasPopover'));
-   		var popoverList = popoverTriggerList.map(function(popoverTriggerEl){
-    		return new bootstrap.Popover(popoverTriggerEl, {
+window.jchInitPopovers = function(root){
+	[].slice.call((root || document).querySelectorAll('.hasPopover')).forEach(function(popoverTriggerEl){
+		bootstrap.Popover.getOrCreateInstance(popoverTriggerEl, {
 			html: true,
 			container: '#jch-bs-admin-ui',
 			placement: 'right',
 			trigger: 'hover focus'
 		});
 	});
+}
+window.onload = function(){
+	window.jchInitPopovers(document);
 }
 JS;
         wp_add_inline_script('jch-bootstrap', $popoverJs);
@@ -410,6 +415,23 @@ JS;
         die();
     }
 
+    /**
+     * The admin-tab-driven step endpoint for an AI-assisted optimization run
+     * (see the core repository's AGENTS.md, "AI-Assisted Optimization Run
+     * Preview") - one `step` per request, never a long-lived connection.
+     */
+    #[NoReturn]
+    public function doAjaxOptimizationRun(): void
+    {
+        check_admin_referer('jch_optimize_optimization_run');
+
+        if (current_user_can('manage_options')) {
+            echo Ajax::getInstance('OptimizationRun')->run();
+        }
+
+        die();
+    }
+
     #[NoReturn]
     public function doAjaxConfigureSettings(): void
     {
@@ -470,6 +492,38 @@ JS;
             $container = ContainerFactory::getInstance();
             $container->get(Input::class)->def('task', 'CfVerifyToken');
             $container->get(ControllerResolver::class)->resolve();
+        }
+
+        die();
+    }
+
+    /**
+     * The Logs tab's data. Logs can hold paths and URLs, and clearing one deletes it, so every request needs the
+     * nonce.
+     */
+    #[NoReturn]
+    public function doAjaxLogs(): void
+    {
+        check_ajax_referer('jch_optimize_logs');
+
+        if (current_user_can('manage_options')) {
+            echo Ajax::getInstance('Logs')->run();
+        } else {
+            status_header(403);
+        }
+
+        die();
+    }
+
+    #[NoReturn]
+    public function doAjaxPageExperience(): void
+    {
+        check_ajax_referer('jch_optimize_page_experience');
+
+        if (current_user_can('manage_options') && (new \JchOptimize\WordPress\Service\Edition())->isPro()) {
+            echo Ajax::getInstance('PageExperience')->run();
+        } else {
+            status_header(403);
         }
 
         die();

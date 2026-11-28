@@ -13,15 +13,11 @@
 
 namespace JchOptimize\Core\Service\Provider;
 
-use _JchOptimizeVendor\V91\Composer\CaBundle\CaBundle;
-use _JchOptimizeVendor\V91\GuzzleHttp\Client;
 use _JchOptimizeVendor\V91\GuzzleHttp\ClientInterface as GuzzleClientInterface;
-use _JchOptimizeVendor\V91\GuzzleHttp\RequestOptions;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
 use _JchOptimizeVendor\V91\Laminas\EventManager\LazyListener;
 use _JchOptimizeVendor\V91\Laminas\EventManager\SharedEventManager;
 use _JchOptimizeVendor\V91\Laminas\EventManager\SharedEventManagerInterface;
@@ -36,6 +32,7 @@ use JchOptimize\Core\Build\VersionInterface;
 use JchOptimize\Core\Cache\CallbackCacheInterface;
 use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Cloudflare\CloudflareApiClient;
+use JchOptimize\Core\Http\HttpClientFactory;
 use JchOptimize\Core\Cloudflare\CloudflareManager;
 use JchOptimize\Core\Cloudflare\CloudflareVerifyService;
 use JchOptimize\Core\Combiner;
@@ -52,6 +49,7 @@ use JchOptimize\Core\Debug\JchProfiler;
 use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Debug\NullProfiler;
 use JchOptimize\Core\FeatureHelpers\DynamicSelectors;
+use JchOptimize\Core\FeatureHelpers\Http2Excludes;
 use JchOptimize\Core\FileUtils;
 use JchOptimize\Core\Html\CacheManager;
 use JchOptimize\Core\Html\CssLayout\CssLayoutPlanner;
@@ -66,7 +64,8 @@ use JchOptimize\Core\ImageAttributes;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Optimize;
 use JchOptimize\Core\OptimizationRequestPolicy;
-use JchOptimize\Core\PageCache\PageCache;
+use JchOptimize\Core\PageCache\PageCacheInvalidator;
+use JchOptimize\Core\PageCache\PageCacheRepository;
 use JchOptimize\Core\Platform\AdminInterface;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\ExcludesInterface;
@@ -103,6 +102,7 @@ class Core implements ServiceProviderInterface
         $container->share(Combiner::class, [$this, 'getCombinerService']);
         $container->share(FileUtils::class, [$this, 'getFileUtilsService']);
         $container->share(Http2Preload::class, [$this, 'getHttp2PreloadService']);
+        $container->share(Http2Excludes::class, [$this, 'getHttp2ExcludesService']);
         $container->share(Optimize::class, [$this, 'getOptimizeService']);
         $container->share(OptimizationRequestPolicy::class, [$this, 'getOptimizationRequestPolicyService']);
         $container->share(Preconnector::class, [$this, 'getPreconnectorService']);
@@ -120,6 +120,7 @@ class Core implements ServiceProviderInterface
         //Vendor
         $container->alias(GuzzleClientInterface::class, ClientInterface::class);
         $container->share(ClientInterface::class, [$this, 'getClientInterfaceService']);
+        $container->share(HttpClientFactory::class, [$this, 'getHttpClientFactoryService']);
         //MVC
         $container->alias(Input::class, 'input')
             ->share('input', [$this, 'getInputService']);
@@ -150,16 +151,6 @@ class Core implements ServiceProviderInterface
         //Set up events management
         /** @var SharedEventManager $sharedEvents */
         $sharedEvents = $container->get(SharedEventManager::class);
-
-        $sharedEvents->attach(
-            HtmlManager::class,
-            'preProcessHtml',
-            new LazyListener([
-                /** @see HtmlManager::addCustomCss() */
-                'listener' => HtmlManager::class,
-                'method' => 'addCustomCss'
-            ], $container)
-        );
 
         $sharedEvents->attach(
             HtmlManager::class,
@@ -211,6 +202,19 @@ class Core implements ServiceProviderInterface
                 'method' => 'injectHeadResources'
             ], $container)
         );
+
+        // Added after the CSS is combined, so it stays a separate style element, and with the
+        // lowest priority, so it is the last thing in the head and overrides what comes before.
+        $sharedEvents->attach(
+            HtmlManager::class,
+            'postProcessHtml',
+            new LazyListener([
+                /** @see HtmlManager::addCustomCss() */
+                'listener' => HtmlManager::class,
+                'method' => 'addCustomCss'
+            ], $container),
+            -1000
+        );
     }
 
     /**
@@ -224,8 +228,7 @@ class Core implements ServiceProviderInterface
             $container->get(Combiner::class),
             $container->get(FilesManager::class),
             $container->get(CallbackCacheInterface::class),
-            $container->get(TaggableInterface::class),
-            $container->get(Http2Preload::class),
+            LaminasCache::getTaggableCache($container),
             $container->get(HtmlProcessor::class),
             $container->get(ImageAttributes::class),
             $container->get(ProfilerInterface::class),
@@ -257,7 +260,6 @@ class Core implements ServiceProviderInterface
             $container->get(HtmlProcessor::class),
             $container->get(FilesManager::class),
             $container->get(Cdn::class),
-            $container->get(Http2Preload::class),
             $container->get(StorageInterface::class),
             $container->get(SharedEventManagerInterface::class),
             $container->get(ProfilerInterface::class),
@@ -312,7 +314,7 @@ class Core implements ServiceProviderInterface
     {
         $combiner = new Combiner(
             $container->get(SettingsRegistry::class),
-            $container->get(ClientInterface::class),
+            $container->get(GuzzleClientInterface::class),
             $container->get(JchProfilerInterface::class)
         );
         $combiner->setContainer($container)
@@ -326,15 +328,22 @@ class Core implements ServiceProviderInterface
         return new FileUtils();
     }
 
+    public function getHttp2ExcludesService(Container $container): Http2Excludes
+    {
+        return new Http2Excludes(
+            $container,
+            $container->get(SettingsRegistry::class),
+            $container->get(Http2Preload::class)
+        );
+    }
+
     public function getHttp2PreloadService(Container $container): Http2Preload
     {
         return (new Http2Preload(
             $container->get(SettingsRegistry::class),
             $container->get(Cdn::class),
-            $container->get(CacheInterface::class),
             $container->get(HooksInterface::class),
-            $container->get(UtilityInterface::class),
-            $container->get(EditionInterface::class)
+            $container->get(UtilityInterface::class)
         ))->setContainer($container);
     }
 
@@ -345,9 +354,7 @@ class Core implements ServiceProviderInterface
             $container->get(HtmlProcessor::class),
             $container->get(CacheManager::class),
             $container->get(HtmlManager::class),
-            $container->get(Http2Preload::class),
-            $container->get(ProfilerInterface::class),
-            $container->get(UtilityInterface::class)
+            $container->get(ProfilerInterface::class)
         );
         $optimize->setContainer($container)
             ->setLogger($container->get(LoggerInterface::class));
@@ -360,7 +367,8 @@ class Core implements ServiceProviderInterface
         $preconnector = new Preconnector(
             $container->get(SettingsRegistry::class),
             $container->get(HtmlProcessor::class),
-            $container->get(EditionInterface::class)
+            $container->get(EditionInterface::class),
+            $container->get(SystemUriResolverInterface::class)
         );
         $preconnector->setLogger($container->get(LoggerInterface::class));
 
@@ -372,7 +380,8 @@ class Core implements ServiceProviderInterface
         return new ImageAttributes(
             $container->get(SettingsRegistry::class),
             $container->get(OriginClassifier::class),
-            $container->get(PathsInterface::class)
+            $container->get(PathsInterface::class),
+            $container->get(SystemUriResolverInterface::class)
         );
     }
 
@@ -423,30 +432,28 @@ class Core implements ServiceProviderInterface
                 $container->get(LoggerInterface::class),
                 $container->get(PathsInterface::class),
             ))->setContainer($container);
-        } catch (Exception) {
+        } catch (Exception $e) {
+            $container->get(LoggerInterface::class)->debug('Sprite generator unavailable: {error}', [
+                'error' => $e->getMessage(),
+            ]);
+
             return null;
         }
     }
 
-    public function getSystemUriResolverService(): SystemUriResolverInterface
+    public function getSystemUriResolverService(Container $container): SystemUriResolverInterface
     {
-        return new SystemUriResolver();
+        return new SystemUriResolver($container->get(PathsInterface::class));
     }
 
     public function getClientInterfaceService(Container $container): GuzzleClientInterface
     {
-        return new Client([
-            'base_uri' => $container->get(SystemUriResolverInterface::class)->currentUri(),
-            RequestOptions::HTTP_ERRORS => false,
-            RequestOptions::VERIFY => CaBundle::getBundledCaBundlePath(),
-            RequestOptions::TIMEOUT => 5,
-            RequestOptions::CONNECT_TIMEOUT => 5,
-            RequestOptions::READ_TIMEOUT => 5,
-            RequestOptions::HEADERS => [
-                'Accept-Encoding' => 'identity',
-                'User-Agent' => $_SERVER['HTTP_USER_AGENT'] ?? '*'
-            ]
-        ]);
+        return $container->get(HttpClientFactory::class)->create();
+    }
+
+    public function getHttpClientFactoryService(Container $container): HttpClientFactory
+    {
+        return new HttpClientFactory($container->get(SystemUriResolverInterface::class)->currentUri());
     }
 
     public function getOptimizationRequestPolicyService(Container $container): OptimizationRequestPolicy
@@ -471,15 +478,19 @@ class Core implements ServiceProviderInterface
 
     public function getCacheMaintainerService(Container $container): CacheMaintainer
     {
-        return new CacheMaintainer(
+        $cacheMaintainer = new CacheMaintainer(
             $container->get(StorageInterface::class),
-            $container->get(TaggableInterface::class),
-            $container->get(PageCache::class),
+            LaminasCache::getTaggableCache($container),
+            $container->get(PageCacheRepository::class),
+            $container->get(PageCacheInvalidator::class),
             $container->get(PathsInterface::class),
             $container->get(CacheInterface::class),
             $container->get(CloudflareManager::class),
             $container->get(SettingsRegistry::class)->getEnum(SettingsSchema::cacheAdapter())
         );
+        $cacheMaintainer->setLogger($container->get(LoggerInterface::class));
+
+        return $cacheMaintainer;
     }
 
     public function getCloudflareManager(Container $container): ?CloudflareManager
@@ -504,7 +515,7 @@ class Core implements ServiceProviderInterface
         }
 
         return new CloudflareApiClient(
-            $container->get(ClientInterface::class)
+            $container->get(GuzzleClientInterface::class)
         );
     }
 
@@ -520,7 +531,7 @@ class Core implements ServiceProviderInterface
         $htmlCrawler = new HtmlCrawler(
             $container->get(SettingsRegistry::class),
             $container,
-            $container->get(ClientInterface::class),
+            $container->get(GuzzleClientInterface::class),
             $container->get(PathsInterface::class),
             $container->get(VersionInterface::class)
         );
@@ -533,7 +544,7 @@ class Core implements ServiceProviderInterface
     {
         return new OriginClassifier(
             $container->get(Cdn::class),
-            $container->get(PathsInterface::class)
+            $container->get(SystemUriResolverInterface::class)
         );
     }
 
@@ -551,6 +562,7 @@ class Core implements ServiceProviderInterface
         return new FileSizeResolver(
             $container->get(PathsInterface::class),
             $container->get(OriginClassifier::class),
+            $container->get(SystemUriResolverInterface::class),
         );
     }
 

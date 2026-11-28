@@ -13,7 +13,7 @@
 
 namespace JchOptimize\Core;
 
-use _JchOptimizeVendor\V91\GuzzleHttp\Client;
+use _JchOptimizeVendor\V91\GuzzleHttp\ClientInterface;
 use _JchOptimizeVendor\V91\GuzzleHttp\Exception\GuzzleException;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Utils;
@@ -21,7 +21,6 @@ use _JchOptimizeVendor\V91\GuzzleHttp\RequestOptions;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Laminas\Stdlib\StringUtils;
-use _JchOptimizeVendor\V91\Psr\Http\Client\ClientInterface;
 use _JchOptimizeVendor\V91\Psr\Http\Message\RequestInterface;
 use _JchOptimizeVendor\V91\Psr\Http\Message\ResponseInterface;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
@@ -40,7 +39,7 @@ use JchOptimize\Core\Html\CacheManager;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\OriginClassifier;
 use JchOptimize\Core\Uri\UriConverter;
 
@@ -52,7 +51,6 @@ use function function_exists;
 use function gethostbynamel;
 use function in_array;
 use function preg_match;
-use function sprintf;
 use function str_ends_with;
 use function strtolower;
 use function trim;
@@ -78,12 +76,13 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
 
     public function __construct(
         private SettingsRegistry $params,
-        private ?Client $http,
+        private ?ClientInterface $http,
         private JchProfilerInterface $profiler
     ) {
     }
 
     /**
+     * @param list<FileInfo> $fileInfosArray
      * @throws Exception
      */
     public function getCssContents(array $fileInfosArray): CacheObject
@@ -95,6 +94,7 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
     }
 
     /**
+     * @param list<FileInfo> $fileInfosArray
      * @throws Exception
      */
     public function getContents(array $fileInfosArray, string $type): CacheObject
@@ -117,16 +117,19 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
     }
 
     /**
+     * @param list<FileInfo> $fileInfosArray
      * @throws Exception
      */
     public function combineFiles(array $fileInfosArray, bool $cacheItems = true): CacheObject
     {
         $cacheObj = new CacheObject();
 
-        /** @var FileInfo $fileInfo */
         foreach ($fileInfosArray as $fileInfo) {
             $url = $fileInfo->display();
-            $truncatedUrl = FileUtils::prepareFileForDisplay(Uri\Utils::uriFor($url));
+            $truncatedUrl = FileUtils::prepareFileForDisplay(
+                Uri\Utils::uriFor($url),
+                $this->getContainer()->get(SystemUriResolverInterface::class)
+            );
 
             $this->profiler->measure(
                 'Combine File - ' . $truncatedUrl,
@@ -174,7 +177,6 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
 
                 if ($fileInfos->getType() == 'js') {
                     $content = $this->addSemiColon($content);
-                    //$content = $this->addTryCatch($content, $fileInfos);
                 }
             }
 
@@ -191,15 +193,20 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
 
     public function getFileContents(FileInfo $fileInfo): string
     {
-        $uri = UriResolver::resolve(SystemUri::documentBaseUri(), $fileInfo->getUri());
+        $systemUri = $this->getContainer()->get(SystemUriResolverInterface::class);
+        $uri = UriResolver::resolve($systemUri->documentBaseUri(), $fileInfo->getUri());
         $paths = $this->getContainer()->get(PathsInterface::class);
-        $filePath = UriConverter::uriToFilePath($uri, $paths);
+        $filePath = UriConverter::uriToFilePath($uri, $paths, $systemUri);
 
         if (file_exists($filePath) && Helper::isStaticFile($filePath)) {
             try {
                 return $this->readStreamFromDisk($filePath);
             } catch (RuntimeException $e) {
-                $this->logger?->debug('Couldn\'t open file: ' . $uri . '; error: ' . $e->getMessage());
+                $this->logger?->debug('Couldn\'t read {url} from disk, so it will be fetched: {error}', [
+                    'url' => (string)$uri,
+                    'path' => $filePath,
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
 
@@ -260,7 +267,7 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
         ];
 
         try {
-            $response = $this->getHttp()->get($uri, $options);
+            $response = $this->getHttp()->request('GET', $uri, $options);
         } catch (GuzzleException $e) {
             throw new FileNotFoundException("/* {$e->getMessage()} */");
         }
@@ -328,10 +335,9 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
     }
 
     /**
-     * @return Client&ClientInterface
      * @throw PropertyNotFoundException
      */
-    public function getHttp(): Client
+    public function getHttp(): ClientInterface
     {
         if ($this->http === null) {
             throw new PropertyNotFoundException('Http Client not set');
@@ -372,6 +378,7 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
         $oCssProcessor->setIsLastKey($this->isLastKey);
         $oCssProcessor->formatCss();
         $oCssProcessor->processAtRules();
+        $oCssProcessor->processFontFallbacks();
         $oCssProcessor->processConditionalAtRules();
         $oCssProcessor->optimizeCssDelivery();
         $oCssProcessor->processUrls();
@@ -398,24 +405,6 @@ class Combiner implements ContainerAwareInterface, LoggerAwareInterface
         return $content;
     }
 
-    private function addTryCatch(string $content, FileInfo $fileInfo): string
-    {
-        if (
-            $this->params->get(Settings::COMBINE_FILES, '0')
-            && $this->params->get(Settings::TRY_CATCH, '1')
-        ) {
-            $content = <<<JS
-try{
-$content
-} catch (e) {
-console.error('Error in {$fileInfo->display()}; Error: ' + e.message);
-}
-JS;
-        }
-
-        return $content;
-    }
-
     private function minifyContent(string $content, FileInfo $fileInfo): string
     {
         $minifySetting = $fileInfo->getType() === 'css' ? Settings::CSS_MINIFY : Settings::JS_MINIFY;
@@ -428,7 +417,11 @@ JS;
                     $fileInfo->getType() == 'css' ? Css::optimize($content) : Js::optimize($content)
                 );
             } catch (Exception $e) {
-                $this->logger?->error(sprintf('Error occurred trying to minify: %s', $url));
+                $this->logger?->error('Minifying {url} failed, so it was combined unminified: {error}', [
+                    'url' => $url,
+                    'error' => $e->getMessage(),
+                    'exception' => $e,
+                ]);
                 $minifiedContent = $content;
             }
 
@@ -463,6 +456,7 @@ JS;
     }
 
     /**
+     * @param list<FileInfo> $fileInfosArray
      * @throws Exception
      */
     public function getJsContents(array $fileInfosArray): CacheObject
@@ -475,6 +469,9 @@ JS;
 
     /**
      * Used when you want to append the contents of files to some that are already combined, into one file
+     *
+     * @param list<string> $ids Ids of the combined files in the cache
+     * @param list<FileInfo> $fileInfosArray
      */
     public function appendFiles(array $ids, array $fileInfosArray, string $type): CacheObject
     {
@@ -490,7 +487,11 @@ JS;
             try {
                 $resultObj->merge($this->combineFiles($fileInfosArray));
             } catch (Exception $e) {
-                $this->logger?->error('Error appending files: ' . $e->getMessage());
+                $this->logger?->error('Combining the {type} files failed: {error}', [
+                    'type' => $type,
+                    'error' => $e->getMessage(),
+                    'exception' => $e,
+                ]);
             }
         }
 
@@ -506,12 +507,9 @@ JS;
         return $resultObj;
     }
 
-    private function handleIdForCombining(mixed $id, string $type): CacheObject
+    private function handleIdForCombining(string $id, string $type): CacheObject
     {
-        $content = Output::getCombinedFile([
-            'f' => $id,
-            'type' => $type
-        ], false);
+        $content = Output::getCombinedFileContents($id) ?? '';
 
         if ($type == 'css') {
             /** @var CssProcessor $cssProcessor */

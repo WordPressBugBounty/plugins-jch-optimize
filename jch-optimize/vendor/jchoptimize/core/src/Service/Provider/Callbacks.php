@@ -35,7 +35,6 @@ use JchOptimize\Core\Html\JsLayout\JsLayoutPlanner;
 use JchOptimize\Core\Platform\ExcludesInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Build\EditionInterface;
-use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function defined;
@@ -87,8 +86,7 @@ class Callbacks implements ServiceProviderInterface
         return new LazyLoad(
             $container,
             $container->get(SettingsRegistry::class),
-            $container->get(Http2Preload::class)
-            , $container->get(EditionInterface::class)
+            $container->get(EditionInterface::class)
         );
     }
 
@@ -110,7 +108,6 @@ class Callbacks implements ServiceProviderInterface
             $container,
             $container->get(SettingsRegistry::class),
             $container->get(Cdn::class),
-            $container->get(Http2Preload::class),
             $container->get(UtilityInterface::class)
             , $container->get(EditionInterface::class)
         );

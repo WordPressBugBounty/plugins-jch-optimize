@@ -34,6 +34,9 @@ class JavaScriptConfigureHelper extends CombineJsCss
         parent::__construct($container, $params, $filesManager, $htmlProcessor, $platformExcludes);
     }
 
+    /**
+     * @return list<Script>
+     */
     public function getScripts(): array
     {
         $plan = $this->planner->plan($this->filesManager->jsTimeLine);

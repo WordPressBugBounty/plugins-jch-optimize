@@ -35,6 +35,9 @@ class Preload
 
     private ?string $onload = null;
 
+    /**
+     * @param array<string, string> $attributes Attributes of the link besides href and as, such as media
+     */
     public function __construct(
         private UriInterface|GlobalUriInterface $href,
         private string $as,
@@ -44,6 +47,9 @@ class Preload
         $this->setCrossoriginForFonts();
     }
 
+    /**
+     * @param array<string, string> $attributes
+     */
     private function assignAttributes(array $attributes): void
     {
         if (isset($attributes['fetchpriority']) && $attributes['fetchpriority'] !== 'auto') {
@@ -78,8 +84,7 @@ class Preload
     {
         return $this->imagesizes === null
             && $this->imagesrcset === null
-            && $this->media === null
-            && $this->href !== null;
+            && $this->media === null;
     }
 
     private function setCrossoriginForFonts(): void
@@ -122,7 +127,25 @@ class Preload
             $link->$method($value);
         }
 
-        return $link->render();
+        return $link->render() . $this->renderNoscriptStylesheet();
+    }
+
+    /**
+     * A stylesheet that its onload handler applies is linked again in <noscript>, for browsers without JavaScript.
+     */
+    private function renderNoscriptStylesheet(): string
+    {
+        if (!$this->isExternalFontCss()) {
+            return '';
+        }
+
+        $link = HtmlElementBuilder::link()->rel('stylesheet')->href($this->href);
+
+        if (!empty($this->media)) {
+            $link->media($this->media);
+        }
+
+        return '<noscript>' . $link->render() . '</noscript>';
     }
 
     public function getPriorityTier(): int

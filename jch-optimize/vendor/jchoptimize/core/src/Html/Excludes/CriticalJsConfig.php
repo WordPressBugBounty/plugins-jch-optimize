@@ -13,6 +13,8 @@
 
 namespace JchOptimize\Core\Html\Excludes;
 
+use JchOptimize\Core\TypeCast;
+
 final class CriticalJsConfig
 {
     /**
@@ -25,11 +27,14 @@ final class CriticalJsConfig
     ) {
     }
 
+    /**
+     * @param array<array-key, mixed> $raw
+     */
     public static function fromArray(array $raw): self
     {
         return new self(
-            urls: $raw['js'] ?? [],
-            scripts: $raw['script'] ?? []
+            urls: TypeCast::toStringList($raw['js'] ?? []),
+            scripts: TypeCast::toStringList($raw['script'] ?? [])
         );
     }
 }

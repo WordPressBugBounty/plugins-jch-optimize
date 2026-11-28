@@ -25,26 +25,10 @@ class Plugin implements PluginInterface
 {
     protected static ?string $plugin = null;
 
-    public function getPluginId(): void
-    {
-    }
-
-    public function getPlugin(): void
-    {
-    }
-
     public function saveSettings(SettingsRegistry $params): void
     {
         $options = $params->toArray();
 
         update_option('jch-optimize_settings', $options);
-    }
-
-    public function getPluginParams(): SettingsRegistry
-    {
-        /** @var array $options */
-        $options = get_option('jch-optimize_settings');
-
-        return new SettingsRegistry($options);
     }
 }

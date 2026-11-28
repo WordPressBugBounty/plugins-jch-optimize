@@ -28,10 +28,7 @@ class Browser
      */
     protected static array $instances = [];
 
-    /**
-     * @var object{browser: string, browserVersion: string, os: string}
-     */
-    protected object $oClient;
+    protected UserAgent $oClient;
 
     public function __construct(UtilityInterface $utility, string $userAgent)
     {
@@ -40,7 +37,7 @@ class Browser
 
     public static function getInstance(UtilityInterface $utility, string $userAgent = ''): Browser
     {
-        if ($userAgent == '' && isset($_SERVER['HTTP_USER_AGENT'])) {
+        if ($userAgent == '' && isset($_SERVER['HTTP_USER_AGENT']) && is_string($_SERVER['HTTP_USER_AGENT'])) {
             $userAgent = trim($_SERVER['HTTP_USER_AGENT']);
         }
 
@@ -55,11 +52,11 @@ class Browser
 
     public function getBrowser(): string
     {
-        return $this->oClient->browser ?? '';
+        return $this->oClient->browser;
     }
 
     public function getVersion(): string
     {
-        return $this->oClient->browserVersion ?? '';
+        return $this->oClient->browserVersion;
     }
 }

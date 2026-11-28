@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Admin\Ajax;
 
+use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
@@ -50,11 +51,15 @@ abstract class Ajax implements ContainerAwareInterface, LoggerAwareInterface
 
     protected SettingsRegistry $params;
 
-    protected function __construct()
+    /**
+     * @param Container|null $container Reuse this container (and its settings) instead of creating one,
+     *     e.g. for an unattended run whose settings were overridden from the command line.
+     */
+    protected function __construct(?Container $container = null)
     {
         Optimize::setPcreLimits();
 
-        $this->container = ContainerFactory::create();
+        $this->container = $container ?? ContainerFactory::create();
 
         // PHP messages would break the JSON responses. They are still logged.
         @ini_set('display_errors', '0');

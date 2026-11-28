@@ -31,6 +31,9 @@ class Parser
         throwExceptionOnPregError as baseThrowExceptionOnPregError;
     }
 
+    /**
+     * @var list<CssSearchObject>
+     */
     protected array $cssSearchObject = [];
 
     protected bool $onlyMatchAtRules = false;
@@ -64,6 +67,10 @@ class Parser
         );
 
         self::throwExceptionOnPregError();
+
+        if ($sProcessedCss === null) {
+            throw new PregErrorException('Unknown error processing regex');
+        }
 
         return $sProcessedCss;
     }
@@ -101,7 +108,6 @@ class Parser
     {
         $criteriaMatchesArray = [];
 
-        /** @var CssSearchObject $searchObject */
         foreach ($this->cssSearchObject as $searchObject) {
             $criteria = $this->compileCriteria($searchObject);
             $match = $searchObject->getCssMatch();
@@ -145,6 +151,9 @@ class Parser
         return $searchCriteria;
     }
 
+    /**
+     * @param string|array<string, string> $cssRuleCriterion
+     */
     private function processCssRuleCriteria(string|array $cssRuleCriterion): string
     {
         $selectors = self::cssSelectorListToken();
@@ -161,6 +170,9 @@ class Parser
         return "(?={$selectors}{(?>[^}/{$st}]++|{$bc}|[{$st}/])*?{$criterion})";
     }
 
+    /**
+     * @param string|array<string, string> $atRuleCriterion
+     */
     private function processAtRuleCriteria(string|array $atRuleCriterion): string
     {
         $bc = self::blockCommentToken();

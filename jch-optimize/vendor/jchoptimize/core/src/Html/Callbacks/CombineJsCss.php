@@ -26,10 +26,13 @@ use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Platform\ExcludesInterface;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 use function array_map;
 use function array_merge;
 use function defined;
+use function is_array;
+use function is_string;
 use function stripslashes;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -68,7 +71,6 @@ class CombineJsCss extends AbstractCallback
      */
     private function setupExcludes(): void
     {
-        $aExcludes = [];
         $params = $this->params;
 
         //These parameters will be excluded while preserving execution order
@@ -80,45 +82,51 @@ class CombineJsCss extends AbstractCallback
         $aExcludeScript_peo = $params->getArray(Settings::EXCLUDE_SCRIPTS_PEO);
         $aExcludeStyle_peo = $params->getArray(Settings::EXCLUDE_STYLES);
 
-        $aExcludeScript_peo = array_map(function ($script) {
-            if (isset($script['script'])) {
+        $aExcludeScript_peo = array_map(static function (mixed $script): mixed {
+            if (is_array($script) && is_string($script['script'] ?? null)) {
                 $script['script'] = stripslashes($script['script']);
             }
 
             return $script;
         }, $aExcludeScript_peo);
 
-        $aExcludes['excludes_peo']['js'] = array_merge($aExcludeJs_peo, $aExJsComp, [
-            ['url' => '.com/maps/api/js'],
-            ['url' => '.com/jsapi'],
-            ['url' => '.com/uds'],
-            ['url' => 'typekit.net'],
-            ['url' => 'cdn.ampproject.org'],
-            ['url' => 'googleadservices.com/pagead/conversion']
-        ], $this->platformExcludes->head('js'));
-        $aExcludes['excludes_peo']['css'] = array_merge(
-            $aExcludeCss_peo,
-            $aExCssComp,
-            $this->platformExcludes->head('css')
-        );
-        $aExcludes['excludes_peo']['js_script'] = $aExcludeScript_peo;
-        $aExcludes['excludes_peo']['css_script'] = $aExcludeStyle_peo;
-
-        $aExcludes['critical_js']['js'] = array_merge(
-            $params->getArray(Settings::CRITICAL_JS),
-            $params->getArray(Settings::CRITICAL_MODULES),
-            $params->getArray(Settings::CRITICAL_JS_CONFIGURE_HELPER_ITEMS),
-            $params->getArray(Settings::CRITICAL_MODULES_CONFIGURE_HELPER)
-        );
-        $aExcludes['critical_js']['script'] = array_merge(
-            $params->getArray(Settings::CRITICAL_SCRIPTS),
-            $params->getArray(Settings::CRITICAL_MODULES_SCRIPTS),
-            $params->getArray(Settings::CRITICAL_SCRIPTS_CONFIGURE_HELPER),
-            $params->getArray(Settings::CRITICAL_MODULES_SCRIPTS_CONFIGURE_HELPER)
-        );
-
-        $aExcludes['remove']['js'] = $params->getArray(Settings::REMOVE_JS);
-        $aExcludes['remove']['css'] = $params->getArray(Settings::REMOVE_CSS);
+        $aExcludes = [
+            'excludes_peo' => [
+                'js' => array_merge($aExcludeJs_peo, $aExJsComp, [
+                    ['url' => '.com/maps/api/js'],
+                    ['url' => '.com/jsapi'],
+                    ['url' => '.com/uds'],
+                    ['url' => 'typekit.net'],
+                    ['url' => 'cdn.ampproject.org'],
+                    ['url' => 'googleadservices.com/pagead/conversion']
+                ], $this->platformExcludes->head('js')),
+                'css' => array_merge(
+                    $aExcludeCss_peo,
+                    $aExCssComp,
+                    $this->platformExcludes->head('css')
+                ),
+                'js_script' => $aExcludeScript_peo,
+                'css_script' => $aExcludeStyle_peo,
+            ],
+            'critical_js' => [
+                'js' => array_merge(
+                    $params->getArray(Settings::CRITICAL_JS),
+                    $params->getArray(Settings::CRITICAL_MODULES),
+                    $params->getArray(Settings::CRITICAL_JS_CONFIGURE_HELPER_ITEMS),
+                    $params->getArray(Settings::CRITICAL_MODULES_CONFIGURE_HELPER)
+                ),
+                'script' => array_merge(
+                    $params->getArray(Settings::CRITICAL_SCRIPTS),
+                    $params->getArray(Settings::CRITICAL_MODULES_SCRIPTS),
+                    $params->getArray(Settings::CRITICAL_SCRIPTS_CONFIGURE_HELPER),
+                    $params->getArray(Settings::CRITICAL_MODULES_SCRIPTS_CONFIGURE_HELPER)
+                ),
+            ],
+            'remove' => [
+                'js' => $params->getArray(Settings::REMOVE_JS),
+                'css' => $params->getArray(Settings::REMOVE_CSS),
+            ],
+        ];
 
         $this->excludes['head'] = SectionExcludes::fromArray($aExcludes);
 
@@ -147,38 +155,33 @@ class CombineJsCss extends AbstractCallback
     }
 
     /**
-     * Generates regex for excluding components set in plugin params
+     * The excluded extensions as folders, so an extension's name doesn't match another's that starts with it
      *
-     * @param $excludedComParams
+     * @param array<array-key, mixed> $excludedComParams Names, or rows with the name under url
      *
-     * @return array
+     * @return array<array-key, mixed>
      */
-    private function getExComp($excludedComParams): array
+    private function getExComp(array $excludedComParams): array
     {
-        $components = $excludedComParams;
-        $excludedComponents = [];
+        return array_map(static function (mixed $value): mixed {
+            if (is_array($value) && is_string($value['url'] ?? null)) {
+                $value['url'] = Helper::appendTrailingSlash($value['url']);
+            } elseif (is_string($value)) {
+                $value = Helper::appendTrailingSlash($value);
+            }
 
-        if (!empty($components)) {
-            $excludedComponents = array_map(function ($value) {
-                if (isset($value['url'])) {
-                    $value['url'] = Helper::appendTrailingSlash($value['url']);
-                } else {
-                    $value = Helper::appendTrailingSlash($value);
-                }
-
-                return $value;
-            }, $components);
-        }
-
-        return $excludedComponents;
+            return $value;
+        }, $excludedComParams);
     }
 
     protected function internalProcessMatches(HtmlElementInterface $element): string
     {
+        $systemUri = $this->getContainer()->get(SystemUriResolverInterface::class);
+
         if ($element instanceof Script && $element->hasAttribute('src')) {
             $src = $element->getSrc();
 
-            if ($src === '' || ($src instanceof UriInterface && Helper::uriInvalid($src))) {
+            if ($src === '' || ($src instanceof UriInterface && Helper::uriInvalid($src, $systemUri))) {
                 return '';
             }
 
@@ -190,7 +193,7 @@ class CombineJsCss extends AbstractCallback
         if ($element instanceof Link && $element->hasAttribute('href')) {
             $href = $element->getHref();
 
-            if ($href === '' || ($href instanceof UriInterface && Helper::uriInvalid($href))) {
+            if ($href === '' || ($href instanceof UriInterface && Helper::uriInvalid($href, $systemUri))) {
                 return '';
             }
 
@@ -203,7 +206,7 @@ class CombineJsCss extends AbstractCallback
         //Remove js files
         if (
             $element instanceof Script && $element->hasAttribute('src')
-            && Helper::findExcludes($sectionExcludes->remove->js, $element->getSrc())
+            && Helper::findExcludes($sectionExcludes->remove->js, $element->attributeString('src'))
         ) {
             return '';
         }
@@ -211,7 +214,7 @@ class CombineJsCss extends AbstractCallback
         //Remove css files
         if (
             $element instanceof Link
-            && Helper::findExcludes($sectionExcludes->remove->css, $element->getHref())
+            && Helper::findExcludes($sectionExcludes->remove->css, $element->attributeString('href'))
         ) {
             return '';
         }

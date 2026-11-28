@@ -19,7 +19,17 @@ interface JchProfilerInterface
 
     public function stop(): void;
 
+    /**
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
     public function profile(string $name, callable $fn): mixed;
 
+    /**
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
     public function measure(string $name, callable $fn): mixed;
 }

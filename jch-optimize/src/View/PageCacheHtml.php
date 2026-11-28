@@ -98,9 +98,9 @@ class PageCacheHtml extends View
         $this->addData('filterAdapterSelectHtml', $filterAdapterSelectHtml);
 
         if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
-            //Generate HTML for filter HTTP Request
+            //Generate HTML for filter Static File
             $filterHttpRequestOptions = [
-                ''    => '- Filter by HTTP Request -',
+                ''    => '- Filter by Static File -',
                 'yes' => 'Yes',
                 'no'  => 'No'
             ];

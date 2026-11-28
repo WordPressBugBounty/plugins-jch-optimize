@@ -14,7 +14,6 @@
 namespace JchOptimize\Core\SystemUri;
 
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
-use JchOptimize\Core\Platform\PathsInterface;
 
 use function defined;
 
@@ -32,7 +31,15 @@ interface SystemUriResolverInterface
 
     public function currentBasePath(): string;
 
-    public function homePageAbsolute(PathsInterface $pathsUtils): string;
+    public function homePageAbsolute(): string;
 
-    public function homePagePathReference(PathsInterface $pathsUtils): string;
+    public function homePagePathReference(): string;
+
+    /**
+     * The URI that relative references in the HTML being optimized resolve against, as the browser resolves them:
+     * its <base href> if it has one, otherwise the current page
+     */
+    public function documentBaseUri(): UriInterface;
+
+    public function setDocumentBaseUri(?UriInterface $uri): void;
 }

@@ -16,7 +16,7 @@ namespace JchOptimize\Core\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use InvalidArgumentException;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 final class Origin
 {
@@ -31,9 +31,9 @@ final class Origin
         $this->port = $port;
     }
 
-    public static function fromUri(UriInterface $uri): self
+    public static function fromUri(UriInterface $uri, SystemUriResolverInterface $systemUri): self
     {
-        $uri = UriResolver::resolve(SystemUri::documentBaseUri(), $uri);
+        $uri = UriResolver::resolve($systemUri->documentBaseUri(), $uri);
         $scheme = strtolower($uri->getScheme());
         $host = strtolower($uri->getHost());
 

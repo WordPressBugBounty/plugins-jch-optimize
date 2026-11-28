@@ -38,6 +38,9 @@ class PageCacheKeyFactory
     ) {
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function create(UriInterface $currentUri): string
     {
         if (!in_array($currentUri->getScheme(), ['http', 'https'], true)

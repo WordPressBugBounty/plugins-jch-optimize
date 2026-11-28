@@ -22,17 +22,15 @@ use JchOptimize\Core\Css\Components\CssRule;
 use JchOptimize\Core\Css\Components\CssUrl;
 use JchOptimize\Core\Css\CssComponents;
 use JchOptimize\Core\Css\ModifyCssUrlsProcessor;
-use JchOptimize\Core\Css\ModifyCssUrlsTrait;
 use JchOptimize\Core\FeatureHelpers\AvifWebp;
 use JchOptimize\Core\FeatureHelpers\LazyLoadExtended;
 use JchOptimize\Core\FeatureHelpers\LCPImages;
 use JchOptimize\Core\FeatureHelpers\ResponsiveImages;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Build\EditionInterface;
-use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\OriginClassifier;
 
 use function defined;
@@ -44,8 +42,6 @@ defined('_JCH_EXEC') or die('Restricted access');
 
 class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
 {
-    use ModifyCssUrlsTrait;
-
     private string $context = 'css-rule';
 
     private bool $handlingCriticalCss = false;
@@ -54,7 +50,6 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
         Container $container,
         SettingsRegistry $params,
         private Cdn $cdn,
-        private Http2Preload $http2Preload,
         private UtilityInterface $utility,
         private EditionInterface $edition
     ) {
@@ -129,8 +124,6 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
             $imageUri = $this->applyFeatureHelpers($imageUri);
         }
 
-        $this->addHttpPreloadsToCacheObject($imageUri);
-
         return $imageUri;
     }
 
@@ -138,7 +131,10 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
     {
         //Get the url of the file that contained the CSS
         $cssFileUri = $this->getCssInfo()->hasUri() ? $this->getCssInfo()->getUri() : new Uri();
-        $cssFileUri = UriResolver::resolve(SystemUri::documentBaseUri(), $cssFileUri);
+        $cssFileUri = UriResolver::resolve(
+            $this->getContainer()->get(SystemUriResolverInterface::class)->documentBaseUri(),
+            $cssFileUri
+        );
 
         return UriResolver::resolve($cssFileUri, $originalUri);
     }
@@ -202,7 +198,7 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
         return $imageUri;
     }
 
-    private function lazyLoadCssRule(CssRule $cssRule, &$lazyLoaded = false): void
+    private function lazyLoadCssRule(CssRule $cssRule, bool &$lazyLoaded = false): void
     {
         if (
             $this->edition->isPro() && $this->params->isEnabled(Settings::LAZYLOAD_ENABLE)
@@ -225,35 +221,6 @@ class CorrectUrls extends AbstractCallback implements ModifyCssUrlsProcessor
         return [
             CssRule::class
         ];
-    }
-
-    public function addHttpPreloadsToCacheObject(UriInterface $imageUri): void
-    {
-        if (
-            $this->params->isEnabled(Settings::HTTP2_PUSH_ENABLE)
-            && $this->handlingCriticalCss
-        ) {
-            $fileType = match ($this->context) {
-                'font-face' => 'font',
-                'import' => 'css',
-                default => 'image'
-            };
-
-            $cacheItems = [
-                [
-                    'src' => $imageUri,
-                    'as' => $fileType
-                ]
-            ];
-            if ($this->edition->isPro() && $this->params->isEnabled(Settings::LOAD_RESPONSIVE_IMAGES) && $fileType == 'image') {
-                $cacheItems = $this->getContainer()->get(ResponsiveImages::class)
-                    /** @see ResponsiveImages::mergeResponsiveImageCacheItems() */
-                    ->mergeResponsiveImageCacheItems($cacheItems);
-            }
-            foreach ($cacheItems as $cacheItem) {
-                $this->cacheObject->addHttp2Preloads($cacheItem);
-            }
-        }
     }
 
     public function postProcessCssRule(CssRule $cssComponent): void

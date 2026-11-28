@@ -13,19 +13,35 @@
 
 namespace JchOptimize\WordPress\Platform;
 
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use JchOptimize\Core\Platform\HooksInterface;
 use SplObjectStorage;
 
 use function apply_filters;
+use function do_action;
 
-class Hooks implements HooksInterface
+class Hooks implements HooksInterface, LoggerAwareInterface
 {
+    use LoggerAwareTrait;
+
     /**
      * @inheritDoc
      */
     public function onPageCacheSetCaching(): bool
     {
-        return apply_filters('jch_optimize_page_cache_set_caching', true);
+        if (apply_filters('jch_optimize_page_cache_set_caching', true)) {
+            return true;
+        }
+
+        // The filter's result doesn't say which callback returned false, so they're all named for the page cache's
+        // own log entry
+        $this->logger?->debug(
+            'Plugins that can switch off the page cache with jch_optimize_page_cache_set_caching: {listeners}',
+            ['listeners' => HookCallbacks::names('jch_optimize_page_cache_set_caching')]
+        );
+
+        return false;
     }
 
     /**
@@ -36,14 +52,20 @@ class Hooks implements HooksInterface
         return apply_filters('jch_optimize_get_page_cache_id', $parts);
     }
 
+    /**
+     * @inheritDoc
+     */
     public function onUserPostForm(): void
     {
-        // TODO: Implement onUserPostForm() method.
+        do_action('jch_optimize_user_post_form');
     }
 
+    /**
+     * @inheritDoc
+     */
     public function onUserPostFormDeleteCookie(): void
     {
-        // TODO: Implement onUserPostFormDeleteCookie() method.
+        do_action('jch_optimize_user_post_form_delete_cookie');
     }
 
     /**

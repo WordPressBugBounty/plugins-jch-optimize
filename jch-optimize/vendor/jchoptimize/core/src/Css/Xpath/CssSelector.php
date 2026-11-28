@@ -31,6 +31,9 @@ class CssSelector extends XpathCssSelector
             || $this->descendant !== null;
     }
 
+    /**
+     * @param list<string> $pseudoClasses Names of the pseudo-classes
+     */
     public function hasPseudoClass(array $pseudoClasses): bool
     {
         foreach ($this->getPseudoClasses() as $pseudoSelector) {

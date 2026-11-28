@@ -12,10 +12,10 @@
  */
 
 /**
- * @var $loadingImageUrl
- * @var $baseUrl
- * @var $tableBodyAjaxUrl
- * @var $autoSaveAjaxUrl
+ * @var string $loadingImageUrl
+ * @var string $baseUrl
+ * @var string $tableBodyAjaxUrl
+ * @var string $autoSaveAjaxUrl
  * @var string $version
  */
 ?>

@@ -32,6 +32,7 @@ use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\TypeCast;
 
 use function defined;
 use function fileperms;
@@ -70,12 +71,9 @@ class LaminasCacheServices implements ServiceProviderInterface
         );
     }
 
-    public function getAdapterPluginManagerService(Container $container): PluginManagerInterface
+    public function getAdapterPluginManagerService(Container $container): AdapterPluginManager
     {
-        return new AdapterPluginManager(
-            $container,
-            $container->get('config')['dependencies']
-        );
+        return new AdapterPluginManager($container, self::dependencies());
     }
 
     public function getStoragePluginFactoryService(Container $container): StoragePluginFactoryInterface
@@ -83,14 +81,16 @@ class LaminasCacheServices implements ServiceProviderInterface
         return new StoragePluginFactory($container->get(PluginManager::class));
     }
 
-    public function getPluginManagerService(Container $container): PluginManagerInterface
+    public function getPluginManagerService(Container $container): PluginManager
     {
-        return new PluginManager(
-            $container,
-            $container->get('config')['dependencies']
-        );
+        return new PluginManager($container, self::dependencies());
     }
 
+    /**
+     * The configuration of Laminas cache
+     *
+     * @return array<string, mixed>
+     */
     public function getConfigurationService(Container $container): array
     {
         $dirPermission = octdec(substr(sprintf('%o', fileperms(__DIR__)), -4)) ?: 0755;
@@ -107,7 +107,7 @@ class LaminasCacheServices implements ServiceProviderInterface
         $paths = $container->get(PathsInterface::class);
         $logger = $container->get(LoggerInterface::class);
 
-        $redisServerHost = trim((string) $params->get(Settings::REDIS_SERVER_HOST, '127.0.0.1'));
+        $redisServerHost = trim(TypeCast::toString($params->get(Settings::REDIS_SERVER_HOST, '127.0.0.1')));
 
         if (str_starts_with($redisServerHost, 'unix://')) {
             $redisServerHost = substr($redisServerHost, 7);
@@ -119,7 +119,7 @@ class LaminasCacheServices implements ServiceProviderInterface
         } else {
             $redisServer = [
                 'host' => $redisServerHost,
-                'port' => (int)$params->get(Settings::REDIS_SERVER_PORT, 6379)
+                'port' => TypeCast::toInt($params->get(Settings::REDIS_SERVER_PORT, 6379))
             ];
         }
 
@@ -152,11 +152,9 @@ class LaminasCacheServices implements ServiceProviderInterface
                          'name' => 'memcached',
                          'options' => [
                      'servers' => [
-                         [ (string)$params->get(
-                             Settings::MEMCACHED_SERVER_HOST,
-                             '127.0.0.1'
-                         ),
-                           (int)$params->get(Settings::MEMCACHED_SERVER_PORT, 11211)
+                         [
+                             TypeCast::toString($params->get(Settings::MEMCACHED_SERVER_HOST, '127.0.0.1')),
+                             TypeCast::toInt($params->get(Settings::MEMCACHED_SERVER_PORT, 11211))
                          ]
                      ]
                          ],
@@ -189,8 +187,8 @@ class LaminasCacheServices implements ServiceProviderInterface
                      'name' => 'redis',
                      'options' => [
                          'server' => $redisServer,
-                         'password' => (string)$params->get(Settings::REDIS_SERVER_PASSWORD, ''),
-                         'database' => (int)$params->get(Settings::REDIS_SERVER_DATABASE, 0)
+                         'password' => TypeCast::toString($params->get(Settings::REDIS_SERVER_PASSWORD, '')),
+                         'database' => TypeCast::toInt($params->get(Settings::REDIS_SERVER_DATABASE, 0))
                      ],
                      'plugins' => [
                          [
@@ -221,22 +219,32 @@ class LaminasCacheServices implements ServiceProviderInterface
                  ]
 
             ],
-            'dependencies' => [
-                'factories' => [
-                    Filesystem::class => InvokableFactory::class,
-                    Memcached::class => InvokableFactory::class,
-                    Apcu::class => InvokableFactory::class,
-                    Redis::class => InvokableFactory::class,
-                    BlackHole::class => InvokableFactory::class
-                ],
-                'aliases' => [
-                    'filesystem' => Filesystem::class,
-                    'memcached' => Memcached::class,
-                    'apcu' => Apcu::class,
-                    'redis' => Redis::class,
-                    'blackhole' => BlackHole::class
-                ],
-            ]
+            'dependencies' => self::dependencies(),
+        ];
+    }
+
+    /**
+     * The storage adapters, for the plugin managers
+     *
+     * @return array{factories: array<string, class-string<InvokableFactory>>, aliases: array<string, string>}
+     */
+    private static function dependencies(): array
+    {
+        return [
+            'factories' => [
+                Filesystem::class => InvokableFactory::class,
+                Memcached::class => InvokableFactory::class,
+                Apcu::class => InvokableFactory::class,
+                Redis::class => InvokableFactory::class,
+                BlackHole::class => InvokableFactory::class
+            ],
+            'aliases' => [
+                'filesystem' => Filesystem::class,
+                'memcached' => Memcached::class,
+                'apcu' => Apcu::class,
+                'redis' => Redis::class,
+                'blackhole' => BlackHole::class
+            ],
         ];
     }
 }

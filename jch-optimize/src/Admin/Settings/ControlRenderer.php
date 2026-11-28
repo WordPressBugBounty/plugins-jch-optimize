@@ -448,6 +448,36 @@ class ControlRenderer
         <?php
     }
 
+    /**
+     * The mobile and tablet widths of Responsive image widths, saved as one setting ({"mobile": .., "tablet": ..}), as
+     * Joomla saves its subform
+     *
+     * @param array<array-key, mixed>|string $activeValue
+     */
+    public static function widths(string $settingName, array|string $activeValue): void
+    {
+        [$mobile, $tablet] = ResponsiveImages::normalizeImageWidths($activeValue);
+        $fields = [
+            'mobile' => [__('Mobile', 'jch-optimize'), $mobile],
+            'tablet' => [__('Tablet', 'jch-optimize'), $tablet],
+        ];
+        ?>
+        <div class="d-flex flex-wrap gap-4">
+            <?php foreach ($fields as $key => [$label, $value]) : ?>
+                <div>
+                    <label class="form-label mb-1" for="jch-optimize_settings_<?= $settingName; ?>_<?= $key; ?>">
+                        <?= htmlspecialchars($label); ?>
+                    </label>
+                    <input type="number" min="1" step="1"
+                           id="jch-optimize_settings_<?= $settingName; ?>_<?= $key; ?>"
+                           name="<?= "jch-optimize_settings[{$settingName}][{$key}]"; ?>"
+                           value="<?php esc_attr_e($value); ?>" class="form-control" style="width: 7rem;">
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <?php
+    }
+
     public static function hidden(string $settingName, string $activeValue): void
     {
         ?>
@@ -536,12 +566,17 @@ class ControlRenderer
         <?php
     }
 
+    /**
+     * The value goes straight between the tags: white space around it in the template would become part of the value,
+     * and grow with every save (about 144 spaces had built up on one site's custom CSS). Whatever had built up is
+     * trimmed here, so the next save stores the value without it. Escaped, so CSS containing "</textarea>" can't
+     * break out of the form.
+     */
     public static function textarea(string $settingName, $activeValues): void
     {
+        $value = trim(is_scalar($activeValues) ? (string)$activeValues : '');
         ?>
-        <textarea name="<?= "jch-optimize_settings[{$settingName}]"; ?>" cols="35" rows="3" class="form-control">
-        <?= $activeValues ?>
-        </textarea>
+        <textarea name="<?= esc_attr("jch-optimize_settings[{$settingName}]"); ?>" cols="35" rows="3" class="form-control"><?= esc_textarea($value) ?></textarea>
         <?php
     }
 

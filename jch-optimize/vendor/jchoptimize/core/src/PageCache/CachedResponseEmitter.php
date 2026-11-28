@@ -26,21 +26,12 @@ class CachedResponseEmitter
     {
     }
 
-    /**
-     * @param array $data
-     */
-    public function prepare(array $data): ?array
+    public function prepare(CachedPage $data): ?CachedPage
     {
-        /** @var array|null $prepared */
-        $prepared = $this->cacheUtils->prepareDataFromCache($data);
-
-        return $prepared;
+        return $this->cacheUtils->prepareDataFromCache($data);
     }
 
-    /**
-     * @param array $data
-     */
-    public function emit(array $data): void
+    public function emit(CachedPage $data): void
     {
         while (@ob_end_clean()) {
         }

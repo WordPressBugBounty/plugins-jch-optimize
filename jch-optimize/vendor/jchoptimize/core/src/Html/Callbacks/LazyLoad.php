@@ -22,6 +22,7 @@ use JchOptimize\Core\Css\Components\CssUrl;
 use JchOptimize\Core\Css\Parser as CssParser;
 use JchOptimize\Core\Exception\InvalidArgumentException;
 use JchOptimize\Core\FeatureHelpers\AvifWebp;
+use JchOptimize\Core\FeatureHelpers\DataSrcImages;
 use JchOptimize\Core\FeatureHelpers\LazyLoadExtended;
 use JchOptimize\Core\FeatureHelpers\LCPImages;
 use JchOptimize\Core\FeatureHelpers\ResponsiveImages;
@@ -31,32 +32,49 @@ use JchOptimize\Core\Helper;
 use JchOptimize\Core\Html\Elements\Audio;
 use JchOptimize\Core\Html\Elements\Iframe;
 use JchOptimize\Core\Html\Elements\Img;
+use JchOptimize\Core\Html\Elements\Input;
 use JchOptimize\Core\Html\Elements\Picture;
+use JchOptimize\Core\Html\Elements\Source;
 use JchOptimize\Core\Html\Elements\Style;
 use JchOptimize\Core\Html\Elements\Video;
 use JchOptimize\Core\Html\HtmlElementInterface;
-use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\Build\EditionInterface;
+use JchOptimize\Core\PageCache\CurrentPageResolver;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\Uri\Utils;
 
 use function array_merge;
 use function defined;
 use function implode;
 use function in_array;
 use function preg_match;
-
+use function trim;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
 class LazyLoad extends AbstractCallback
 {
-    protected array $excludes = [];
+    /**
+     * @var array{url: list<string>, class: list<string>} The images, folders and classes not lazy-loaded
+     */
+    protected array $excludes = ['url' => [], 'class' => []];
 
-    protected array $includes = [];
+    /**
+     * @var array{url: list<string>, class: list<string>} The images, folders and classes lazy-loaded above the fold
+     */
+    protected array $includes = ['url' => [], 'class' => []];
 
-    protected array $args = [];
+    /**
+     * @var string above_fold or below_fold
+     */
+    protected string $section = 'below_fold';
 
+    protected bool $lazyLoad = false;
+
+    /**
+     * @var list<string> The classes added to elements whose background images were moved to a style element
+     */
     protected array $classes = [];
     /**
      * @var int Width of <img> element inside <picture>
@@ -69,10 +87,14 @@ class LazyLoad extends AbstractCallback
 
     protected ?HtmlElementInterface $preElement = null;
 
+    /**
+     * The element as it was sent, given back when an element matched only for its data-src doesn't change
+     */
+    private string $sent = '';
+
     public function __construct(
         Container $container,
         SettingsRegistry $params,
-        public Http2Preload $http2Preload,
         private EditionInterface $edition
     )
     {
@@ -83,26 +105,42 @@ class LazyLoad extends AbstractCallback
 
     protected function getLazyLoadExcludes(): void
     {
-        $aExcludesFiles = $this->params->getArray(Settings::EXCLUDE_LAZY_LOAD);
-        $aExcludesFolders = $this->params->getArray(Settings::EXCLUDE_LAZY_LOAD_FOLDERS);
+        $aExcludesFiles = $this->params->getStringList(Settings::EXCLUDE_LAZY_LOAD);
+        $aExcludesFolders = $this->params->getStringList(Settings::EXCLUDE_LAZY_LOAD_FOLDERS);
         $aExcludesUrl = array_merge(['data:image'], $aExcludesFiles, $aExcludesFolders);
 
-        $aExcludeClass = $this->params->getArray(Settings::EXCLUDE_LAZY_LOAD_CLASS);
+        $aExcludeClass = $this->params->getStringList(Settings::EXCLUDE_LAZY_LOAD_CLASS);
 
         $this->excludes = ['url' => $aExcludesUrl, 'class' => $aExcludeClass];
 
-        $includesFiles = $this->params->getArray(Settings::INCLUDE_LAZY_LOAD);
-        $includesFolders = $this->params->getArray(Settings::INCLUDE_LAZY_LOAD_FOLDERS);
+        $includesFiles = $this->params->getStringList(Settings::INCLUDE_LAZY_LOAD);
+        $includesFolders = $this->params->getStringList(Settings::INCLUDE_LAZY_LOAD_FOLDERS);
         $includesUrl = array_merge($includesFiles, $includesFolders);
 
-        $includesClass = $this->params->getArray(Settings::INCLUDE_LAZY_LOAD_CLASS);
+        $includesClass = $this->params->getStringList(Settings::INCLUDE_LAZY_LOAD_CLASS);
 
         $this->includes = ['url' => $includesUrl, 'class' => $includesClass];
+    }
+
+    public function processMatches(array $matches): string
+    {
+        $this->sent = $matches[0];
+
+        return parent::processMatches($matches);
     }
 
     protected function internalProcessMatches(HtmlElementInterface $element): string
     {
         $this->preElement = null;
+
+        if ($this->edition->isPro() && $element->hasAttribute('data-src')) {
+            /** @see DataSrcImages::convert() */
+            $changed = $this->getContainer()->get(DataSrcImages::class)->convert($element, $this->section);
+
+            if ($this->cameForItsDataSrc($element)) {
+                return $changed ? $element->render() : $this->sent;
+            }
+        }
 
         if ($this->edition->isPro() && $this->params->isEnabled(Settings::LOAD_RESPONSIVE_IMAGES)) {
             $this->loadResponsiveImages($element);
@@ -114,7 +152,7 @@ class LazyLoad extends AbstractCallback
 
         if (
             $this->edition->isPro()
-            && $this->args['section'] == 'above_fold'
+            && $this->section == 'above_fold'
             && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)
         ) {
             if ($this->lcpImageProcessed($element)) {
@@ -122,31 +160,34 @@ class LazyLoad extends AbstractCallback
             }
         }
 
-        $options = array_merge($this->args, ['parent' => '']);
-
         //LCP Images in style attributes are also processed here
         if ($this->elementExcluded($element)) {
             return $this->preElement?->render() . $element->render();
         }
 
-        if ($options['lazyload'] || $this->params->isEnabled(Settings::HTTP2_PUSH_ENABLE)) {
-            $element = $this->lazyLoadElement($element, $options);
+        if ($this->lazyLoad || $this->params->isEnabled(Settings::HTTP2_PUSH_ENABLE)) {
+            $element = $this->lazyLoadElement($element);
         }
 
         return $this->preElement?->render() . $element->render();
     }
 
-    private function lazyLoadElement(
-        HtmlElementInterface $element,
-        array $options
-    ): HtmlElementInterface {
+    /**
+     * @param bool $isChild Whether the element is in a picture element, which is lazy-loaded already
+     */
+    private function lazyLoadElement(HtmlElementInterface $element, bool $isChild = false): HtmlElementInterface
+    {
         if (
-            $options['lazyload']
-            && ($options['section'] == 'below_fold') || $this->elementIncluded($element)
+            $this->lazyLoad
+            && ($this->section == 'below_fold') || $this->elementIncluded($element)
         ) {
-            //If no srcset attribute was found, modify the src attribute and add a data-src attribute
-            if ($element instanceof Img || $element instanceof Iframe) {
+            if ($element instanceof Img) {
                 $element->loading('lazy');
+            }
+
+            if ($element instanceof Iframe) {
+                $this->emptyIfItFramesThePage($element);
+                $this->lazyLoadIframe($element);
             }
 
             if ($this->edition->isPro() && ($element instanceof Audio || $element instanceof Video)) {
@@ -158,7 +199,7 @@ class LazyLoad extends AbstractCallback
                 $this->lazyLoadChildren($element);
             }
 
-            if ($options['parent'] !== '') {
+            if ($isChild) {
                 return $element;
             }
 
@@ -166,7 +207,7 @@ class LazyLoad extends AbstractCallback
                 /** @see LazyLoadExtended::lazyLoadBgImages() */
                 $this->getContainer()->get(LazyLoadExtended::class)->lazyLoadBgImages($element);
             }
-        } elseif ($options['section'] == 'above_fold') {
+        } elseif ($this->section == 'above_fold') {
             if (
                 $this->edition->isPro()
                 && $element instanceof iFrame
@@ -180,28 +221,12 @@ class LazyLoad extends AbstractCallback
                 }
             }
 
-            if ($element->hasAttribute('style')) {
-                preg_match('#' . CssParser::cssUrlToken() . '#i', $element->getStyle(), $match);
-
-                if (!empty($match[0])) {
-                    try {
-                        $cssUrl = CssUrl::load($match[0]);
-                        $uri = $cssUrl->getUri();
-
-                        if ($uri instanceof UriInterface) {
-                            $this->http2Preload->add($cssUrl->getUri(), 'image');
-                        }
-                    } catch (Exception) {
-                    }
-                }
-            }
-
             if ($element instanceof Picture && $element->hasChildren()) {
                 $this->lazyLoadChildren($element);
             }
 
             //If lazy-load enabled, remove loading="lazy" attributes from above the fold
-            if ($options['lazyload'] && $element instanceof Img) {
+            if ($this->lazyLoad && $element instanceof Img) {
                 //Remove any lazy loading
                 if ($element->hasAttribute('loading')) {
                     $element->loading('eager');
@@ -212,25 +237,65 @@ class LazyLoad extends AbstractCallback
         return $element;
     }
 
-    protected function lazyLoadChildren($element): void
+    /**
+     * A lazy-loaded iframe that holds the page it is on is given no page (about:blank). A page inside itself is
+     * never meant, and the browser refuses to nest it a second time: it is a placeholder that a script gives an
+     * address later, as a video popup does when it opens. Until then every visit loads the whole page again in
+     * it, scripts and all. On finesse (2026-11-18) two such iframes far below the fold had src="/", and lazy
+     * loading alone didn't keep PageSpeed's Chrome from loading them.
+     *
+     * Only the page itself (CurrentPageResolver::isCurrentPage()): another page of the site in an iframe can be
+     * meant. An empty src already shows about:blank, a srcdoc is shown in place of the src, and an iframe excluded
+     * from lazy loading never comes here, which is how a site keeps one as it is.
+     */
+    private function emptyIfItFramesThePage(Iframe $element): void
     {
-        $options = $this->args;
+        // As written: the element gives a URI only for values it takes for one, and "#" or "?id=5" aren't.
+        $src = trim($element->attributeString('src'));
 
-        if (empty($options['parent'])) {
-            $options['parent'] = $element;
+        if ($src === '' || $element->hasAttribute('srcdoc')) {
+            return;
         }
 
+        if ($this->getContainer()->get(CurrentPageResolver::class)->isCurrentPage(Utils::uriFor($src))) {
+            $element->src('about:blank');
+        }
+    }
+
+    /**
+     * With Lazy Load iframes on (Pro), lazysizes loads the iframe (LazyLoadExtended::lazyLoadIframe()); an iframe
+     * lazy-loaded otherwise (included above the fold) is left to the browser's loading="lazy".
+     */
+    private function lazyLoadIframe(Iframe $element): void
+    {
+        if ($this->edition->isPro() && $this->params->isEnabled(Settings::LAZYLOAD_IFRAME)) {
+            /** @see LazyLoadExtended::lazyLoadIframe() */
+            $this->getContainer()->get(LazyLoadExtended::class)->lazyLoadIframe($element);
+
+            return;
+        }
+
+        $element->loading('lazy');
+    }
+
+    protected function lazyLoadChildren(HtmlElementInterface $element): void
+    {
         //Process and add content of element if not self-closing
         foreach ($element->getChildren() as $index => $child) {
             if ($child instanceof Img) {
-                $element->replaceChild($index, $this->lazyLoadElement($child, $options));
+                $element->replaceChild($index, $this->lazyLoadElement($child, true));
             }
         }
     }
 
-    public function setLazyLoadArgs(array $args): void
+    /**
+     * @param string $section above_fold or below_fold
+     * @param bool $lazyLoad Whether Lazy Load Images is on
+     */
+    public function setLazyLoadArgs(string $section, bool $lazyLoad): void
     {
-        $this->args = $args;
+        $this->section = $section;
+        $this->lazyLoad = $lazyLoad;
     }
 
     private function filter(HtmlElementInterface $element, string $filterMethod): bool
@@ -256,7 +321,7 @@ class LazyLoad extends AbstractCallback
         //If a src attribute is found
         if ($element->hasAttribute('src')) {
             //Abort if this file is excluded
-            if (Helper::findExcludes($filter['url'], (string)$element->attributeValue('src'))) {
+            if (Helper::findExcludes($filter['url'], $element->attributeString('src'))) {
                 //Remove any lazy loading from excluded images
                 if ($filterMethod == 'exclude' && $element->hasAttribute('loading')) {
                     $element->attribute('loading', 'eager');
@@ -268,7 +333,7 @@ class LazyLoad extends AbstractCallback
 
         //If poster attribute was found we can also exclude using poster value
         if ($this->edition->isPro() && $element instanceof Video && $element->hasAttribute('poster')) {
-            if (Helper::findExcludes($filter['url'], $element->getPoster())) {
+            if (Helper::findExcludes($filter['url'], $element->attributeString('poster'))) {
                 return true;
             }
         }
@@ -277,7 +342,7 @@ class LazyLoad extends AbstractCallback
             if (
                 preg_match(
                     '#' . CssParser::cssUrlToken() . '#i',
-                    $element->getStyle(),
+                    $element->attributeString('style'),
                     $match
                 )
             ) {
@@ -291,7 +356,7 @@ class LazyLoad extends AbstractCallback
                 if ($imageUri instanceof UriInterface) {
                     //We check first for LCP images
                     if (
-                        $this->args['section'] == 'above_fold'
+                        $this->section == 'above_fold'
                         && $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)
                     ) {
                         $lcpImageObj = $this->getContainer()->get(LCPImages::class);
@@ -345,6 +410,12 @@ class LazyLoad extends AbstractCallback
 
     private function loadResponsiveImages(HtmlElementInterface $element): void
     {
+        // A <picture> with <source>s chooses its file itself, by type and media: where a source matches, the browser
+        // never reads the <img>'s srcset, so the <img> is left as it is.
+        if ($element instanceof Picture && $this->hasSources($element)) {
+            return;
+        }
+
         if ($element->hasChildren()) {
             foreach ($element->getChildren() as $child) {
                 if ($child instanceof HtmlElementInterface) {
@@ -353,12 +424,12 @@ class LazyLoad extends AbstractCallback
             }
         } elseif (
             $element->hasAttribute('style')
-            && $this->args['section'] == 'above_fold'
-            && preg_match_all('#' . CssParser::cssUrlToken() . '#', $element->getStyle(), $matches)
+            && $this->section == 'above_fold'
+            && preg_match_all('#' . CssParser::cssUrlToken() . '#', $element->attributeString('style'), $matches)
         ) {
-            $class = 'jch-' . md5($element);
+            $class = 'jch-' . md5((string)$element);
 
-            $inline = $element->getStyle();
+            $inline = $element->attributeString('style');
             $bgUrls = [];
 
             foreach ($matches[0] as $url) {
@@ -367,17 +438,14 @@ class LazyLoad extends AbstractCallback
             }
 
             $bgUrlStr = implode(',', $bgUrls);
-            $inline = preg_replace('#background(?:-image)?:[\s,]*+(;|$)#i', '', $inline);
+            $inline = (string)preg_replace('#background(?:-image)?:[\s,]*+(;|$)#i', '', $inline);
 
             if (!in_array($class, $this->classes)) {
                 $style = new Style($this->getContainer());
                 $style->addChild(".{$class}{background-image: {$bgUrlStr} !important;}");
                 $fileInfo = new FileInfo($style);
                 $fileInfo->setAboveFold(true);
-                /**
-                 * @see Combiner::combineFiles()
-                 * @var CacheObject $cacheObject
-                 */
+                /** @see Combiner::combineFiles() */
                 $cacheObject = $this->getContainer()->get(Combiner::class)->combineFiles([$fileInfo]);
 
                 foreach ($cacheObject->getLcpImages() as $lcpImage) {
@@ -404,6 +472,42 @@ class LazyLoad extends AbstractCallback
         $this->getContainer()->get(ResponsiveImages::class)->convert($element);
     }
 
+    private function hasSources(Picture $picture): bool
+    {
+        foreach ($picture->getChildren() as $child) {
+            if ($child instanceof Source) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the element was matched only for its data-src (HtmlProcessor::setupLazyLoadCriteria()), not by a pattern
+     * of its own: its script loads it, so nothing else here is done to it. The other patterns take a background in a
+     * style attribute, a whole video, audio or picture element, and an image input; an <img> or <iframe> with a data-src
+     * none of them takes.
+     */
+    private function cameForItsDataSrc(HtmlElementInterface $element): bool
+    {
+        if (
+            $element->hasAttribute('style')
+            && preg_match('#' . CssParser::cssUrlToken() . '#i', $element->attributeString('style'))
+        ) {
+            return false;
+        }
+
+        if (
+            ($element instanceof Video || $element instanceof Audio || $element instanceof Picture)
+            && $element->hasChildren()
+        ) {
+            return false;
+        }
+
+        return !($element instanceof Input && $element->attributeString('type') === 'image');
+    }
+
     private function lcpImageProcessed(HtmlElementInterface $element): bool
     {
         return $this->getContainer()->get(LCPImages::class)
@@ -411,6 +515,9 @@ class LazyLoad extends AbstractCallback
             ->process($element);
     }
 
+    /**
+     * @param array{url: list<string>, class: list<string>} $filter
+     */
     private function filterByIdOrClass(HtmlElementInterface $element, array $filter): bool
     {
         if (is_array($class = $element->getClass())) {

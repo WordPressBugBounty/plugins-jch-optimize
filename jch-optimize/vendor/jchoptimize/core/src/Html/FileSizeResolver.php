@@ -18,6 +18,7 @@ use JchOptimize\Core\Html\Elements\Link;
 use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\Elements\Style;
 use JchOptimize\Core\Platform\PathsInterface;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\OriginClassifier;
 use JchOptimize\Core\Uri\UriConverter;
 
@@ -29,6 +30,7 @@ final class FileSizeResolver implements FileSizeResolverInterface
     public function __construct(
         private PathsInterface $paths,
         private OriginClassifier $classifier,
+        private SystemUriResolverInterface $systemUri,
     ) {
     }
 
@@ -68,7 +70,7 @@ final class FileSizeResolver implements FileSizeResolverInterface
 
     private function getSizeFromFileSystem(UriInterface $uri): ?int
     {
-        $file = UriConverter::uriToFilePath($uri, $this->paths);
+        $file = UriConverter::uriToFilePath($uri, $this->paths, $this->systemUri);
 
         if (!is_file($file)) {
             return null;

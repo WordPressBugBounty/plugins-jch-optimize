@@ -41,14 +41,14 @@ final class CssPlacementPlan
     /**
      * Dynamic critical CSS preloaded in the body when Reduce Unused CSS is enabled
      *
-     * @var CssPlacementItem[];
+     * @var CssPlacementItem[]
      */
     public array $asyncDynamicCritical = [];
 
     /**
      * Sensitive items that should be loaded dynamically
      *
-     * @var CssPlacementItem[];
+     * @var CssPlacementItem[]
      */
     public array $bodySensitiveDynamic = [];
 

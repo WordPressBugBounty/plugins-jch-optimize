@@ -16,6 +16,7 @@ namespace JchOptimize\WordPress\Controller;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\Core\Platform\PathsInterface;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\WordPress\Contracts\WillEnqueueAssets;
 use JchOptimize\WordPress\View\ConfigurationsHtml;
 
@@ -23,8 +24,12 @@ class Configurations extends Controller implements WillEnqueueAssets
 {
     use AuthorizesAdminRequestsTrait;
 
-    public function __construct(private ConfigurationsHtml $view, private PathsInterface $paths, ?Input $input = null)
-    {
+    public function __construct(
+        private ConfigurationsHtml $view,
+        private PathsInterface $paths,
+        private SystemUriResolverInterface $systemUri,
+        ?Input $input = null
+    ) {
         parent::__construct($input);
     }
 
@@ -33,6 +38,7 @@ class Configurations extends Controller implements WillEnqueueAssets
         $this->authorizeManageOptions();
         $this->view->addData('tab', 'configurations');
         $this->view->addData('pathsUtils', $this->paths);
+        $this->view->addData('homePageUrl', $this->systemUri->homePageAbsolute());
 
         echo $this->view->render();
 

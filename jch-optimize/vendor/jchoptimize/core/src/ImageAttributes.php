@@ -24,7 +24,7 @@ use JchOptimize\Core\Html\Elements\Img;
 use JchOptimize\Core\Html\HtmlElementBuilder;
 use JchOptimize\Core\Html\HtmlManager;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\AttributeClassifier;
 use JchOptimize\Core\Uri\OriginClassifier;
 use JchOptimize\Core\Uri\UriConverter;
@@ -32,90 +32,91 @@ use JchOptimize\Core\Uri\Utils;
 
 class ImageAttributes
 {
-    private ?Img $currentImgObj = null;
-
-    private array $imageSize = [];
-
     private bool $isImageAttrEnabled;
 
     public function __construct(
         SettingsRegistry $params,
         private OriginClassifier $classifier,
-        private PathsInterface $pathsUtils
+        private PathsInterface $pathsUtils,
+        private SystemUriResolverInterface $systemUri
     ) {
         $this->isImageAttrEnabled = (bool)$params->get(Settings::IMG_ATTRIBUTES_ENABLE, '0');
     }
 
+    /**
+     * @param array<array-key, array<array-key, string>> $images The matches of the img elements, as
+     *                                                           HtmlProcessor::$images holds them
+     *
+     * @return list<string> Each img element with its width and height, or as it was when its size isn't known
+     */
     public function getImageAttributes(array $images): array
     {
         $imageAttributes = [];
 
-        foreach ($images[0] as $image) {
-            if ($this->validateImage($image) === false) {
-                $imageAttributes[] = $image;
-                continue;
-            }
+        foreach ($images[0] ?? [] as $image) {
+            $imgObj = $this->loadImage($image);
+            $imageSize = $imgObj !== null ? $this->getImageSize($imgObj) : null;
 
-            $imageAttributes[] = $this->addWidthHeightAttributes();
-
-            $this->currentImgObj = null;
-            $this->imageSize = [];
+            $imageAttributes[] = $imgObj !== null && $imageSize !== null
+                ? $this->addWidthHeightAttributes($imgObj, $imageSize[0], $imageSize[1])
+                : $image;
         }
 
         return $imageAttributes;
     }
 
-    private function validateImage(mixed $image): bool
+    private function loadImage(string $image): ?Img
     {
         try {
             $imgObj = HtmlElementBuilder::load($image);
         } catch (PregErrorException) {
-            return false;
+            return null;
         }
 
-        // Not an img element, or one that couldn't be parsed
-        if (!$imgObj instanceof Img) {
-            return false;
-        }
-
-        $this->currentImgObj = $imgObj;
-        $this->imageSize = [];
-
-        $uri = $this->getUriFromImageObj($this->currentImgObj);
-
-        if (!$uri instanceof UriInterface) {
-            return false;
-        }
-
-        $uri = UriResolver::resolve(SystemUri::documentBaseUri(), $uri);
-
-        if (!$this->classifier->isInternal($uri)) {
-            return false;
-        }
-
-        $imagePath = UriConverter::uriToFilePath($uri, $this->pathsUtils);
-
-        if (!is_file($imagePath)) {
-            return false;
-        }
-
-        $imageSize = getimagesize($imagePath);
-
-        if (empty($imageSize) || !is_array($imageSize) || $imageSize[0] <= 1 || $imageSize[1] <= 1) {
-            return false;
-        }
-
-        $this->imageSize = $imageSize;
-
-        return true;
+        return $imgObj instanceof Img ? $imgObj : null;
     }
 
-    private function getUriFromImageObj(Img $imgObj): UriInterface|string|false
+    /**
+     * The width and height of the image file, when it's on the site
+     *
+     * @return array{int<2, max>, int<2, max>}|null
+     */
+    private function getImageSize(Img $imgObj): ?array
+    {
+        $uri = $this->getUriFromImageObj($imgObj);
+
+        if (!$uri instanceof UriInterface) {
+            return null;
+        }
+
+        $uri = UriResolver::resolve($this->systemUri->documentBaseUri(), $uri);
+
+        if (!$this->classifier->isInternal($uri)) {
+            return null;
+        }
+
+        $imagePath = UriConverter::uriToFilePath($uri, $this->pathsUtils, $this->systemUri);
+
+        if (!is_file($imagePath)) {
+            return null;
+        }
+
+        // An empty or truncated image raises a notice and returns false, which means the size is unknown
+        $imageSize = @getimagesize($imagePath);
+
+        if (empty($imageSize) || $imageSize[0] <= 1 || $imageSize[1] <= 1) {
+            return null;
+        }
+
+        return [$imageSize[0], $imageSize[1]];
+    }
+
+    private function getUriFromImageObj(Img $imgObj): UriInterface|false
     {
         if ($imgObj->hasAttribute('src') && ($src = $imgObj->getSrc()) instanceof UriInterface) {
             return $src;
         } elseif ($imgObj->hasAttribute('data-src')) {
-            $dataSrc = $imgObj->attributeValue('data-src');
+            $dataSrc = $imgObj->attributeString('data-src');
 
             if (AttributeClassifier::isUriCandidate($dataSrc)) {
                 return Utils::uriFor($dataSrc);
@@ -125,90 +126,65 @@ class ImageAttributes
         return false;
     }
 
-    private function addWidthHeightAttributes(): string
+    private function addWidthHeightAttributes(Img $imgObj, int $width, int $height): string
     {
-        if ($this->currentImgObj->hasAttribute('width')) {
-            try {
-                return $this->addHeightAttributeFromWidth();
-            } catch (RuntimeException $e) {
+        // A valid width or height already set gives the other by the image's aspect ratio
+        foreach (['width', 'height'] as $existingAttr) {
+            $existingAttrValue = $this->cleanAttrValue($imgObj->attributeString($existingAttr));
+
+            if ($existingAttrValue !== '') {
+                return $this->addOtherAttrByAspectRatio($imgObj, $width, $height, $existingAttrValue, $existingAttr);
             }
         }
 
-        if ($this->currentImgObj->hasAttribute('height')) {
-            try {
-                return $this->addWidthAttributeFromHeight();
-            } catch (RuntimeException $e) {
-            }
-        }
+        $this->setDimension($imgObj, 'width', (string)$width);
+        $this->setDimension($imgObj, 'height', (string)$height);
 
-        if ($this->isImageAttrEnabled) {
-            $this->currentImgObj->width($this->imageSize[0]);
-            $this->currentImgObj->height($this->imageSize[1]);
-        } else {
-            $this->currentImgObj->data('width', $this->imageSize[0]);
-            $this->currentImgObj->data('height', $this->imageSize[1]);
-        }
-
-        return $this->currentImgObj->render();
+        return $imgObj->render();
     }
 
-    private function addAttrFromExistingAttr(string $existingAttr): string
+    private function cleanAttrValue(string $attrValue): string
     {
-        $existingAttrValue = $this->currentImgObj->attributeValue($existingAttr);
-
-        if ($existingAttrValue !== false) {
-            $existingAttrValue = $this->cleanAttrValue($existingAttrValue);
-
-            if ($existingAttrValue) {
-                return $this->addOtherAttrByAspectRatio($existingAttrValue, $existingAttr);
-            }
-        }
-
-        throw new RuntimeException('Attribute not found');
-    }
-
-    private function cleanAttrValue(mixed $value): string
-    {
-        $attrValue = (string)$value;
-
         // Dimension attributes must contain only digits. Values such as "100%"
         // are invalid in their entirety; do not silently change their meaning.
-        if (preg_match('/\A[0-9]+\z/', $attrValue) !== 1) {
+        if (preg_match('/\A[0-9]+\z/', $attrValue) !== 1 || $attrValue === '0') {
             return '';
         }
 
         return $attrValue;
     }
 
-    private function addHeightAttributeFromWidth(): string
-    {
-        return $this->addAttrFromExistingAttr('width');
-    }
-
-    private function addWidthAttributeFromHeight(): string
-    {
-        return $this->addAttrFromExistingAttr('height');
-    }
-
-    private function addOtherAttrByAspectRatio(string $existingAttrValue, string $existingAttr): string
-    {
+    private function addOtherAttrByAspectRatio(
+        Img $imgObj,
+        int $width,
+        int $height,
+        string $existingAttrValue,
+        string $existingAttr
+    ): string {
         if ($existingAttr == 'width') {
-            $height = (string)round(
-                ($this->imageSize[1] / $this->imageSize[0]) * (int)$existingAttrValue
-            );
-            $this->isImageAttrEnabled
-                ? $this->currentImgObj->height($height) : $this->currentImgObj->data('height', $height);
+            $this->setDimension($imgObj, 'height', (string)round(($height / $width) * (int)$existingAttrValue));
         } else {
-            $width = (string)round(
-                ($this->imageSize[0] / $this->imageSize[1]) * (int)$existingAttrValue
-            );
-            $this->isImageAttrEnabled
-                ? $this->currentImgObj->width($width) : $this->currentImgObj->data('width', $width);
+            $this->setDimension($imgObj, 'width', (string)round(($width / $height) * (int)$existingAttrValue));
         }
 
-        return $this->currentImgObj->render();
+        return $imgObj->render();
     }
 
+    /**
+     * Sets the width or height, or its data attribute when Add Image Attributes is off
+     */
+    private function setDimension(Img $imgObj, string $name, string $value): void
+    {
+        if ($this->isImageAttrEnabled) {
+            $imgObj->attribute($name, $value);
+        } else {
+            $imgObj->data($name, $value);
+        }
+    }
+
+    /**
+     * @param Event<HtmlManager, array<array-key, mixed>> $event
+     */
     public function loadImageAttributesCss(Event $event): void
     {
         if ($this->isImageAttrEnabled) {
@@ -216,9 +192,11 @@ class ImageAttributes
                 ->class('jchoptimize-image-attributes')
                 ->addChild('img{max-width: 100%; height: auto;}');
 
-            /** @var HtmlManager $htmlManager */
             $htmlManager = $event->getTarget();
-            $htmlManager->appendChildToHead($style->render());
+
+            if ($htmlManager instanceof HtmlManager) {
+                $htmlManager->appendChildToHead($style->render());
+            }
         }
     }
 }

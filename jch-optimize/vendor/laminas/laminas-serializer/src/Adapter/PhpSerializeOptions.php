@@ -9,27 +9,33 @@ final class PhpSerializeOptions extends AdapterOptions
     /**
      * The list of allowed classes for unserialization (PHP 7.0+).
      *
+     * @see https://www.php.net/unserialize
+     *
      * Possible values:
      *
      * - `array` of class names that are allowed to be unserialized
      * - `true` if all classes should be allowed (behavior pre-PHP 7.0)
      * - `false` if no classes should be allowed
      *
-     * @var class-string[]|bool
+     * @var list<class-string>|bool
      */
-    protected bool|array $unserializeClassWhitelist = \true;
+    protected bool|array $allowedClasses = \true;
     /**
-     * @param class-string[]|bool $unserializeClassWhitelist
+     * @see https://www.php.net/unserialize
+     *
+     * @param list<class-string>|bool $allowedClasses
      */
-    public function setUnserializeClassWhitelist(bool|array $unserializeClassWhitelist): void
+    public function setAllowedClasses(bool|array $allowedClasses): void
     {
-        $this->unserializeClassWhitelist = $unserializeClassWhitelist;
+        $this->allowedClasses = $allowedClasses;
     }
     /**
-     * @return class-string[]|bool
+     * @see https://www.php.net/unserialize
+     *
+     * @return list<class-string>|bool
      */
-    public function getUnserializeClassWhitelist(): bool|array
+    public function getAllowedClasses(): bool|array
     {
-        return $this->unserializeClassWhitelist;
+        return $this->allowedClasses;
     }
 }

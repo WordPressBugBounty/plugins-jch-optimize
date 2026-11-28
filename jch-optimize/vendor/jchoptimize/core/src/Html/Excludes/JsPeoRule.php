@@ -23,10 +23,13 @@ final class JsPeoRule
     ) {
     }
 
+    /**
+     * @param array<array-key, mixed> $raw
+     */
     public static function fromArray(array $raw): self
     {
-        $url    = $raw['url']    ?? null;
-        $script = $raw['script'] ?? null;
+        $url    = isset($raw['url']) && is_string($raw['url']) ? $raw['url'] : null;
+        $script = isset($raw['script']) && is_string($raw['script']) ? $raw['script'] : null;
 
         return new self(
             url: $url,

@@ -24,20 +24,28 @@ use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use _JchOptimizeVendor\V91\Psr\Log\NullLogger;
 use JchOptimize\Core\Admin\AdminHelper as AdminHelper;
 use JchOptimize\Core\Admin\Ajax\OptimizeImage;
+use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Exception;
 use JchOptimize\Core\FeatureHelpers\AvifWebp;
+use JchOptimize\Core\Helper as CoreHelper;
 use JchOptimize\Core\Htaccess;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\PluginInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use Throwable;
 
+use function array_filter;
+use function array_map;
+use function array_merge;
+use function array_unique;
+use function array_values;
 use function clearstatcache;
+use function count;
 use function defined;
 use function file_exists;
 use function is_dir;
 use function is_null;
-use function print_r;
 use function rand;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -50,6 +58,7 @@ class AdminTasks implements LoggerAwareInterface, ContainerAwareInterface
     public function __construct(
         private SettingsRegistry $params,
         private AdminHelper $adminHelper,
+        private OptimizedImages $optimizedImages,
         private PathsInterface $pathsUtils,
         private PluginInterface $pluginUtils
     ) {
@@ -203,7 +212,11 @@ APACHECONFIG;
     }
 
 
-    public function restoreBackupImages(): bool|string
+    /**
+     * Restores the backed-up original images, or only those in the selection. Restoring everything also deletes the
+     * backup folder afterwards; each restored backup is deleted either way.
+     */
+    public function restoreBackupImages(?ImageSelection $selection = null): bool|string
     {
         if (is_null($this->logger)) {
             $this->logger = new NullLogger();
@@ -215,18 +228,19 @@ APACHECONFIG;
             return 'BACKUPPATHDOESNTEXIST';
         }
 
-        $aFiles = Folder::files($backupPath, '.', false, true, []);
+        $aFiles = $this->backupFiles($backupPath, $selection);
+
+        if ($selection !== null && $aFiles === []) {
+            return 'NOBACKUPSINSELECTION';
+        }
+
         $failure = false;
         $avifWebp = $this->getContainer()->get(AvifWebp::class);
 
         foreach ($aFiles as $backupContractedFile) {
             $success = false;
 
-            /** @var string[] $aPotentialOriginalFilePaths */
-            $aPotentialOriginalFilePaths = [
-                $this->adminHelper->expandFileName($backupContractedFile),
-                $this->adminHelper->expandFileNameLegacy($backupContractedFile)
-            ];
+            $aPotentialOriginalFilePaths = $this->potentialOriginalPaths($backupContractedFile);
 
             foreach ($aPotentialOriginalFilePaths as $originalFilePath) {
                 if (@file_exists($originalFilePath)) {
@@ -245,41 +259,52 @@ APACHECONFIG;
                                 File::delete($backupContractedFile);
                             }
 
-                            $this->adminHelper->unmarkOptimized($originalFilePath);
+                            // Back to its original state: it's optimized like a new image from now on.
+                            $this->optimizedImages->forget([$originalFilePath]);
                             $success = true;
                             break;
                         } catch (FilesystemException $e) {
-                            $this->logger->debug(
-                                'Error deleting ' . $avifWebp->getWebpPath(
-                                    $originalFilePath
-                                ) . ' with message: ' . $e->getMessage()
+                            $this->logger->warning(
+                                'Restoring images: couldn\'t delete the optimized copies of {file}: {error}',
+                                ['file' => $originalFilePath, 'error' => $e->getMessage()]
                             );
                         }
                     } else {
-                        $this->logger->debug('Error copying image ' . $backupContractedFile);
+                        $this->logger->warning(
+                            'Restoring images: couldn\'t copy {backup} to {file}',
+                            ['backup' => $backupContractedFile, 'file' => $originalFilePath]
+                        );
                     }
                 }
             }
 
             if (!$success) {
-                $this->logger->debug('File not found: ' . $backupContractedFile);
-                $this->logger->debug('Potential file paths: ' . print_r($aPotentialOriginalFilePaths, true));
+                $this->logger->warning(
+                    'Restoring images: couldn\'t restore {backup}',
+                    ['backup' => $backupContractedFile, 'triedPaths' => $aPotentialOriginalFilePaths]
+                );
                 $failure = true;
             }
         }
 
         clearstatcache();
 
+        $this->logger->info('Restoring images: {count} backed-up images processed', ['count' => count($aFiles)]);
+
         if ($failure) {
             return 'SOMEIMAGESDIDNTRESTORE';
-        } else {
+        } elseif ($selection === null) {
             $this->deleteBackupImages();
         }
 
         return true;
     }
 
-    public function deleteBackupImages(): bool|string
+    /**
+     * Deletes the backup folder, or only the backups of the images in the selection. These are the images'
+     * originals: from then on they are optimized again from their optimized files.
+     */
+    public function deleteBackupImages(?ImageSelection $selection = null): bool|string
     {
         $backupPath = $this->getBackupImagesParentDir() . OptimizeImage::BACKUP_FOLDER_NAME;
 
@@ -287,7 +312,112 @@ APACHECONFIG;
             return 'BACKUPPATHDOESNTEXIST';
         }
 
-        return Folder::delete($backupPath);
+        if ($selection === null) {
+            $deleted = Folder::delete($backupPath);
+            $this->optimizedImages->originalsDeleted();
+
+            return $deleted;
+        }
+
+        $aFiles = $this->backupFiles($backupPath, $selection);
+
+        if ($aFiles === []) {
+            return 'NOBACKUPSINSELECTION';
+        }
+
+        try {
+            $deleted = File::delete($aFiles);
+            $this->optimizedImages->originalsDeleted(array_values(array_merge(
+                ...array_map($this->potentialOriginalPaths(...), $aFiles)
+            )));
+
+            return $deleted;
+        } catch (FilesystemException $e) {
+            if (is_null($this->logger)) {
+                $this->logger = new NullLogger();
+            }
+
+            $this->logger->warning('Deleting backup images failed: {error}', ['error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /**
+     * Resolves the paths from the Optimize Images file tree, which are relative to the site root, into a selection
+     * that recurses into subfolders as the "Recurse in subfolders" setting says. Paths that don't resolve to an
+     * existing file or folder inside the site root are left out.
+     *
+     * @param string[] $files
+     * @param string[] $folders
+     */
+    public function createImageSelection(array $files, array $folders): ImageSelection
+    {
+        $root = CoreHelper::appendTrailingSlash($this->pathsUtils->rootPath());
+        $resolve = function (string $path, callable $exists) use ($root): ?string {
+            try {
+                $resolved = $this->adminHelper->resolveLocalPath(
+                    $this->adminHelper->normalizePath($root . CoreHelper::removeLeadingSlash($path))
+                );
+            } catch (\InvalidArgumentException) {
+                return null;
+            }
+
+            return $exists($resolved) ? $resolved : null;
+        };
+
+        return new ImageSelection(
+            array_values(array_filter(array_map(
+                fn(string $file): ?string => $resolve($file, 'is_file'),
+                array_filter($files, 'is_string')
+            ))),
+            array_values(array_filter(array_map(
+                fn(string $folder): ?string => $resolve($folder, 'is_dir'),
+                array_filter($folders, 'is_string')
+            ))),
+            $this->params->isEnabled(Settings::RECURSIVE)
+        );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function backupFiles(string $backupPath, ?ImageSelection $selection): array
+    {
+        $files = array_values(array_filter(Folder::files($backupPath, '.', false, true, []), 'is_string'));
+
+        if ($selection === null) {
+            return $files;
+        }
+
+        return array_values(array_filter($files, function (string $backupFile) use ($selection): bool {
+            foreach ($this->potentialOriginalPaths($backupFile) as $originalPath) {
+                try {
+                    // The original may have been deleted since, but its backup still belongs to the folder.
+                    if ($selection->contains($this->adminHelper->resolveLocalPath($originalPath, true))) {
+                        return true;
+                    }
+                } catch (\InvalidArgumentException) {
+                }
+            }
+
+            return false;
+        }));
+    }
+
+    /**
+     * @return string[]
+     */
+    private function potentialOriginalPaths(string $backupFile): array
+    {
+        return array_values(array_unique([
+            $this->adminHelper->expandBackupFileName($backupFile),
+            $this->adminHelper->expandFileName($backupFile),
+            $this->adminHelper->expandFileNameLegacy(
+                $backupFile,
+                $this->getContainer()->get(SystemUriResolverInterface::class)
+            )
+        ]));
     }
 
     public function generateNewCacheKey(): void

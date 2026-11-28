@@ -15,10 +15,11 @@ namespace JchOptimize\WordPress\Platform;
 
 defined('_WP_EXEC') or die('Restricted access');
 
-use JchOptimize\Core\Helper;
+use Closure;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\Utils;
+use JchOptimize\WordPress\Plugin\CombinedFileEndpoint;
 
 use function add_query_arg;
 use function admin_url;
@@ -38,6 +39,21 @@ use const JCH_CACHE_DIR;
 
 class Paths implements PathsInterface
 {
+    /**
+     * Resolved when first used, since resolving the request URI needs these paths
+     *
+     * @var Closure(): SystemUriResolverInterface
+     */
+    private Closure $systemUri;
+
+    /**
+     * @param Closure(): SystemUriResolverInterface $systemUri
+     */
+    public function __construct(Closure $systemUri)
+    {
+        $this->systemUri = $systemUri;
+    }
+
     public function mediaUrl(): string
     {
         return JCH_PLUGIN_URL . 'media';
@@ -91,37 +107,11 @@ class Paths implements PathsInterface
     }
 
     /**
-     * Returns root relative path to the /assets/ folder
-     *
-     * @param   bool  $pathonly
-     *
-     * @return string
+     * The plugin serves the combined files itself as soon as it loads, at a URL that follows the permalink settings
      */
-    public function relAssetPath(bool $pathonly = false): string
+    public function combinedFileUrl(string $id, string $type): string
     {
-        if ($pathonly) {
-            return SystemUri::currentBasePath() . 'jch-optimize/media/assets';
-        }
-
-        return plugins_url() . '/jch-optimize/media/assets';
-    }
-
-    /**
-     * The base folder for rewrites when the combined files are delivered with PHP using mod_rewrite. Generally the parent directory for the
-     * /media/ folder with a root relative path
-     *
-     * @return string
-     */
-    public function rewriteBaseFolder(): string
-    {
-        static $rewrite_base;
-
-        if (!isset($rewrite_base)) {
-            $uri = Utils::uriFor(plugins_url());
-            $rewrite_base = trailingslashit($uri->getPath());
-        }
-
-        return $rewrite_base;
+        return CombinedFileEndpoint::url($id, $type);
     }
 
     /**
@@ -149,8 +139,9 @@ class Paths implements PathsInterface
      */
     public function path2Url(string $path): string
     {
-        $oUri = Utils::uriFor(SystemUri::toString());
-        $sBaseFolder = SystemUri::currentBasePath();
+        $systemUri = ($this->systemUri)();
+        $oUri = Utils::uriFor($systemUri->toString());
+        $sBaseFolder = $systemUri->currentBasePath();
 
         $abs_path = str_replace(DIRECTORY_SEPARATOR, '/', self::rootPath());
         $path = str_replace(DIRECTORY_SEPARATOR, '/', $path);

@@ -18,6 +18,10 @@ use JchOptimize\Core\Admin\Json;
 use JchOptimize\Core\Admin\MultiSelectItems;
 
 use function defined;
+use function is_array;
+use function is_scalar;
+use function is_string;
+use function json_decode;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -25,11 +29,10 @@ class MultiSelect extends Ajax
 {
     public function run(): Json
     {
-        $aData = json_decode($this->input->getRaw('data'), true);
+        $data = $this->input->getRaw('data');
+        $fields = is_string($data) ? json_decode($data, true) : null;
 
         $container = $this->getContainer();
-
-        /** @var MultiSelectItems $oAdmin */
         $oAdmin = $container->get(MultiSelectItems::class);
 
         try {
@@ -39,12 +42,26 @@ class MultiSelect extends Ajax
 
         $response = [];
 
-        foreach ($aData as $sData) {
-            $options = $oAdmin->prepareFieldOptions($sData['type'], $sData['param'], $sData['group'], false);
+        foreach (is_array($fields) ? $fields : [] as $field) {
+            if (!is_array($field)) {
+                continue;
+            }
 
-            $response[$sData['id']] = new Json($options);
+            $options = $oAdmin->prepareFieldOptions(
+                self::stringOf($field['type'] ?? ''),
+                self::stringOf($field['param'] ?? ''),
+                self::stringOf($field['group'] ?? ''),
+                false
+            );
+
+            $response[self::stringOf($field['id'] ?? '')] = new Json($options);
         }
 
         return new Json($response);
+    }
+
+    private static function stringOf(mixed $value): string
+    {
+        return is_scalar($value) ? (string)$value : '';
     }
 }

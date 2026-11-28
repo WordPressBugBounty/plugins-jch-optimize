@@ -14,7 +14,7 @@
 namespace JchOptimize\Core\Exception;
 
 use ErrorException;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 use function defined;
 
@@ -25,12 +25,18 @@ defined('_JCH_EXEC') or die('Restricted access');
 class PregErrorException extends ErrorException implements ExceptionInterface
 {
     public function __construct(
-        $message = "",
-        $code = 0,
-        $severity = E_WARNING
+        string $message = "",
+        int $code = 0,
+        int $severity = E_WARNING
     ) {
-        $message .= ': ' . SystemUri::currentUrl();
-
         parent::__construct($message, $code, $severity);
+    }
+
+    /**
+     * The message with the URL of the page being optimized, which is needed to reproduce the failure
+     */
+    public function getMessageWithUrl(SystemUriResolverInterface $systemUri): string
+    {
+        return $this->getMessage() . ': ' . $systemUri->toString();
     }
 }

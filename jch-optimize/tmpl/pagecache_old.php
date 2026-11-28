@@ -142,36 +142,36 @@
     <?php foreach($items as $item): ?>
         <tr>
             <td>
-                <input type="checkbox" id="cb<?=$i++?>" name="cid[]" value="<?=$item['id']?>"
+                <input type="checkbox" id="cb<?=$i++?>" name="cid[]" value="<?=$item->id?>"
                        class="form-check-input">
             </td>
             <td>
-                <?=date('l, F d, Y h:i:s A', $item['mtime'])?> GMT
+                <?=date('l, F d, Y h:i:s A', $item->mtime)?> GMT
             </td>
             <td>
-                <a title="<?=$item['url']?>" href="<?=$item['url']?>" class="page-cache-url" target="_blank"><span class="fa fa-external-link"></span> <?=$item['url']?></a>
+                <a title="<?=$item->url?>" href="<?=$item->url?>" class="page-cache-url" target="_blank"><span class="fa fa-external-link"></span> <?=$item->url?></a>
             </td>
             <td class="text-center">
-                <?php if($item['device'] == 'Desktop'): ?>
-                    <span class="fa fa-desktop" data-bs-toggle="tooltip" title="<?=$item['device']?>"
+                <?php if($item->device == 'Desktop'): ?>
+                    <span class="fa fa-desktop" data-bs-toggle="tooltip" title="<?=$item->device?>"
                           tabindex="0"></span>
                 <?php else: ?>
-                    <span class="fa fa-mobile-alt" data-bs-toggle="tooltip" title="<?=$item['device']?>"
+                    <span class="fa fa-mobile-alt" data-bs-toggle="tooltip" title="<?=$item->device?>"
                           tabindex="0"></span>
                 <?php endif; ?>
             </td>
             <td>
-                <?=$item['adapter']?>
+                <?=$item->adapter?>
             </td>
             <td style="text-align: center;">
-                <?php if($item['http-request'] == 'yes'): ?>
+                <?php if($item->httpRequest == 'yes'): ?>
                     <span class="fa fa-check-circle" style="color: green;"></span>
                 <?php else: ?>
                     <span class="fa fa-times-circle" style="color: firebrick;"></span>
                 <?php endif; ?>
             </td>
             <td class="d-none d-sm-none d-md-none d-lg-table-cell">
-                <?=$item['id']?>
+                <?=$item->id?>
             </td>
         </tr>
     <?php endforeach; ?>

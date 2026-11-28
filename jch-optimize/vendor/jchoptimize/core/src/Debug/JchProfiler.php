@@ -130,11 +130,17 @@ final class JchProfiler implements JchProfilerInterface
         }
     }
 
+    /**
+     * @return array<string, array{time: float, count: int, max: float}>
+     */
     public function snapshot(): array
     {
         return $this->stats;
     }
 
+    /**
+     * @return array<string, array{time: float, count: int, max: float}>
+     */
     public function filterByParent(string $parent): array
     {
         $results = [];
@@ -151,6 +157,10 @@ final class JchProfiler implements JchProfilerInterface
         return $results;
     }
 
+    /**
+     * @param list<string> $parents
+     * @return array<string, array<string, array{time: float, count: int, max: float}>>
+     */
     public function filterMany(array $parents): array
     {
         $results = [];

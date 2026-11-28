@@ -14,11 +14,11 @@
 namespace JchOptimize\Core;
 
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\UriComparator;
 
 use function defined;
 use function htmlentities;
-use function preg_replace;
 use function strlen;
 use function substr;
 
@@ -26,32 +26,12 @@ defined('_JCH_EXEC') or die('Restricted access');
 
 class FileUtils
 {
-    /**
-     * Prepare a representation of a file URL or value for display, possibly truncated
-     *
-     * @param UriInterface|null $uri The string being prepared
-     * @param string $content
-     * @param bool $truncate If true will be truncated at specified length, prepending with an epsilon
-     * @param int $length The length in number of characters.
-     *
-     * @return string
-     * @deprecated
-     */
-    public function prepareForDisplay(
-        ?UriInterface $uri = null,
-        string $content = '',
+    public static function prepareFileForDisplay(
+        UriInterface $uri,
+        SystemUriResolverInterface $systemUri,
         bool $truncate = true,
-        int $length = 60
+        int $length = 65
     ): string {
-        if ($uri) {
-            return self::prepareFileForDisplay($uri, $truncate, $length);
-        } else {
-            return self::prepareContentForDisplay($content, $truncate, $length);
-        }
-    }
-
-    public static function prepareFileForDisplay(UriInterface $uri, bool $truncate = true, int $length = 65): string
-    {
         if (!$truncate) {
             return (string) $uri;
         }
@@ -70,7 +50,7 @@ class FileUtils
             $path .= '?' . $query;
         }
 
-        if (UriComparator::isCrossOrigin($newUri)) {
+        if (UriComparator::isCrossOrigin($newUri, $systemUri)) {
             $domain  = $newUri->withPort(null)->withPath('')->withQuery('')->withFragment('');
             $length -= strlen($domain);
             $preEps = $domain;
@@ -104,9 +84,9 @@ class FileUtils
         return htmlentities(substr($content, 0, $length));
     }
 
-    public static function prepareUrlValue(UriInterface $uri): string
+    public static function prepareUrlValue(UriInterface $uri, SystemUriResolverInterface $systemUri): string
     {
-        if (!UriComparator::isCrossOrigin($uri)) {
+        if (!UriComparator::isCrossOrigin($uri, $systemUri)) {
                $uri = $uri->withScheme('')->withHost('')->withPort(null)->withUserInfo('');
         }
 

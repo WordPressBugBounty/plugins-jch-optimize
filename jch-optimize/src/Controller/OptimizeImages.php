@@ -18,6 +18,7 @@ use JchOptimize\Core\Admin\Icons;
 use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\WordPress\Contracts\WillEnqueueAssets;
 use JchOptimize\WordPress\Log\WordpressNoticeLogger;
+use JchOptimize\WordPress\Model\ScheduledImageOptimization;
 use JchOptimize\WordPress\View\OptimizeImageHtml;
 
 use function __;
@@ -29,8 +30,12 @@ class OptimizeImages extends Controller implements WillEnqueueAssets
 {
     use AuthorizesAdminRequestsTrait;
 
-    public function __construct(private OptimizeImageHtml $view, private Icons $icons, ?Input $input)
-    {
+    public function __construct(
+        private OptimizeImageHtml $view,
+        private Icons $icons,
+        ?Input $input,
+        private ?ScheduledImageOptimization $scheduledImages = null
+    ) {
         parent::__construct($input);
     }
 
@@ -45,7 +50,11 @@ class OptimizeImages extends Controller implements WillEnqueueAssets
         $status = $input->get('status');
 
         if (is_null($status)) {
-            $this->view->setData(['tab' => 'optimizeimages', 'icons' => $this->icons]);
+            $this->view->setData([
+                'tab' => 'optimizeimages',
+                'icons' => $this->icons,
+                'scheduledStatus' => $this->scheduledImages?->status(),
+            ]);
 
             echo $this->view->render();
         } else {

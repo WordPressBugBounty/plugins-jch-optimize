@@ -15,9 +15,11 @@ namespace JchOptimize\Core\Service\Provider;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
-use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use JchOptimize\Core\Admin\AdminHelper;
 use JchOptimize\Core\Admin\AdminTasks;
+use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
+use JchOptimize\Core\Log\LogChannel;
+use JchOptimize\Core\Log\LogManager;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\PluginInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
@@ -30,18 +32,32 @@ class Admin implements ServiceProviderInterface
     public function register(Container $container): void
     {
         $container->share(AdminHelper::class, function () use ($container): AdminHelper {
-            return new AdminHelper($container->get(PathsInterface::class));
+            $adminHelper = new AdminHelper($container->get(PathsInterface::class));
+            $adminHelper->setLogger($container->get(LogManager::class)->logger(LogChannel::IMAGE_OPTIMIZATION));
+
+            return $adminHelper;
+        });
+
+        $container->share(OptimizedImages::class, function () use ($container): OptimizedImages {
+            $optimizedImages = new OptimizedImages(
+                $container->get(PathsInterface::class),
+                $container->get(AdminHelper::class)
+            );
+            $optimizedImages->setLogger($container->get(LogManager::class)->logger(LogChannel::IMAGE_OPTIMIZATION));
+
+            return $optimizedImages;
         });
 
         $container->share(AdminTasks::class, function () use ($container): AdminTasks {
             $tasks = new AdminTasks(
                 $container->get(SettingsRegistry::class),
                 $container->get(AdminHelper::class),
+                $container->get(OptimizedImages::class),
                 $container->get(PathsInterface::class),
                 $container->get(PluginInterface::class),
             );
 
-            $tasks->setLogger($container->get(LoggerInterface::class));
+            $tasks->setLogger($container->get(LogManager::class)->logger(LogChannel::IMAGE_OPTIMIZATION));
             $tasks->setContainer($container);
 
             return $tasks;

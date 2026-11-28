@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Html;
 
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
@@ -33,16 +34,18 @@ use JchOptimize\Core\Html\Callbacks\LazyLoad;
 use JchOptimize\Core\Html\Elements\Img;
 use JchOptimize\Core\Html\Elements\Source;
 use JchOptimize\Core\Optimize;
-use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Build\EditionInterface;
+use JchOptimize\Core\Preview\PreviewOverlay;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\Utils;
+use JchOptimize\Core\TypeCast;
 
 use function defined;
 use function implode;
+use function is_array;
 use function ltrim;
 use function preg_match;
 use function preg_quote;
@@ -75,7 +78,7 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
     public bool $isAmpPage = false;
 
     /**
-     * @var array $images Array of IMG elements requiring width/height attribute
+     * @var array<array-key, array<array-key, string>> The matches of the img elements without a width and height
      */
     public array $images = [];
 
@@ -111,7 +114,7 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
         //If amp page then combine CSS and JavaScript is disabled and any feature dependent of
         // processing generated combined files, and also lazy load images.
         $this->isAmpPage = (bool)preg_match('#<html [^>]*?(?:&\#26A1;|\bamp\b)#i', $html);
-        SystemUri::setDocumentBaseUri($this->findDocumentBaseUri());
+        $this->systemUri()->setDocumentBaseUri($this->findDocumentBaseUri());
     }
 
     public function processCombineJsCss(): void
@@ -139,7 +142,11 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
                     $this->setBodyHtml($sProcessedBodyHtml);
                 }
             } catch (PregErrorException $oException) {
-                $this->logger?->error('CombineJsCss failed ' . $oException->getMessage());
+                $this->logger?->error('CombineJsCss failed on {url}: {error}', [
+                    'url' => $this->systemUri()->toString(),
+                    'error' => $oException->getMessage(),
+                    'exception' => $oException,
+                ]);
             }
 
             !JCH_DEBUG ?: $this->jProfiler->stop('CombineJsCss', true);
@@ -195,7 +202,7 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
             Helper::cleanReplacement($html),
             $this->html,
             1
-        );
+        ) ?? $this->html;
 
         Parser::throwExceptionOnPregError();
     }
@@ -235,11 +242,16 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
             Helper::cleanReplacement($html),
             $this->html,
             1
-        );
+        ) ?? $this->html;
 
         Parser::throwExceptionOnPregError();
     }
 
+    /**
+     * The URLs of the images on the page, for the image optimization API
+     *
+     * @return list<string>
+     */
     public function processImagesForApi(): array
     {
         try {
@@ -259,11 +271,24 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
             $oParser->addElementObject($oBgElement);
             unset($oBgElement);
 
+            // The images a theme's script loads from data-src (a slider's backgrounds, lazysizes): never optimized
+            // otherwise, so never given the next-gen copy DataSrcImages swaps in. On zmagazine (2026-11-09) the hero
+            // slider's fourth slide stayed a JPEG.
+            $dataSrcElement = new ElementObject();
+            $dataSrcElement->voidElementOrStartTagOnly = true;
+            $dataSrcElement->addPosAttrCriteriaRegex('data-src');
+            $oParser->addElementObject($dataSrcElement);
+            unset($dataSrcElement);
+
             $matches = $oParser->findMatches($this->getBodyHtml(), PREG_SET_ORDER);
             $images = [];
 
             foreach ($matches as $match) {
                 $element = HtmlElementBuilder::load($match[0]);
+
+                if (Helper::isImageUrl($dataSrc = trim($element->attributeString('data-src')))) {
+                    $images[] = $dataSrc;
+                }
 
                 if ($element instanceof Img) {
                     $src = $element->getSrc();
@@ -272,19 +297,17 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
                         $images[] = (string)$src;
                     }
 
-                    $srcset = $element->attributeValue('srcset');
-
-                    if ($srcset !== false) {
-                        $srcsetImages = Helper::extractUrlsFromSrcset($srcset);
+                    if ($element->hasAttribute('srcset')) {
+                        $srcsetImages = Helper::extractUrlsFromSrcset($element->attributeString('srcset'));
 
                         foreach ($srcsetImages as $srcsetImage) {
                             $images[] = (string)$srcsetImage;
                         }
                     }
                 } elseif ($element instanceof Source) {
-                    $srcset = $element->attributeValue('srcset');
+                    $srcset = $element->attributeString('srcset');
 
-                    if ($srcset !== false) {
+                    if ($element->hasAttribute('srcset')) {
                         $srcsetImages = Helper::extractUrlsFromSrcset($srcset);
                         foreach ($srcsetImages as $srcsetImage) {
                             $images[] = (string)$srcsetImage;
@@ -308,7 +331,11 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
 
             return $images;
         } catch (PregErrorException $oException) {
-            $this->logger?->error('ProcessApiImages failed ' . $oException->getMessage());
+            $this->logger?->error('ProcessApiImages failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $oException->getMessage(),
+                'exception' => $oException,
+            ]);
         }
 
         return [];
@@ -321,25 +348,25 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
     {
         $lazyLoadFlag = $this->params->isEnabled(Settings::LAZYLOAD_ENABLE) && !$this->isAmpPage;
 
+        // The marker the configure helpers measure against is a debug aid, but an AI-assisted
+        // optimization run needs it in its measurement previews, where JCH_DEBUG cannot be switched on.
+        $markerAllowed = JCH_DEBUG || PreviewOverlay::isActive($this->getContainer());
+        $showAboveFoldMarker = $markerAllowed
+            && ($this->params->isEnabled(Settings::ELEMENTS_ABOVE_FOLD_MARKER)
+                || $this->params->isEnabled(Settings::CRITICAL_CSS_CONFIGURE_HELPER));
+
         if (
             $lazyLoadFlag
             || $this->params->isEnabled(Settings::HTTP2_PUSH_ENABLE)
             || $this->params->isEnabled(Settings::LOAD_AVIF_WEBP_IMAGES)
             || $this->params->isEnabled(Settings::LOAD_RESPONSIVE_IMAGES)
             || $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)
-            || (
-                JCH_DEBUG
-                && ($this->params->isEnabled(Settings::ELEMENTS_ABOVE_FOLD_MARKER)
-                    || $this->params->isEnabled(Settings::CRITICAL_CSS_CONFIGURE_HELPER))
-            )
+            || $showAboveFoldMarker
         ) {
             !JCH_DEBUG ?: $this->jProfiler->start('LazyLoadImages');
 
             $bodyHtml = $this->getBodyHtml();
-            $showAboveFoldMarker = JCH_DEBUG
-                && ($this->params->isEnabled(Settings::ELEMENTS_ABOVE_FOLD_MARKER)
-                    || $this->params->isEnabled(Settings::CRITICAL_CSS_CONFIGURE_HELPER));
-            $adjustAboveFoldMarkerCount = JCH_DEBUG
+            $adjustAboveFoldMarkerCount = $markerAllowed
                 && $this->params->isEnabled(Settings::ELEMENTS_ABOVE_FOLD_MARKER);
 
             $aboveFoldOffset = $adjustAboveFoldMarkerCount && str_starts_with(ltrim($bodyHtml), '<body') ? 1 : 0;
@@ -350,33 +377,21 @@ class HtmlProcessor implements LoggerAwareInterface, ContainerAwareInterface
             $headHtml = $this->getHeadHtml();
 
             try {
-                $http2Args = [
-                    'section' => 'above_fold',
-                    'lazyload' => $lazyLoadFlag,
-                    'parent' => ''
-                ];
-
                 $aboveFoldParser = new Parser();
                 //language=RegExp
                 $this->setupLazyLoadCriteria($aboveFoldParser, 'above_fold', $lazyLoadFlag);
                 /** @var LazyLoad $http2Callback */
                 $http2Callback = $this->getContainer()->get(LazyLoad::class);
-                $http2Callback->setLazyLoadArgs($http2Args);
+                $http2Callback->setLazyLoadArgs('above_fold', $lazyLoadFlag);
                 $processedHeadHtml = $aboveFoldParser->processMatchesWithCallback($headHtml, $http2Callback);
                 $this->setHeadHtml($processedHeadHtml);
                 $processedAboveFoldBody = $aboveFoldParser->processMatchesWithCallback($aboveFoldBody, $http2Callback);
 
                 $belowFoldParser = new Parser();
-                $lazyLoadArgs = [
-                    'section' => 'below_fold',
-                    'lazyload' => $lazyLoadFlag,
-                    'parent' => '',
-                ];
-
                 $this->setupLazyLoadCriteria($belowFoldParser, 'below_fold', $lazyLoadFlag);
                 /** @var LazyLoad $lazyLoadCallback */
                 $lazyLoadCallback = $this->getContainer()->get(LazyLoad::class);
-                $lazyLoadCallback->setLazyLoadArgs($lazyLoadArgs);
+                $lazyLoadCallback->setLazyLoadArgs('below_fold', $lazyLoadFlag);
                 $processedBelowFoldHtml = $belowFoldParser->processMatchesWithCallback(
                     $belowFoldBody,
                     $lazyLoadCallback
@@ -394,7 +409,11 @@ HTML;
                     $this->cleanRegexMarker($processedAboveFoldBody) . $marker . $processedBelowFoldHtml
                 );
             } catch (PregErrorException $oException) {
-                $this->logger?->error('Lazy-load failed: ' . $oException->getMessage());
+                $this->logger?->error('Lazy-load failed on {url}: {error}', [
+                    'url' => $this->systemUri()->toString(),
+                    'error' => $oException->getMessage(),
+                    'exception' => $oException,
+                ]);
             }
 
             !JCH_DEBUG ?: $this->jProfiler->stop('LazyLoadImages', true);
@@ -427,6 +446,18 @@ HTML;
         if ($this->edition->isPro()) {
             /** @see LazyLoadExtended::setupLazyLoadExtended() */
             $this->getContainer()->get(LazyLoadExtended::class)->setupLazyLoadExtended($oParser, $bDeferred, $lazyLoad);
+
+            // Last, so an element another pattern takes is matched as that: the images a theme's script loads from
+            // data-src, which the callback only makes next-gen or preloads (LazyLoad::cameForItsDataSrc()).
+            if (
+                $this->params->isEnabled(Settings::LOAD_AVIF_WEBP_IMAGES)
+                || $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE)
+            ) {
+                $dataSrcElement = new ElementObject();
+                $dataSrcElement->voidElementOrStartTagOnly = true;
+                $dataSrcElement->addPosAttrCriteriaRegex('data-src');
+                $oParser->addElementObject($dataSrcElement);
+            }
         }
     }
 
@@ -456,7 +487,11 @@ HTML;
             try {
                 $this->images = $oParser->findMatches($this->getBodyHtml());
             } catch (PregErrorException $oException) {
-                $this->logger?->error('Image Attributes matches failed: ' . $oException->getMessage());
+                $this->logger?->error('Image Attributes matches failed on {url}: {error}', [
+                    'url' => $this->systemUri()->toString(),
+                    'error' => $oException->getMessage(),
+                    'exception' => $oException,
+                ]);
             }
 
             !JCH_DEBUG ?: $this->jProfiler->stop('ProcessImageAttributes', true);
@@ -481,16 +516,16 @@ HTML;
 
         try {
             $aMatches = $oBaseParser->findMatches($this->getHeadHtml());
-            $href = empty($aMatches[0]) ? '' : HtmlElementBuilder::load($aMatches[0][0])->attributeValue('href');
+            $href = isset($aMatches[0][0]) ? HtmlElementBuilder::load($aMatches[0][0])->attributeString('href') : '';
         } catch (PregErrorException) {
             $href = '';
         }
 
-        if ((string)$href === '') {
+        if ($href === '') {
             return null;
         }
 
-        return UriResolver::resolve(SystemUri::currentUri(), Utils::uriFor($href));
+        return UriResolver::resolve($this->systemUri()->currentUri(), Utils::uriFor($href));
     }
 
     public function processCdn(): void
@@ -513,15 +548,16 @@ HTML;
 
         $staticFiles = $cdnCore->getCdnFileTypes();
         $sf = implode('|', $staticFiles);
-        $oUri = SystemUri::currentUri();
+        $oUri = $this->systemUri()->currentUri();
         $port = $oUri->getPort();
 
         if (empty($port)) {
             $port = ':80';
         }
 
-        $host = '(?:www\.)?' . preg_quote(preg_replace('#^www\.#i', '', $oUri->getHost()), '#') . '(?:' . $port . ')?';
-        $baseUri = SystemUri::documentBaseUri();
+        $host = '(?:www\.)?' . preg_quote((string)preg_replace('#^www\.#i', '', $oUri->getHost()), '#')
+            . '(?:' . $port . ')?';
+        $baseUri = $this->systemUri()->documentBaseUri();
 
         //This part should match the scheme and host of a local file
         //language=RegExp
@@ -577,7 +613,11 @@ HTML;
 
             $this->setBodyHtml($sCdnSrcsetHtml);
         } catch (PregErrorException $oException) {
-            $this->logger?->error('Cdn failed :' . $oException->getMessage());
+            $this->logger?->error('Cdn failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $oException->getMessage(),
+                'exception' => $oException,
+            ]);
         }
 
         !JCH_DEBUG ?: $this->jProfiler->stop('ProcessCDN', true);
@@ -646,6 +686,9 @@ HTML;
         unset($oStyleElement);
     }
 
+    /**
+     * @return array<array-key, array<array-key, string>> The groups of each module script element found
+     */
     public function processModulesForPreload(): array
     {
         try {
@@ -661,7 +704,11 @@ HTML;
 
             return $parser->findMatches($this->getFullHtml(), PREG_SET_ORDER);
         } catch (PregErrorException $e) {
-            $this->logger?->error('ProcessModulesForPreload failed ' . $e->getMessage());
+            $this->logger?->error('ProcessModulesForPreload failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
         }
 
         return [];
@@ -687,7 +734,11 @@ HTML;
                 $this->setHeadHtml($newHeadHtml);
             }
         } catch (PregErrorException $e) {
-            $this->logger?->error('ProcessDataFromCache failed ' . $e->getMessage());
+            $this->logger?->error('ProcessDataFromCache failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
         }
     }
 
@@ -705,7 +756,11 @@ HTML;
             $cleanedHtml = $parser->removeMatches($headHtml);
             $this->setHeadHtml($cleanedHtml);
         } catch (PregErrorException $e) {
-            $this->logger?->error('ProcessAutoLcp failed ' . $e->getMessage());
+            $this->logger?->error('ProcessAutoLcp failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
         }
     }
 
@@ -719,12 +774,19 @@ HTML;
 
             return $parser->removeMatches($html);
         } catch (PregErrorException $e) {
-            $this->logger?->error('RemoveScriptsFromHtml failed ' . $e->getMessage());
+            $this->logger?->error('RemoveScriptsFromHtml failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
 
             return $html;
         }
     }
 
+    /**
+     * @return list<Elements\Script>
+     */
     public function processJavaScriptForConfigureHelper(): array
     {
         Optimize::setPcreLimits();
@@ -747,7 +809,11 @@ HTML;
                 $dynamicScripts = $configureHelperCallback->getScripts();
             }
         } catch (PregErrorException $e) {
-            $this->logger?->error('ProcessJavaScriptForConfigureHelper failed ' . $e->getMessage());
+            $this->logger?->error('ProcessJavaScriptForConfigureHelper failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
         }
 
         return $dynamicScripts;
@@ -755,46 +821,37 @@ HTML;
 
     public function getAboveFoldHtml(string $html, int $offset = 0): string
     {
-        $aboveFoldHtml = '';
-        $ex = Parser::htmlElementsToken(['script'])
-            . '|' . Parser::htmlElementsToken(['style'])
-            . '|' . Parser::htmlCommentToken();
-        $regex = "#(?>{$ex}|</|[^<]++)*+(?:(?:<[0-9a-z!]++[^>]*+>[^<]*+(?><[^0-9a-z!][^<]*+)*+)|$)#six";
-        preg_replace_callback(
-            $regex,
-            /** @var string[] $m */
-            function (array $m) use (&$aboveFoldHtml): string {
-                $aboveFoldHtml .= $m[0];
-
-                return $m[0];
-            },
-            $html,
-            $this->getElementAboveFoldCount() + $offset
-        );
-
-        return $aboveFoldHtml;
+        return AboveFold::html($html, $this->getElementAboveFoldCount() + $offset);
     }
 
     public function getElementAboveFoldCount(): int
     {
-        $currentUrl = (string)SystemUri::currentUri();
+        $currentUrl = (string)$this->systemUri()->currentUri();
         $default = $this->params->getInt(Settings::ELEMENTS_ABOVE_FOLD);
-        /** @var PathsInterface $paths */
-        $paths = $this->getContainer()->get(PathsInterface::class);
 
-        if (SystemUri::homePageAbsolute($paths) == $currentUrl) {
+        // A preview of the home page is still the home page, so an optimization run can check the home page's count
+        $page = (string)Uri::withoutQueryValue($this->systemUri()->currentUri(), PreviewOverlay::QUERY_PARAM);
+
+        if ($this->systemUri()->homePageAbsolute() == $page) {
             //Use default here for backwards compatibility
-            return (int)$this->params->get(Settings::ELEMENTS_ABOVE_FOLD_HOME, $default);
+            return TypeCast::toInt($this->params->get(Settings::ELEMENTS_ABOVE_FOLD_HOME, $default), $default);
         }
 
         $candidates = $this->params->getArray(Settings::ELEMENTS_ABOVE_FOLD_PER_PAGE);
 
         foreach ($candidates as $candidate) {
-            if (str_contains($currentUrl, $candidate['url'])) {
-                return (int)$candidate['elements'];
+            $url = is_array($candidate) ? TypeCast::toString($candidate['url'] ?? '') : '';
+
+            if ($url !== '' && str_contains($currentUrl, $url)) {
+                return TypeCast::toInt($candidate['elements'] ?? 0);
             }
         }
 
         return $default;
+    }
+
+    private function systemUri(): SystemUriResolverInterface
+    {
+        return $this->getContainer()->get(SystemUriResolverInterface::class);
     }
 }

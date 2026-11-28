@@ -15,10 +15,13 @@ namespace JchOptimize\Core\Service\Provider;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
-use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use JchOptimize\Container\ContainerFactory;
 use JchOptimize\Core\Admin\AdminHelper;
+use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
+use JchOptimize\Core\Admin\Ajax\OptimizeImage;
+use JchOptimize\Core\Admin\API\Optimization\Run\SignedRequestSigner;
 use JchOptimize\Core\Admin\API\OptimizeImages\ClockInterface;
+use JchOptimize\Core\Admin\API\OptimizeImages\DeferredImagePackages;
 use JchOptimize\Core\Admin\API\OptimizeImages\HtmlCrawlerInterface as OptimizeImagesHtmlCrawlerInterface;
 use JchOptimize\Core\Admin\API\OptimizeImages\ImageOptimizationBatchBuilder;
 use JchOptimize\Core\Admin\API\OptimizeImages\ImageOptimizationBatchConfig;
@@ -26,10 +29,16 @@ use JchOptimize\Core\Admin\API\OptimizeImages\ImageOptimizationRequestFactory;
 use JchOptimize\Core\Admin\API\OptimizeImages\ImagesFromHtml;
 use JchOptimize\Core\Admin\API\OptimizeImages\ImagesFromHtmlInterface;
 use JchOptimize\Core\Admin\API\OptimizeImages\ProcessImagesQueueFactory;
+use JchOptimize\Core\Admin\API\OptimizeImages\ScheduledImageOptimizer;
+use JchOptimize\Core\Admin\API\OptimizeImages\ScheduledRunState;
 use JchOptimize\Core\Admin\API\OptimizeImages\SpatieHtmlCrawler;
 use JchOptimize\Core\Admin\API\OptimizeImages\SystemClock;
+use JchOptimize\Core\Admin\API\RecordingMessageEvent;
 use JchOptimize\Core\Build\VersionInterface;
+use JchOptimize\Core\Log\LogChannel;
+use JchOptimize\Core\Log\LogManager;
 use JchOptimize\Core\Platform\PathsInterface;
+use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
 
 class OptimizeImages implements ServiceProviderInterface
@@ -49,12 +58,36 @@ class OptimizeImages implements ServiceProviderInterface
             fn(): ImageOptimizationBatchConfig => new ImageOptimizationBatchConfig()
         );
         $container->share(ImageOptimizationBatchBuilder::class, [$this, 'getImageOptimizationBatchBuilderService']);
+        $container->share(
+            ScheduledRunState::class,
+            fn(Container $container): ScheduledRunState => new ScheduledRunState(
+                $container->get(PathsInterface::class)
+            )
+        );
+        $container->share(
+            ScheduledImageOptimizer::class,
+            fn(Container $container): ScheduledImageOptimizer => new ScheduledImageOptimizer(
+                $container->get(ScheduledRunState::class),
+                $container->get(SettingsRegistry::class),
+                $container->get(ClockInterface::class),
+                // Batches use this container, so settings overridden for the run (CLI options) apply.
+                static function (RecordingMessageEvent $events, object $data, string $mode) use ($container): void {
+                    OptimizeImage::forScheduledRun($events, $mode, $container)->optimize($data);
+                }
+            )
+        );
+        $container->share(
+            DeferredImagePackages::class,
+            fn(Container $container): DeferredImagePackages => new DeferredImagePackages(
+                $container->get(PathsInterface::class)
+            )
+        );
     }
 
     public function getOptimizeImagesHtmlCrawlerService(Container $container): OptimizeImagesHtmlCrawlerInterface
     {
         return new SpatieHtmlCrawler(
-            $container->get(LoggerInterface::class),
+            $container->get(LogManager::class)->logger(LogChannel::IMAGE_OPTIMIZATION),
             $container->get(VersionInterface::class)
         );
     }
@@ -63,8 +96,7 @@ class OptimizeImages implements ServiceProviderInterface
     {
         return new ImagesFromHtml(
             fn(): Container => ContainerFactory::create(),
-            $container->get(SettingsRegistry::class),
-            $container->get(AdminHelper::class)
+            $container->get(LogManager::class)->logger(LogChannel::IMAGE_OPTIMIZATION)
         );
     }
 
@@ -75,9 +107,33 @@ class OptimizeImages implements ServiceProviderInterface
 
     public function getImageOptimizationRequestFactoryService(Container $container): ImageOptimizationRequestFactory
     {
+        // Development only: point image optimization at a local or staging API.
+        $endpoint = getenv('JCH_OPTIMIZE_IMAGE_API_ENDPOINT');
+
         return new ImageOptimizationRequestFactory(
-            $container->get(AdminHelper::class)
+            $container->get(AdminHelper::class),
+            $container->get(OptimizedImages::class),
+            is_string($endpoint) && str_starts_with($endpoint, 'http') ? $endpoint : null,
+            $this->siteSigner($container)
         );
+    }
+
+    /**
+     * A site enrolled for AI-assisted optimization signs its image requests with its site secret, so an AI plan,
+     * which covers image optimization for its licensed site only, can be charged for them
+     */
+    private function siteSigner(Container $container): ?SignedRequestSigner
+    {
+        // Free builds leave the optimization classes out
+        if (!class_exists(SignedRequestSigner::class) || !$container->has(SettingsRegistry::class)) {
+            return null;
+        }
+
+        $params = $container->get(SettingsRegistry::class);
+        $siteId = $params->getString(Settings::OPTIMIZATION_SITE_ID);
+        $secret = $params->getString(Settings::OPTIMIZATION_SITE_SECRET);
+
+        return $siteId !== '' && $secret !== '' ? new SignedRequestSigner($siteId, $secret) : null;
     }
 
     public function getImageOptimizationBatchBuilderService(Container $container): ImageOptimizationBatchBuilder
@@ -88,8 +144,7 @@ class OptimizeImages implements ServiceProviderInterface
             $container->get(ClockInterface::class),
             $container->get(ImageOptimizationBatchConfig::class),
             $container->get(AdminHelper::class),
-            $container->get(PathsInterface::class),
-            $container->get(LoggerInterface::class)
+            $container->get(LogManager::class)->logger(LogChannel::IMAGE_OPTIMIZATION)
         );
     }
 }

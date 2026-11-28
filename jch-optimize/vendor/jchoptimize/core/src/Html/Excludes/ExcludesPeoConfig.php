@@ -13,6 +13,8 @@
 
 namespace JchOptimize\Core\Html\Excludes;
 
+use JchOptimize\Core\TypeCast;
+
 /**
  * Excludes that preserve execution order (PEO).
  */
@@ -41,11 +43,13 @@ final class ExcludesPeoConfig
      *   'js_script' => list<array{url?:string,script?:string,ieo?:string,dontmove?:string}>,
      *   'css_script'=> string[],
      * ]
+     *
+     * @param array<array-key, mixed> $raw
      */
     public static function fromArray(array $raw): self
     {
-        $js       = $raw['js']        ?? [];
-        $jsScript = $raw['js_script'] ?? [];
+        $js       = is_array($raw['js'] ?? null) ? $raw['js'] : [];
+        $jsScript = is_array($raw['js_script'] ?? null) ? $raw['js_script'] : [];
 
         $jsUrlRules    = [];
         $jsScriptRules = [];
@@ -77,26 +81,8 @@ final class ExcludesPeoConfig
         return new self(
             jsUrlRules: $jsUrlRules,
             jsScriptRules: $jsScriptRules,
-            cssUrls: $raw['css'] ?? [],
-            cssScriptPatterns: $raw['css_script'] ?? []
-        );
-    }
-
-    /** Backwards-compat helpers: still return raw arrays if needed */
-
-    /**
-     * @return list<array{url?:string,script?:string,ieo?:string,dontmove?:string}>
-     */
-    public function rawJsArray(): array
-    {
-        return array_map(
-            fn(JsPeoRule $r) => [
-                'url'      => $r->url,
-                'script'   => $r->script,
-                'ieo'      => $r->ignoreExecutionOrder ? 'on' : null,
-                'dontmove' => $r->dontMove ? 'on' : null,
-            ],
-            array_merge($this->jsUrlRules, $this->jsScriptRules)
+            cssUrls: TypeCast::toStringList($raw['css'] ?? []),
+            cssScriptPatterns: TypeCast::toStringList($raw['css_script'] ?? [])
         );
     }
 }

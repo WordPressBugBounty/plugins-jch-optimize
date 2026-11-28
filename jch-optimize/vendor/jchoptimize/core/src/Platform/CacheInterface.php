@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Platform;
 
+use JchOptimize\Core\PageCache\CachedPage;
 use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function defined;
@@ -23,21 +24,28 @@ interface CacheInterface
 {
     public function cleanThirdPartyPageCache(): void;
 
-    public function prepareDataFromCache(?array $data): ?array;
+    /**
+     * Updates a page from the page cache for the current request, such as its form tokens
+     */
+    public function prepareDataFromCache(?CachedPage $data): ?CachedPage;
 
-    public function outputData(array $data): void;
+    public function outputData(CachedPage $data): void;
 
     public function isPageCacheEnabled(SettingsRegistry $params, bool $nativeCache = false): bool;
 
     /**
-     * @deprecated
+     * @return non-empty-string
      */
-    public function getCacheNamespace(bool $pageCache = false): string;
-
     public function getPageCacheNamespace(): string;
 
+    /**
+     * @return non-empty-string
+     */
     public function getGlobalCacheNamespace(): string;
 
+    /**
+     * @return non-empty-string
+     */
     public function getTaggableCacheNamespace(): string;
 
     public function isCaptureCacheIncompatible(): bool;

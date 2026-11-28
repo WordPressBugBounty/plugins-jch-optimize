@@ -81,12 +81,20 @@ class PageCacheInvalidator
 
     public function deleteItemById(string $id): bool
     {
-        $url = $this->repository->getUrlFromId($id);
+        if ($id === '') {
+            return false;
+        }
+
+        $tags = $this->repository->getTags($id);
+        $url = $tags[1] ?? '';
+        //Look for the item's own variant, not the one of the request doing the deleting, or the
+        //other variant's file is left behind with nothing pointing to it
+        $mobile = ($tags[2] ?? '') === 'Mobile';
 
         if (
             $this->captureCacheStore !== null
             && $url !== ''
-            && $this->captureCacheStore->has(Utils::uriFor($url))
+            && $this->captureCacheStore->has(Utils::uriFor($url), $mobile)
             && !$this->captureCacheStore->delete(Utils::uriFor($url))
         ) {
                 return false;

@@ -13,15 +13,16 @@
 
 namespace JchOptimize\Core\Html;
 
-use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\FlushableInterface;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Laminas\EventManager\EventManager;
 use _JchOptimizeVendor\V91\Laminas\EventManager\EventManagerAwareInterface;
 use _JchOptimizeVendor\V91\Laminas\EventManager\EventManagerAwareTrait;
+use _JchOptimizeVendor\V91\Laminas\EventManager\EventManagerInterface;
 use _JchOptimizeVendor\V91\Laminas\EventManager\SharedEventManagerInterface;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\CacheObject;
@@ -40,19 +41,19 @@ use JchOptimize\Core\Html\JsLayout\JsPlacementPlan;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
-use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\HtaccessMode;
 use JchOptimize\Core\Settings\SettingsSchema;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Uri\Utils;
+use JchOptimize\Core\TypeCast;
 
+use function array_map;
 use function array_shift;
 use function defined;
-use function extension_loaded;
 use function file_exists;
 use function hash;
-use function ini_get;
+use function preg_match;
 use function preg_replace;
 use function str_replace;
 use function strip_tags;
@@ -67,30 +68,19 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
     use ContainerAwareTrait;
     use EventManagerAwareTrait;
 
+    /**
+     * @var EventManagerInterface|null
+     */
     protected $events = null;
 
     /**
-     * Excluded JS grouped by the gate index they "fall" to.
-     * Key: gateIndex (>=0 is an actual dontmove JS index, -1 means bottom-of-section)
-     * Value: array of ['idx' => int, 'html' => string]
-     *
-     * @var array<int, array<int, array{idx:int,html:string}>>
+     * @param StorageInterface<AdapterOptions> $cache
      */
-    private array $jsExcludedByGate = [];
-
-    /**
-     * Tracks which excluded JS (by idx) have already been emitted for a given gate.
-     *
-     * @var array<int, array<int,bool>>
-     */
-    private array $jsExcludedEmitted = [];
-
     public function __construct(
         private SettingsRegistry $params,
         private HtmlProcessor $processor,
         private FilesManager $filesManager,
         private Cdn $cdn,
-        private Http2Preload $http2Preload,
         private StorageInterface $cache,
         SharedEventManagerInterface $sharedEventManager,
         private ProfilerInterface $jProfiler,
@@ -158,7 +148,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
             1
         );
 
-        $this->processor->setHeadHtml($newHeadHtml);
+        $this->processor->setHeadHtml($newHeadHtml ?? $headHtml);
     }
 
     public function appendChildToHTML(string $child, string $section): void
@@ -166,6 +156,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
         $regex = match ($section) {
             'head' => Parser::htmlClosingHeadTagToken(),
             'body' => Parser::htmlClosingBodyTagToken(),
+            default => throw new Exception\InvalidArgumentException("Can't append to the HTML section '{$section}'"),
         };
         $html = $this->processor->getFullHtml();
 
@@ -175,81 +166,37 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
             $html,
             1
         );
-        $this->processor->setFullHtml($searchArea);
-    }
-
-    public function prependSiblingToElement(string $sibling, string $element, string $section): int
-    {
-        $n = PHP_EOL;
-        $html = str_replace($element, "{$sibling}{$n}\t{$element}", $this->processor->{"get{$section}Html"}(), $count);
-        $this->processor->{"set{$section}Html"}($html);
-
-        return $count;
+        $this->processor->setFullHtml($searchArea ?? $html);
     }
 
     /**
+     * @param list<string> $aCachedImgAttributes The img elements of HtmlProcessor::$images, with their sizes
+     *
      * @throws PregErrorException
      */
-    public function setImgAttributes($aCachedImgAttributes): void
+    public function setImgAttributes(array $aCachedImgAttributes): void
     {
         $sHtml = $this->processor->getBodyHtml();
-        $this->processor->setBodyHtml(str_replace($this->processor->images[0], $aCachedImgAttributes, $sHtml));
+        $images = $this->processor->images[0] ?? [];
+        $this->processor->setBodyHtml(str_replace($images, $aCachedImgAttributes, $sHtml));
     }
 
     public function buildUrl(string $id, string $type, CacheObject $cacheObj): UriInterface
     {
-        $htaccess = $this->params->getEnum(SettingsSchema::htaccessMode());
-        $uri = Utils::uriFor($this->paths->relAssetPath());
-
-        switch ($htaccess) {
-            case HtaccessMode::PhpRewrite:
-            case HtaccessMode::PhpWithoutOptionsSymlink:
-                $uri = ($htaccess === HtaccessMode::PhpWithoutOptionsSymlink)
-                    ? $uri->withPath($uri->getPath() . '3')
-                    : $uri;
-                $uri = $uri->withPath(
-                    $uri->getPath() . $this->paths->rewriteBaseFolder()
-                    . ($this->isGz() ? 'gz' : 'nz') . '/' . $id . '.' . $type
-                );
-
-                break;
-
-            case HtaccessMode::PhpQuery:
-                $uri = $uri->withPath($uri->getPath() . '2/jscss.php');
-
-                $aVar = array();
-                $aVar['f'] = $id;
-                $aVar['type'] = $type;
-                $aVar['gz'] = $this->isGZ() ? 'gz' : 'nz';
-
-                $uri = Uri::withQueryValues($uri, $aVar);
-
-                break;
-
-            case '2':
-            default:
-                $id = $this->getStaticArtifactId($cacheObj);
-
-                //Get cache Url, this will be embedded in the HTML
-                $uri = Utils::uriFor($this->paths->cachePath());
-                $uri = $uri->withPath(
-                    $uri->getPath() . '/' . $type . '/' . $id . '.' . $type
-                );// . ($this->isGz() ? '.gz' : '');
-
-                $this->createStaticFiles($id, $type, $cacheObj);
-
-                break;
+        if ($this->params->getEnum(SettingsSchema::htaccessMode()) !== HtaccessMode::StaticFiles) {
+            // The platform serves the file itself, with its own URL settings
+            return $this->cdn->loadCdnResource(Utils::uriFor($this->paths->combinedFileUrl($id, $type)));
         }
 
-        return $this->cdn->loadCdnResource($uri);
-    }
+        $id = $this->getStaticArtifactId($cacheObj);
 
-    public function isGZ(): bool
-    {
-        return ($this->params->isEnabled(Settings::GZIP)
-            && extension_loaded('zlib')
-            && !ini_get('zlib.output_compression')
-            && (ini_get('output_handler') != 'ob_gzhandler'));
+        //Get cache Url, this will be embedded in the HTML
+        $uri = Utils::uriFor($this->paths->cachePath());
+        $uri = $uri->withPath($uri->getPath() . '/' . $type . '/' . $id . '.' . $type);
+
+        $this->createStaticFiles($id, $type, $cacheObj);
+
+        return $this->cdn->loadCdnResource($uri);
     }
 
     protected function createStaticFiles(string $id, string $type, CacheObject $cacheObj): void
@@ -319,6 +266,34 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
         }
 
         $element->attributes($attr);
+    }
+
+    /**
+     * Renders a CSS element, followed by a <noscript> copy that applies it when it's applied by an onload handler,
+     * for browsers without JavaScript.
+     */
+    public function renderCssElement(HtmlElementInterface $element): string
+    {
+        $onload = $element->attributeString('onload');
+
+        if (
+            $element instanceof Link
+            && $element->attributeValue('rel') === 'preload'
+            && $onload !== ''
+            && ($href = $element->getHref()) !== false
+        ) {
+            $fallback = HtmlElementBuilder::link()->rel('stylesheet')->href($href);
+
+            if (($media = (string)$element->getMedia()) !== '') {
+                $fallback->media($media);
+            }
+        } elseif ($element instanceof Style && preg_match("#^this\.media='([^']*+)'$#", $onload, $matches)) {
+            $fallback = (clone $element)->remove('onload')->media($matches[1]);
+        } else {
+            return $element->render();
+        }
+
+        return $element->render() . '<noscript>' . $fallback->render() . '</noscript>';
     }
 
     public function removeAutoLcp(): void
@@ -391,7 +366,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
             }
 
             if (!empty($replacements)) {
-                $html = str_replace($replacements, '', $html);
+                $html = str_replace(array_map('strval', $replacements), '', $html);
             }
         }
 
@@ -404,7 +379,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                 if ($placement->isProcessed) {
                     $cssEl = $combinedByGroup[$placement->groupIndex] ?? null;
                     if ($cssEl) {
-                        $insertion .= "\t" . $cssEl->render() . PHP_EOL;
+                        $insertion .= "\t" . $this->renderCssElement($cssEl) . PHP_EOL;
                     }
                 } else {
                     $insertion .= "\t" . (string)$placement->item->node . PHP_EOL;
@@ -449,14 +424,14 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                 if ($placement->isSensitive) {
                     $cssEl = $sensitiveDynamicCriticalCssByOrds[$placement->item->ordinal] ?? null;
                     if ($cssEl) {
-                        $bodyInsertions .= "\t" . $cssEl->render() . PHP_EOL;
+                        $bodyInsertions .= "\t" . $this->renderCssElement($cssEl) . PHP_EOL;
                     }
                     continue;
                 }
 
                 $cssEl = $dynamicCriticalCssByGroup[$placement->groupIndex] ?? null;
                 if ($cssEl) {
-                    $bodyInsertions .= "\t" . $cssEl->render() . PHP_EOL;
+                    $bodyInsertions .= "\t" . $this->renderCssElement($cssEl) . PHP_EOL;
                 }
             }
         }
@@ -466,8 +441,13 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
             foreach ($plan->bodyAsync as $placement) {
                 if ($placement->isSensitive) {
                     $el = $placement->item->node;
+
+                    if ($el === null) {
+                        continue;
+                    }
+
                     $this->preloadStyleSheet($el, 'low');
-                    $bodyInsertions .= "\t" . $el->render() . PHP_EOL;
+                    $bodyInsertions .= "\t" . $this->renderCssElement($el) . PHP_EOL;
 
                     continue;
                 }
@@ -475,7 +455,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                 if ($placement->isProcessed) {
                     $cssEl = $combinedByGroup[$placement->groupIndex] ?? null;
                     if ($cssEl) {
-                        $bodyInsertions .= "\t" . $cssEl->render() . PHP_EOL;
+                        $bodyInsertions .= "\t" . $this->renderCssElement($cssEl) . PHP_EOL;
                     }
                 }
             }
@@ -483,17 +463,21 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
 
         // 6) Extra async CSS blocks: below-the-fold fonts and reduced-unused bundle.
         if ($plan->appendBelowFoldFonts && $belowFoldFontsEl) {
-            $bodyInsertions .= "\t" . $belowFoldFontsEl->render() . PHP_EOL;
+            $bodyInsertions .= "\t" . $this->renderCssElement($belowFoldFontsEl) . PHP_EOL;
         }
 
         if ($plan->appendReducedUnusedBundle && $reducedBundleEl) {
-            $bodyInsertions .= "\t" . $reducedBundleEl->render() . PHP_EOL;
+            $bodyInsertions .= "\t" . $this->renderCssElement($reducedBundleEl) . PHP_EOL;
         }
 
         if (!empty($plan->bodySensitiveDynamic)) {
             foreach ($plan->bodySensitiveDynamic as $placement) {
+                if ($placement->item->node === null) {
+                    continue;
+                }
+
                 $el = $placement->item->node->type('jchoptimize-text/css');
-                $bodyInsertions .= "\t" . $el->render() . PHP_EOL;
+                $bodyInsertions .= "\t" . $this->renderCssElement($el) . PHP_EOL;
             }
         }
 
@@ -503,7 +487,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
             Helper::cleanReplacement($headInsertions) . '\0',
             $html,
             1
-        );
+        ) ?? $html;
 
         $bodyRx = Parser::htmlClosingBodyTagToken();
         $html = preg_replace(
@@ -511,12 +495,16 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
             Helper::cleanReplacement($bodyInsertions) . '\0',
             $html,
             1
-        );
+        ) ?? $html;
 
         $this->processor->setFullHtml($html);
     }
 
-    public function applyJsPlan(JsPlacementPlan $plan, array $combinedByGroup, $section): void
+    /**
+     * @param array<int, Script> $combinedByGroup The script of each group's combined file
+     * @param string $section head or body
+     */
+    public function applyJsPlan(JsPlacementPlan $plan, array $combinedByGroup, string $section): void
     {
         $html = $this->processor->getFullHtml();
 
@@ -524,7 +512,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
         foreach ($combinedByGroup as $groupIndex => $_) {
             $replacements = $this->filesManager->jsReplacements[$groupIndex] ?? [];
             if ($replacements) {
-                $html = str_replace($replacements, '', $html);
+                $html = str_replace(array_map('strval', $replacements), '', $html);
             }
         }
 
@@ -593,7 +581,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                         $insertion .= "\t" . (string)$script . PHP_EOL;
                     }
                 } elseif (
-                    $this->params->isEnabled(Settings::LOAD_ASYNCHRONOUS)
+                    $this->params->isEnabled(Settings::DEFER_JS)
                     && $section === 'body'
                     && $placement->isDeferable && !$placement->isExcluded
                 ) {
@@ -604,7 +592,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                     }
 
                     if ($script) {
-                        // Add defer/async if loadAsynchronous & bottom_js logic apply
+                        // Add defer/async if defer_js & bottom_js logic apply
                         $this->deferScript($script);
                         $insertion .= "\t" . $script->render() . PHP_EOL;
                     }
@@ -624,7 +612,7 @@ class HtmlManager implements ContainerAwareInterface, EventManagerAwareInterface
                 Helper::cleanReplacement($insertion) . '\0',
                 $html,
                 1
-            );
+            ) ?? $html;
         }
 
         $this->processor->setFullHtml($html);
@@ -734,7 +722,7 @@ CSS;
 
     private function sanitizeInlineCss(mixed $css): string
     {
-        return strip_tags((string)$css);
+        return strip_tags(TypeCast::toString($css));
     }
 
     private function deferScript(Script $element): void

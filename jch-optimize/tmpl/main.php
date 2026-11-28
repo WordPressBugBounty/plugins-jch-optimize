@@ -40,16 +40,19 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                 ) ?>
             </p>
         </div>
-        <?php $button = $icons->compileToggleFeaturesIcons($icons->getCombineFilesEnableSetting())[0]; ?>
-        <div class="jch-dashboard-status">
-            <span class="jch-dashboard-status__label"><?= __('File optimization', 'jch-optimize') ?></span>
+        <?php // Production or Development mode: off, the plugin stays active but no page is optimized; the page cache has its own switch ?>
+        <?php $button = $icons->compileToggleFeaturesIcons($icons->getOptimizeEnableSetting())[0]; ?>
+        <?php // data-jch-dashboard-refresh, here and below: drawn again from the saved settings after an optimization run changes them, without a reload (see MainHtml::loadOptimizationRunResources()) ?>
+        <div class="jch-dashboard-status" data-jch-dashboard-refresh
+             title="<?= esc_attr__('Switch off for Development mode: your pages are served without optimization, and your settings are kept.', 'jch-optimize') ?>">
+            <span class="jch-dashboard-status__label"><?= __('Optimization', 'jch-optimize') ?></span>
             <div class="jch-dash-icons-switcher">
-                <div id="<?= $button['id'] ?>" <?= $button['script']; ?>>
+                <div id="<?= $button->id ?>" <?= $button->script; ?>>
                     <div class="form-check form-switch d-flex align-items-center">
                         <input class="form-check-input me-2" type="checkbox" role="switch"
-                                <?= $button['enabled'] ? 'checked' : ''; ?> id="jch-combine-files-enable">
-                        <label class="form-check-label" for="jch-combine-files-enable">
-                            <?= $button['enabled'] ? __('Enabled', 'jch-optimize') : __('Disabled', 'jch-optimize'); ?>
+                                <?= $button->enabled ? 'checked' : ''; ?> id="jch-optimize-enable">
+                        <label class="form-check-label" for="jch-optimize-enable">
+                            <?= $button->enabled ? __('Enabled', 'jch-optimize') : __('Disabled', 'jch-optimize'); ?>
                         </label>
                     </div>
                 </div>
@@ -59,6 +62,39 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
 
     <div class="jch-dashboard-grid">
         <div class="jch-dashboard-column jch-dashboard-column--workflow">
+            <section class="jch-dashboard-panel jch-dashboard-panel--primary">
+                <header class="jch-dashboard-panel__header">
+                    <span class="jch-dashboard-panel__icon fa fa-robot"></span>
+                    <div>
+                        <h3><?= __('AI-Assisted Optimization', 'jch-optimize') ?></h3>
+                        <p><?= __(
+                                    'Let the AI planner run the optimization guide for you, stage by stage, with automatic regression checks.',
+                                    'jch-optimize'
+                            ) ?></p>
+                    </div>
+                </header>
+                <?php if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) : ?>
+                    <div id="jch-optimization-run" class="p-3"></div>
+                <?php else : ?>
+                    <?php // Blocked out like the Pro-only icons; the free edition loads no run script ?>
+                    <div class="jch-optimizerun--pro-only p-3" aria-disabled="true">
+                        <p><?= __(
+                                    'Let AI find the best settings for your site: it tries optimizations one step at a time and checks that your pages still look right. Available in JCH Optimize Pro.',
+                                    'jch-optimize'
+                            ) ?></p>
+                        <div class="d-flex align-items-center flex-wrap gap-3">
+                            <button type="button" class="btn btn-primary button button-primary" disabled>
+                                <?= __('Start optimization run', 'jch-optimize') ?>
+                            </button>
+                            <small class="d-inline-flex align-items-center gap-1 text-nowrap">
+                                <span class="fa fa-ban" aria-hidden="true"></span>
+                                <span><?= __('Pro', 'jch-optimize') ?></span>
+                            </small>
+                        </div>
+                    </div>
+                <?php endif; ?>
+            </section>
+
             <section class="jch-dashboard-panel jch-dashboard-panel--workflow jch-dashboard-panel--primary">
                 <header class="jch-dashboard-panel__header">
                     <span class="jch-dashboard-panel__step">1</span>
@@ -73,7 +109,24 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                         </p>
                     </div>
                 </header>
-                <nav class="jch-dash-icons">
+                <?php // File optimization on or off: the Enable switch of Configurations > Optimize Files, here as on Joomla's dashboard ?>
+                <?php $button = $icons->compileToggleFeaturesIcons($icons->getCombineFilesEnableSetting())[0]; ?>
+                <div class="jch-dashboard-panel__switch" data-jch-dashboard-refresh
+                     title="<?= esc_attr__('Switch off to leave CSS and JavaScript files as your site makes them. The levels below take effect while it is on.', 'jch-optimize') ?>">
+                    <span class="jch-dashboard-status__label"><?= __('File Optimization', 'jch-optimize') ?></span>
+                    <div class="jch-dash-icons-switcher">
+                        <div id="<?= $button->id ?>" <?= $button->script; ?>>
+                            <div class="form-check form-switch d-flex align-items-center">
+                                <input class="form-check-input me-2" type="checkbox" role="switch"
+                                        <?= $button->enabled ? 'checked' : ''; ?> id="jch-combine-files-enable">
+                                <label class="form-check-label" for="jch-combine-files-enable">
+                                    <?= $button->enabled ? __('Enabled', 'jch-optimize') : __('Disabled', 'jch-optimize'); ?>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <nav class="jch-dash-icons" data-jch-dashboard-refresh>
                     <ul class="nav d-grid flex-wrap m-0">
                         <?php $buttons = $icons->compileAutoSettingsIcons($icons->getAutoSettingsArray()) ?>
                         <?php foreach ($buttons as $button) : ?>
@@ -97,7 +150,7 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                         </p>
                     </div>
                 </header>
-                <nav class="jch-dash-icons">
+                <nav class="jch-dash-icons" data-jch-dashboard-refresh>
                     <ul class="nav d-grid flex-wrap m-0">
                         <?php $buttons = $icons->compileToggleFeaturesIcons($icons->getToggleSettings('images')); ?>
                         <?php foreach ($buttons as $button) : ?>
@@ -119,7 +172,7 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                             ) ?></p>
                     </div>
                 </header>
-                <nav class="jch-dash-icons">
+                <nav class="jch-dash-icons" data-jch-dashboard-refresh>
                     <ul class="nav d-grid flex-wrap m-0">
                         <?php $buttons = $icons->compileToggleFeaturesIcons($icons->getToggleSettings('css')); ?>
                         <?php foreach ($buttons as $button) : ?>
@@ -141,7 +194,7 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                             ) ?></p>
                     </div>
                 </header>
-                <nav class="jch-dash-icons">
+                <nav class="jch-dash-icons" data-jch-dashboard-refresh>
                     <ul class="nav d-grid flex-wrap m-0">
                         <?php $buttons = $icons->compileToggleFeaturesIcons($icons->getAdvancedToggleSettings()); ?>
                         <?php foreach ($buttons as $button) : ?>
@@ -164,7 +217,7 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                             ) ?></p>
                     </div>
                 </header>
-                <nav class="jch-dash-icons">
+                <nav class="jch-dash-icons" data-jch-dashboard-refresh>
                     <ul class="nav d-grid flex-wrap m-0">
                         <?php foreach ($notifications as $notification) : ?>
                             <?= $iconRenderer->fetch('icon.php', ['displayData' => $notification]) ?>
@@ -179,26 +232,40 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                     <div>
                         <h3><?= __('Utility Tasks', 'jch-optimize') ?></h3>
                         <p><?= __(
-                                    'Handle cache hygiene, browser caching, plugin ordering, and bulk settings.',
+                                    'Handle cache hygiene, browser caching, and bulk settings.',
                                     'jch-optimize'
                             ) ?></p>
                     </div>
                 </header>
-                <nav class="jch-dash-icons">
+                <nav class="jch-dash-icons" data-jch-dashboard-refresh>
                     <ul class="nav d-grid flex-wrap m-0">
                         <?php
-                        $buttons = $icons->compileUtilityIcons(
-                                $icons->getUtilityArray(
-                                        [
-                                                'browsercaching',
-                                                'orderplugins',
-                                                'keycache',
-                                                'recache',
-                                                'bulksettings',
-                                                'cleancache'
-                                        ]
+                        $utilities = $icons->getUtilityArray(
+                                [
+                                        'browsercaching',
+                                        'keycache',
+                                        'recache',
+                                        'bulksettings',
+                                        'cleancache'
+                                ]
+                        );
+                        // Deletes only what has expired, as WP-Cron does on the Delete expired cache schedule
+                        $utilities['deleteexpiredcache'] = new \JchOptimize\Core\Admin\UtilityAction(
+                                'deleteexpiredcache',
+                                __('Delete expired cache', 'jch-optimize'),
+                                'fa fa-calendar-times',
+                                esc_attr__(
+                                        'Deletes only the cached pages and files that have expired, and keeps the rest, so visitors still get cached pages. WordPress also does this on the schedule set in Delete expired cache on the General tab.',
+                                        'jch-optimize'
                                 )
-                        ) ?>
+                        );
+                        // Beside Clean Cache, which deletes everything
+                        $position = array_search('cleancache', array_keys($utilities), true);
+                        $position = $position === false ? count($utilities) - 1 : $position + 1;
+                        $utilities = array_slice($utilities, 0, $position, true)
+                                + array_slice($utilities, -1, 1, true)
+                                + array_slice($utilities, $position, -1, true);
+                        $buttons = $icons->compileUtilityIcons($utilities) ?>
                         <?php foreach ($buttons as $button) : ?>
                             <?= $iconRenderer->fetch('icon.php', ['displayData' => $button]) ?>
                         <?php endforeach; ?>
@@ -219,7 +286,7 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                         </p>
                     </div>
                 </header>
-                <div class="jch-dashboard-snapshot">
+                <div class="jch-dashboard-snapshot" data-jch-dashboard-refresh>
                     <div class="jch-dashboard-snapshot__item">
                         <span class="jch-dashboard-snapshot__label"><?= __('Total cache size', 'jch-optimize') ?></span>
                         <strong class="jch-dashboard-snapshot__value">
@@ -323,9 +390,25 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
             </section>
         </div>
     </div>
+
+    <section class="jch-dashboard-panel jch-dashboard-support">
+        <header class="jch-dashboard-panel__header">
+            <span class="jch-dashboard-panel__icon fa fa-copyright"></span>
+            <div>
+                <h3><?= __('Copyright', 'jch-optimize') ?></h3>
+            </div>
+        </header>
+        <div>
+            JCH Optimize Pro <?= (new \JchOptimize\WordPress\Service\Version())->getRelease() ?> Copyright <?= date('Y') ?> &copy;
+            <a href="https://www.jch-optimize.net/" target="_blank" rel="noopener">JCH Optimize</a>
+        </div>
+    </section>
     <script>
         (function () {
             const grids = document.querySelectorAll('.jch-dashboard-column')
+            // The copyright bar goes at the foot of the shorter column rather than across both
+            const support = document.querySelector('.jch-dashboard-support')
+            const items = '.jch-dashboard-panel, .jch-dashboard-support'
 
             if (!grids.length) {
                 return
@@ -334,7 +417,7 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
             let resizeFrame = null
 
             const resizeGridItems = (grid) => {
-                const gridItems = grid.querySelectorAll('.jch-dashboard-panel')
+                const gridItems = grid.querySelectorAll(items)
                 const computedStyle = window.getComputedStyle(grid)
                 const rowHeight = parseInt(computedStyle.getPropertyValue('grid-auto-rows'), 10)
                 const rowGap = parseInt(computedStyle.getPropertyValue('row-gap'), 10) || 0
@@ -353,6 +436,44 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                 })
             }
 
+            // Columns stacked on a narrow screen: the last one, so the bar stays at the bottom of the page.
+            // Otherwise the column that is shorter without the bar; a tie keeps it where it is.
+            const placeSupport = () => {
+                if (!support) {
+                    return
+                }
+
+                const columns = [...grids]
+                const last = columns[columns.length - 1]
+                let target = last
+
+                if (columns[0].getBoundingClientRect().top === last.getBoundingClientRect().top) {
+                    const heightWithout = (column) => {
+                        if (!column.contains(support)) {
+                            return column.offsetHeight
+                        }
+
+                        const rowGap = parseInt(window.getComputedStyle(column).getPropertyValue('row-gap'), 10) || 0
+
+                        return column.offsetHeight - support.offsetHeight - rowGap
+                    }
+
+                    target = columns.reduce((shortest, column) => {
+                        return heightWithout(column) < heightWithout(shortest) ? column : shortest
+                    }, support.parentElement.matches('.jch-dashboard-column') ? support.parentElement : last)
+                }
+
+                if (support.parentElement !== target) {
+                    target.appendChild(support)
+                    resizeGridItems(target)
+                }
+            }
+
+            const layout = () => {
+                grids.forEach(resizeGridItems)
+                placeSupport()
+            }
+
             const requestResizeGridItems = () => {
                 if (resizeFrame) {
                     window.cancelAnimationFrame(resizeFrame)
@@ -360,11 +481,11 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
 
                 resizeFrame = window.requestAnimationFrame(() => {
                     resizeFrame = null
-                    grids.forEach(resizeGridItems)
+                    layout()
                 })
             }
 
-            grids.forEach(resizeGridItems)
+            layout()
             window.addEventListener('load', requestResizeGridItems)
             window.addEventListener('resize', requestResizeGridItems)
 
@@ -372,46 +493,17 @@ $iconRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                 const observer = new ResizeObserver(requestResizeGridItems)
 
                 grids.forEach((grid) => {
-                    grid.querySelectorAll('.jch-dashboard-panel').forEach((item) => {
+                    grid.querySelectorAll(items).forEach((item) => {
                         observer.observe(item)
                     })
                 })
+
+                if (support) {
+                    observer.observe(support)
+                }
             }
         })()
     </script>
-
-    <section class="jch-dashboard-support">
-        <div>
-            <span class="fa fa-copyright me-2"></span>
-            JCH Optimize Pro <?= (new \JchOptimize\WordPress\Service\Version())->getRelease() ?> Copyright <?= date('Y') ?> &copy;
-            <a href="https://www.jch-optimize.net/" target="_blank" rel="noopener">JCH Optimize</a>
-        </div>
-        <div>
-            <?php if (!(new \JchOptimize\WordPress\Service\Edition())->isPro()) : ?>
-                <a class="btn btn-primary btn-sm me-3"
-                   href="https://www.jch-optimize.net/subscribes/subscribe-wordpress/new/wpstarter.html?layout=default&coupon=JCHGOPRO20"
-                   target="_blank" rel="noopener">
-                    <?= __('Upgrade to Pro', 'jch-optimize') ?>
-                </a>
-                <span class="jch-dashboard-support__note"><?= __(
-                            'Save 20% with coupon JCHGOPRO20.',
-                            'jch-optimize'
-                    ) ?></span>
-            <?php else : ?>
-                <span class="jch-dashboard-support__note me-3">
-                <span class="fa fa-cogs me-2"></span>
-                <?= __(
-                        'Need help with configuring for best results? Check out our optimizing services.',
-                        'jch-optimize'
-                ) ?>
-            </span>
-                <a href="https://www.jch-optimize.net/subscribes/subscribe-wordpress/wordpress-optimize/optimize-services-for-wordpress-article.html"
-                   class="btn btn-primary btn-sm" target="_blank" rel="noopener">
-                    <?= __('Get Help!', 'jch-optimize') ?>
-                </a>
-            <?php endif; ?>
-        </div>
-    </section>
 
 </div>
 <div id="bulk-settings-modal-container" class="modal fade" tabindex="-1">

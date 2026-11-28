@@ -1,0 +1,257 @@
+/**
+ * JCH Optimize - Performs several front-end optimizations for fast downloads
+ *
+ *  @package   jchoptimize/core
+ *  @author    Samuel Marshall <samuel@jch-optimize.net>
+ *  @copyright Copyright (c) 2026 Samuel Marshall / JCH Optimize
+ *  @license   GNU/GPLv3, or later. See LICENSE file
+ *
+ *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
+ */
+
+/* Admin Logs page (media/js/logs.js). Level colors are reserved for the level badges and entry edges. */
+.jch-logs {
+    color-scheme: light;
+    --jch-logs-surface: #fcfcfb;
+    --jch-logs-surface-alt: #f3f2ef;
+    --jch-logs-border: #e4e3df;
+    --jch-logs-text: #0b0b0b;
+    --jch-logs-text-muted: #52514e;
+    --jch-logs-accent: #2a78d6;
+    --jch-logs-error: #d03b3b;
+    --jch-logs-warning: #fab219;
+    --jch-logs-info: #2a78d6;
+    --jch-logs-debug: #8a8984;
+    --jch-logs-error-text: #b02626;
+    --jch-logs-warning-text: #7a5200;
+    --jch-logs-info-text: #1d5aa6;
+    color: var(--jch-logs-text);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:where(:not([data-color-scheme="light"]):not([data-bs-theme="light"])) .jch-logs {
+        color-scheme: dark;
+        --jch-logs-surface: #1a1a19;
+        --jch-logs-surface-alt: #232321;
+        --jch-logs-border: #383835;
+        --jch-logs-text: #ffffff;
+        --jch-logs-text-muted: #c3c2b7;
+        --jch-logs-accent: #3987e5;
+        --jch-logs-info: #3987e5;
+        --jch-logs-debug: #8a8984;
+        --jch-logs-error-text: #f08a8a;
+        --jch-logs-warning-text: #fab219;
+        --jch-logs-info-text: #8cbcf5;
+    }
+}
+
+/* Joomla's Atum template sets data-color-scheme; Bootstrap 5.3 uses data-bs-theme. */
+:root[data-color-scheme="dark"] .jch-logs,
+:root[data-bs-theme="dark"] .jch-logs {
+    color-scheme: dark;
+    --jch-logs-surface: #1a1a19;
+    --jch-logs-surface-alt: #232321;
+    --jch-logs-border: #383835;
+    --jch-logs-text: #ffffff;
+    --jch-logs-text-muted: #c3c2b7;
+    --jch-logs-accent: #3987e5;
+    --jch-logs-info: #3987e5;
+    --jch-logs-debug: #8a8984;
+    --jch-logs-error-text: #f08a8a;
+    --jch-logs-warning-text: #fab219;
+    --jch-logs-info-text: #8cbcf5;
+}
+
+.jch-logs-header p {
+    margin: 0 0 1rem;
+}
+
+.jch-logs-muted {
+    color: var(--jch-logs-text-muted);
+    font-size: .875rem;
+    margin: .25rem 0 .75rem;
+}
+
+/* ---------- tabs ---------- */
+
+.jch-logs-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+    border-bottom: 1px solid var(--jch-logs-border);
+    margin-bottom: 1rem;
+}
+
+.jch-logs-tab {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .5rem;
+    padding: .5rem 1rem;
+    margin-bottom: -1px;
+    background: none;
+    border: 1px solid transparent;
+    border-radius: 6px 6px 0 0;
+    color: var(--jch-logs-text-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.jch-logs-tab:hover {
+    color: var(--jch-logs-text);
+}
+
+.jch-logs-tab:focus-visible {
+    outline: 2px solid var(--jch-logs-accent);
+    outline-offset: -2px;
+}
+
+.jch-logs-tab--active {
+    background: var(--jch-logs-surface);
+    border-color: var(--jch-logs-border) var(--jch-logs-border) var(--jch-logs-surface);
+    color: var(--jch-logs-text);
+    font-weight: 600;
+}
+
+.jch-logs-tab__size {
+    font-size: .75rem;
+    font-weight: 400;
+    color: var(--jch-logs-text-muted);
+}
+
+/* ---------- toolbar ---------- */
+
+.jch-logs-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+
+.jch-logs-toolbar .form-select {
+    width: auto;
+}
+
+.jch-logs-toolbar .form-control {
+    width: auto;
+    flex: 1 1 16rem;
+    max-width: 28rem;
+}
+
+.jch-logs-panel {
+    transition: opacity .15s;
+}
+
+/* Refetch keeps the list: the previous entries stay, dimmed. */
+.jch-logs-loading .jch-logs-list {
+    opacity: .55;
+}
+
+/* ---------- entries ---------- */
+
+.jch-logs-list {
+    list-style: none;
+    margin: 0 0 1rem;
+    padding: 0;
+    border: 1px solid var(--jch-logs-border);
+    border-radius: 8px;
+    background: var(--jch-logs-surface);
+    overflow: hidden;
+}
+
+.jch-logs-list:empty {
+    display: none;
+}
+
+.jch-logs-entry {
+    padding: .5rem .75rem .5rem calc(.75rem - 3px);
+    border-left: 3px solid transparent;
+    min-width: 0;
+}
+
+.jch-logs-entry + .jch-logs-entry {
+    border-top: 1px solid var(--jch-logs-border);
+}
+
+.jch-logs-entry--error {
+    border-left-color: var(--jch-logs-error);
+}
+
+.jch-logs-entry--warning {
+    border-left-color: var(--jch-logs-warning);
+}
+
+.jch-logs-entry__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    font-size: .8125rem;
+    color: var(--jch-logs-text-muted);
+}
+
+.jch-logs-entry__message {
+    margin-top: .125rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: .8125rem;
+}
+
+.jch-logs-entry__context summary {
+    cursor: pointer;
+    font-size: .8125rem;
+    color: var(--jch-logs-accent);
+    margin-top: .25rem;
+}
+
+.jch-logs-entry__context pre {
+    margin: .25rem 0 0;
+    padding: .5rem;
+    max-height: 24rem;
+    overflow: auto;
+    background: var(--jch-logs-surface-alt);
+    border-radius: 4px;
+    font-size: .75rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* The level is spelled out, so the color is never the only cue. */
+.jch-logs-level {
+    display: inline-block;
+    min-width: 4.75rem;
+    padding: .0625rem .375rem;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font-size: .6875rem;
+    font-weight: 600;
+    letter-spacing: .03em;
+    text-align: center;
+}
+
+.jch-logs-level--error {
+    color: var(--jch-logs-error-text);
+}
+
+.jch-logs-level--warning {
+    color: var(--jch-logs-warning-text);
+}
+
+.jch-logs-level--info {
+    color: var(--jch-logs-info-text);
+}
+
+.jch-logs-level--debug,
+.jch-logs-level--plain {
+    color: var(--jch-logs-debug);
+}
+
+.jch-logs-error {
+    padding: .75rem;
+    color: var(--jch-logs-error-text);
+}
+
+.jch-logs-more {
+    margin-bottom: 1rem;
+}

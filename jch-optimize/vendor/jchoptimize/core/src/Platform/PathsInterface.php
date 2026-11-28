@@ -37,15 +37,6 @@ interface PathsInterface
     public function mediaUrl(): string;
 
     /**
-     * Returns root relative path to the /assets/ folder
-     *
-     * @param bool $pathonly
-     *
-     * @return string
-     */
-    public function relAssetPath(bool $pathonly = false): string;
-
-    /**
      * Path to the directory where generated sprite images are saved
      *
      * @param bool $isRootRelative If true, return the root relative path with trailing slash;
@@ -65,12 +56,14 @@ interface PathsInterface
     public function absolutePath(string $url): string;
 
     /**
-     * The base folder for rewrites when the combined files are delivered with PHP using mod_rewrite.
-     * Generally the parent directory for the /media/ folder with a root relative path
+     * The URL of a combined file when the combined files are delivered with PHP. The platform serves it through its
+     * own request handling (Output::getCombinedFileObject(), cacheHeaders() and isNotModified() have what it needs),
+     * so the URL follows the site's own URL settings.
      *
-     * @return string
+     * @param string $id The combined file's cache id
+     * @param string $type css or js
      */
-    public function rewriteBaseFolder(): string;
+    public function combinedFileUrl(string $id, string $type): string;
 
     /**
      * Convert the absolute filepath of a resource to a url

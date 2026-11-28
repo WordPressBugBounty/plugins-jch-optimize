@@ -15,44 +15,63 @@ namespace JchOptimize\WordPress\Plugin;
 
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
+use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
-use _JchOptimizeVendor\V91\Psr\Log\LogLevel;
 use Exception;
+use JchOptimize\Core\Activity\ActivityLog;
+use JchOptimize\Core\Admin\API\Optimization\Enrollment\DomainChallengeEndpoint;
+use JchOptimize\Core\Admin\API\Optimization\Enrollment\DomainChallengeStore;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\OptimizationRequestPolicy;
 use JchOptimize\Core\Optimize;
-use JchOptimize\Core\PageCache\CaptureCache;
+use JchOptimize\Core\PageCache\CaptureCacheHtaccessManager;
 use JchOptimize\Core\PageCache\PageCache;
+use JchOptimize\Core\PageCache\PageCacheInvalidator;
+use JchOptimize\Core\PageCache\PageCachePolicy;
 use JchOptimize\Core\PageCache\UserSessionCookies;
 use JchOptimize\Core\Platform\UtilityInterface;
-use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\Preview\PreviewOverlay;
+use JchOptimize\Core\Rum\BeaconEndpoint;
 use JchOptimize\Core\Settings\Settings;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\WordPress\Container\ContainerFactory;
+use JchOptimize\WordPress\Model\ExpiredCache;
+use JchOptimize\WordPress\Model\PageExperience;
 use JchOptimize\WordPress\Model\ReCache;
+use JchOptimize\WordPress\Model\ScheduledImageOptimization;
+use JchOptimize\WordPress\Platform\HookCallbacks;
+use Throwable;
 use WP_Admin_Bar;
 
 use function add_action;
+use function array_key_exists;
 use function add_filter;
 use function apply_filters;
 use function current_user_can;
 use function defined;
 use function delete_option;
 use function do_action;
-use function gmdate;
+use function get_current_user_id;
 use function get_option;
+use function gmdate;
 use function http_response_code;
 use function is_admin;
+use function is_array;
+use function is_string;
 use function load_plugin_textdomain;
 use function max;
 use function plugin_basename;
 use function register_activation_hook;
 use function register_uninstall_hook;
+use function sanitize_text_field;
 use function time;
 use function update_option;
 use function wp_is_mobile;
+use function wp_unslash;
 
 use const SHORTINIT;
 use const WP_USE_THEMES;
@@ -94,7 +113,12 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
 
     public function init(): void
     {
+        $this->servePageExperienceBeacon();
+        $this->serveCombinedFile();
+        $this->serveDomainChallenge();
         $this->runActivationRoutines();
+        // Who may clear the cache without managing the settings, in the admin, the admin bar and the REST API
+        Capabilities::register();
 
         if (is_admin()) {
             if (defined('DOING_AJAX')) { //Ajax functions
@@ -107,37 +131,64 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
                 add_action('wp_ajax_jch_configure_js_table_body', [$this->admin, 'doAjaxJchConfigureJsTableBody']);
                 add_action('wp_ajax_jch_configure_js_auto_save', [$this->admin, 'doAjaxJchConfigureJsAutoSave']);
                 add_action('wp_ajax_jch_cf_verify', [$this->admin, 'doAjaxJchCfVerify']);
+                add_action('wp_ajax_jch_page_experience', [$this->admin, 'doAjaxPageExperience']);
+                add_action('wp_ajax_jch_logs', [$this->admin, 'doAjaxLogs']);
+                add_action('wp_ajax_jch_optimization_run', [$this->admin, 'doAjaxOptimizationRun']);
             } else {
                 add_action('admin_menu', [$this->admin, 'addAdminMenu']);
                 add_action('admin_menu', [$this->admin, 'addPageCacheMenu']);
                 add_action('admin_init', [$this->admin, 'registerOptions']);
                 add_filter('plugin_action_links', [$this->admin, 'loadActionLinks'], 10, 2);
                 $this->installer->updateSettings();
-                $this->installer->fixMetaFileSecurity();
+                $this->installer->migrateImageRecords();
+                $this->installer->ensureSchema();
             }
         } else {
             $url_exclude = (array)$this->params->get(Settings::MENUEXCLUDEDURL, []);
 
-            // Pages left unoptimized for this request only (jchnooptimize, iframes) aren't cached either.
-            if (
-                defined('WP_USE_THEMES')
+            // Optimizing and page caching are switched separately, as on Joomla, where they are two plugins. In
+            // Development mode (the Optimize setting off) no page is optimized, a run's previews among them, and
+            // the page cache, where it is on, stores and serves the pages as the site makes them; with both off
+            // the page isn't touched. Pages left unoptimized for this request only (jchnooptimize, iframes) aren't
+            // cached either. The plugin's own pages, endpoints and scheduled tasks go on in either mode.
+            $optimizing = $this->params->isEnabled(Settings::OPTIMIZE_ENABLE);
+
+            $caching = $this->params->isEnabled(Settings::CACHE_ENABLE);
+            $themedPage = defined('WP_USE_THEMES')
                 && WP_USE_THEMES
-                && !$this->container->get(OptimizationRequestPolicy::class)->isBypassed()
+                && ($optimizing || $caching)
                 && version_compare(PHP_VERSION, '7.4.0', '>=')
                 && !defined('DOING_AJAX')
                 && !defined('DOING_CRON')
                 && !defined('APP_REQUEST')
                 && !defined('XMLRPC_REQUEST')
-                && (!defined('SHORTINIT') || (defined('SHORTINIT') && !SHORTINIT))
-                && !Helper::findExcludes($url_exclude, SystemUri::toString())
-            ) {
+                && (!defined('SHORTINIT') || (defined('SHORTINIT') && !SHORTINIT));
+            $bypassReason = $themedPage
+                ? $this->container->get(OptimizationRequestPolicy::class)->bypassReason()
+                : null;
+            $reason = match (true) {
+                !$themedPage => null,
+                $bypassReason !== null => $bypassReason,
+                Helper::findExcludes(
+                    $url_exclude,
+                    $this->container->get(SystemUriResolverInterface::class)->toString()
+                ) => 'the URL is excluded (Exclude urls)',
+                default => null,
+            };
+
+            // Requests that aren't for a themed page (Ajax, cron, REST) aren't logged: they're never optimized
+            if ($reason !== null) {
+                $this->logNotOptimized($reason, $optimizing, $caching);
+            }
+
+            if ($themedPage && $reason === null) {
                 //Disable NextGen Resource Manager; incompatible with plugin
                 //add_filter( 'run_ngg_resource_manager', '__return_false' );
                 add_action('init', [$this, 'initializeCache'], 0);
 
                 ob_start([$this, 'runOptimize']);
 
-                if (JCH_DEBUG && !$this->params->get(Settings::DISABLE_LOGGED_IN_USERS, '1')) {
+                if ($optimizing && JCH_DEBUG && !$this->params->get(Settings::DISABLE_LOGGED_IN_USERS, '1')) {
                     add_action('admin_bar_menu', [$this, 'addMenuToAdminBar'], 101);
                 }
             }
@@ -145,18 +196,38 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
 
         // Users log in and out on wp-login.php too, where the page cache isn't loaded
         add_action('wp_logout', [$this, 'onLogout']);
+        // The page cache triggers these, and other plugins can too
+        add_action('jch_optimize_user_post_form', [$this, 'onUserPostForm']);
+        add_action('jch_optimize_user_post_form_delete_cookie', [$this, 'onUserPostFormDeleteCookie']);
 
         add_action('plugins_loaded', [$this, 'loadPluginTextDomain']);
         //Function register_uninstall_hook can only be used with a static class method
         register_uninstall_hook(JCH_PLUGIN_FILE, [__CLASS__, 'runUninstallRoutines']);
 
-        if ($this->params->get(Settings::ORDER_PLUGIN, '1')) {
-            add_action('activated_plugin', [$this, 'orderPlugin']);
-            add_action('deactivated_plugin', [$this, 'orderPlugin']);
-        }
+        // The settings page saves only its own fields, which replace the option; keep the run panel's settings
+        add_filter('pre_update_option_jch-optimize_settings', [self::class, 'keepSiteOwnedSettings'], 10, 2);
+        // Tools > Site Health looks for a page cache by response headers it knows: JCH Optimize's is X-Cached-By
+        add_filter('site_status_page_cache_supported_cache_headers', [self::class, 'addPageCacheHeader']);
+
+        /** @see ExpiredCache::run() */
+        add_action(ExpiredCache::CRON_HOOK, fn() => $this->getContainer()->get(ExpiredCache::class)->run());
+        // Saving the settings reschedules it at the Delete expired cache frequency
+        add_action(
+            'update_option_jch-optimize_settings',
+            fn() => $this->getContainer()->get(ExpiredCache::class)->reSchedule(
+                $this->getContainer()->getNewInstance(SettingsRegistry::class)
+            )
+        );
+
+        // The admin bar's menu, with the Mode Switcher, in both editions as Joomla's module is
+        $this->getContainer()->get(ModeSwitcherMenu::class)->register();
 
         if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $this->loadProUpdater();
+            // Content changes are saved from the admin, the REST API, XML-RPC, WP-Cron and WP-CLI
+            $this->getContainer()->get(CachePurge::class)->register();
+            // Other systems delete cached pages through the REST API
+            $this->getContainer()->get(RestApi::class)->register();
             // Only the capture cache, which the web server serves, needs to know the user logged in
             add_action('wp_login', [$this, 'onLogin']);
 
@@ -167,7 +238,131 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             $reCacheModel = $this->getContainer()->get(ReCache::class);
             /** @see ReCache::reCache() */
             add_action(ReCache::RECACHE_CRON_HOOK, [$reCacheModel, 'reCache']);
+            /** @see ScheduledImageOptimization::run() */
+            add_action(
+                ScheduledImageOptimization::CRON_HOOK,
+                [$this->getContainer()->get(ScheduledImageOptimization::class), 'run']
+            );
+            /** @see PageExperience::run() */
+            add_action(
+                PageExperience::CRON_HOOK,
+                fn() => $this->getContainer()->get(PageExperience::class)->run()
+            );
             add_action('update_option_jch-optimize_settings', [$this, 'respondToOptionUpdates']);
+        }
+    }
+
+    /**
+     * The settings page posts only its own fields to options.php, and WordPress saves them as the whole option. The
+     * run panel's enrollment and keys (Settings::siteOwned()) aren't among them, so a save that leaves them out keeps
+     * the site's own. One that sets them, as the run panel does, saves what it sets.
+     */
+    public static function keepSiteOwnedSettings(mixed $value, mixed $oldValue): mixed
+    {
+        if (!is_array($value) || !is_array($oldValue)) {
+            return $value;
+        }
+
+        foreach (Settings::siteOwned() as $setting) {
+            if (!array_key_exists($setting->value, $value) && array_key_exists($setting->value, $oldValue)) {
+                $value[$setting->value] = $oldValue[$setting->value];
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * Page experience beacons are answered here, as soon as the plugin loads, and the request ends,
+     * so a beacon never loads the theme or the rest of WordPress's request handling.
+     */
+    private function servePageExperienceBeacon(): void
+    {
+        if (
+            is_admin()
+            || !$this->getContainer()->has(PageExperience::class)
+            || !BeaconEndpoint::isBeaconRequest($this->getContainer()->get(Input::class))
+        ) {
+            return;
+        }
+
+        $this->getContainer()->get(PageExperience::class)->serveBeacon();
+
+        exit;
+    }
+
+    /**
+     * The combined files delivered with PHP are answered here, as soon as the plugin loads, and the request ends, so
+     * it never loads the theme or the plugins after this one. A file stays available after switching back to static
+     * files, since cached pages may still link to it.
+     */
+    private function serveCombinedFile(): void
+    {
+        if (
+            !is_admin()
+            && CombinedFileEndpoint::serve(
+                is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '',
+                $_GET,
+                $this->params->isEnabled(Settings::GZIP)
+            )
+        ) {
+            exit;
+        }
+    }
+
+    /**
+     * The analysis service verifies an enrollment by asking the site for the challenge it issued; only while an
+     * enrollment is in flight is there one to answer, otherwise the page loads as usual. Cache plugins must not store
+     * the answer, or they would replay an old challenge. Pro only.
+     */
+    private function serveDomainChallenge(): void
+    {
+        if (
+            is_admin()
+            || !class_exists(DomainChallengeEndpoint::class)
+            || !DomainChallengeEndpoint::isChallengeRequest($this->getContainer()->get(Input::class))
+        ) {
+            return;
+        }
+
+        if (!defined('DONOTCACHEPAGE')) {
+            define('DONOTCACHEPAGE', true);
+        }
+
+        $endpoint = new DomainChallengeEndpoint(
+            new DomainChallengeStore($this->getContainer()->get(StorageInterface::class))
+        );
+
+        if ($endpoint->serve()) {
+            exit;
+        }
+    }
+
+    /**
+     * Pages skipped here are neither optimized nor cached, so each is logged for what's switched on. In Development
+     * mode no page is optimized, and nothing is logged for that.
+     *
+     * @param array<string, mixed> $context
+     */
+    private function logNotOptimized(string $reason, bool $optimizing, bool $caching, array $context = []): void
+    {
+        try {
+            $url = (string)$this->container->get(SystemUriResolverInterface::class)->currentUri();
+
+            if ($optimizing) {
+                $this->logger?->debug(
+                    OptimizationRequestPolicy::NOT_OPTIMIZED_MESSAGE,
+                    ['url' => $url, 'reason' => $reason] + $context
+                );
+            }
+
+            if ($caching) {
+                $this->logger?->debug(
+                    PageCachePolicy::NOT_CACHED_MESSAGE,
+                    ['url' => $url, 'reason' => "the page isn't optimized for this request: $reason"] + $context
+                );
+            }
+        } catch (Throwable) {
         }
     }
 
@@ -179,6 +374,23 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
     public function onLogout(): void
     {
         $this->getContainer()->get(UserSessionCookies::class)->loggedOut();
+    }
+
+    /**
+     * Triggered by the page cache when a visitor posts a form, so their pages are kept out of it for a while
+     */
+    public function onUserPostForm(): void
+    {
+        $this->getContainer()->get(UserSessionCookies::class)->userPostedForm();
+    }
+
+    /**
+     * Triggered by the page cache when Exclude form users is disabled, and by other plugins when what the visitor
+     * posted no longer shows on their pages, such as an emptied cart, so they're served from the page cache again
+     */
+    public function onUserPostFormDeleteCookie(): void
+    {
+        $this->getContainer()->get(UserSessionCookies::class)->deleteUserPostedFormCookie();
     }
 
     public function runActivationRoutines(): void
@@ -199,7 +411,10 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
 
     public function respondToOptionUpdates($old): void
     {
+        // Either value can be a non-array when the option was missing or emptied.
+        $old = is_array($old) ? $old : [];
         $new = get_option('jch-optimize_settings');
+        $new = is_array($new) ? $new : [];
         $container = $this->getContainer();
 
         if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
@@ -207,6 +422,15 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
                 /** @see ReCache::reSchedule() */
                 $container->get(ReCache::class)->reSchedule();
             }
+
+            // Schedule, reschedule or stop scheduled image optimization from the saved frequency.
+            $container->get(ScheduledImageOptimization::class)->reSchedule(
+                $container->getNewInstance(SettingsRegistry::class)
+            );
+            $container->get(PageExperience::class)->reSchedule($container->getNewInstance(SettingsRegistry::class));
+
+            // The Page Experience page relates changes in speed to settings changes.
+            $container->get(ActivityLog::class)->recordSettingsSaved($old, $new, get_current_user_id() ?: null);
 
             $pageCacheSettings = [
                 Settings::CACHE_ENABLE,
@@ -234,8 +458,34 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             }
 
             if ($updateHtaccess) {
-                $container->get(CaptureCache::class)->updateHtaccess();
+                $container->get(CaptureCacheHtaccessManager::class)->update();
             }
+
+            $this->deleteCachedPagesWhenSettingsChangePages($old, $new);
+        }
+    }
+
+    /**
+     * With Capture Cache on, the web server serves a page cached before the save until it is deleted, so a save that
+     * changes what the pages hold (core's Settings::changePages()) deletes them.
+     *
+     * @param array<string, mixed> $old
+     * @param array<string, mixed> $new
+     */
+    public function deleteCachedPagesWhenSettingsChangePages(array $old, array $new): void
+    {
+        if (!Settings::changePages($old, $new)) {
+            return;
+        }
+
+        try {
+            $this->getContainer()->get(PageCacheInvalidator::class)->deleteAllItems();
+        } catch (Throwable $e) {
+            // The settings are saved; the expired cache job deletes the old pages later
+            $this->logger?->warning('Saving settings: couldn\'t delete the cached pages: {error}', [
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
         }
     }
 
@@ -256,13 +506,20 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
     public function runOptimize(string $html): string
     {
         if (!Helper::validateHtml($html)) {
+            $this->logNotOptimized(
+                'the response isn\'t an HTML page',
+                $this->params->isEnabled(Settings::OPTIMIZE_ENABLE),
+                false
+            );
+
             return $html;
         }
 
         try {
             $this->pageCache->initialize();
+            $pageCachePolicy = $this->container->get(PageCachePolicy::class);
 
-            $disableBrowserCaching = $this->pageCache->shouldDisableBrowserCaching();
+            $disableBrowserCaching = $pageCachePolicy->shouldDisableBrowserCaching();
 
             if ($disableBrowserCaching) {
                 $this->setNoCacheHeaders();
@@ -272,15 +529,30 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             $disableLoggedInUsers = (bool)$this->params->get(Settings::DISABLE_LOGGED_IN_USERS, '1');
 
             //Need to call Utility::isGuest after init has been called
-            if ($disableOptimizing || ($disableLoggedInUsers && !$this->utility->isGuest())) {
+            if ($disableOptimizing) {
+                // The filter's result doesn't say which callback returned true, so they're all named
+                $this->logNotOptimized(
+                    'another plugin switched it off with jch_optimize_no_optimize',
+                    $this->params->isEnabled(Settings::OPTIMIZE_ENABLE),
+                    $pageCachePolicy->getCachingEnabled(),
+                    ['callbacks' => HookCallbacks::names('jch_optimize_no_optimize')]
+                );
+
                 return $html;
             }
 
-            gc_collect_cycles();
-            $container = ContainerFactory::create();
-            $optimize = $container->get(Optimize::class);
+            // The page cache logs logged-in users itself
+            if ($disableLoggedInUsers && !$this->utility->isGuest()) {
+                $this->logNotOptimized(
+                    'the user is logged in (Disable logged-in users)',
+                    $this->params->isEnabled(Settings::OPTIMIZE_ENABLE),
+                    false
+                );
 
-            if (!$disableBrowserCaching && $this->pageCache->getCachingEnabled()) {
+                return $html;
+            }
+
+            if (!$disableBrowserCaching && $pageCachePolicy->getCachingEnabled()) {
                 if ($this->params->isEnabled(Settings::PAGE_CACHE_BROWSER_CACHING)) {
                     $this->setBrowserCachingHeaders();
                 } else {
@@ -288,12 +560,8 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
                 }
             }
 
-            $optimizedHtml = $optimize->process($html);
-
-            // Optimize runs in its own container, so pass a failure on to the page cache's policy.
-            if ($container->get(OptimizationRequestPolicy::class)->isBypassed()) {
-                $this->container->get(OptimizationRequestPolicy::class)->markFailed();
-            }
+            // In Development mode the page cache stores the page as the site made it
+            $optimizedHtml = $this->params->isEnabled(Settings::OPTIMIZE_ENABLE) ? $this->optimize($html) : $html;
 
             //required for compatibility with Hide My WP Ghost
             /** @see https://wordpress.org/support/topic/compatibility-with-hide-my-wp-ghost/ */
@@ -305,10 +573,39 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
                 $this->pageCache->store($optimizedHtml);
             }
         } catch (Exception $e) {
-            $this->logger->log(LogLevel::ERROR, (string)$e);
+            $this->logger->error('Optimizing the page failed, so it was served unoptimized: {error}', [
+                'url' => (string)$this->container->get(SystemUriResolverInterface::class)->currentUri(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
             $this->container->get(OptimizationRequestPolicy::class)->markFailed();
 
             $optimizedHtml = $html;
+        }
+
+        return $optimizedHtml;
+    }
+
+    private function optimize(string $html): string
+    {
+        gc_collect_cycles();
+        $container = ContainerFactory::create();
+
+        // Optimize runs in a container of its own, so a preview's overlay, installed on the plugin's container
+        // by jch-optimize.php, must be installed here too: without it a preview is optimized with the site's
+        // own settings and without the fold marker.
+        if (PreviewOverlay::isActive($this->container)) {
+            PreviewOverlay::install(
+                $container,
+                sanitize_text_field(wp_unslash((string)($_GET[PreviewOverlay::QUERY_PARAM] ?? '')))
+            );
+        }
+
+        $optimizedHtml = $container->get(Optimize::class)->process($html);
+
+        // Optimize runs in its own container, so pass a failure on to the page cache's policy.
+        if ($container->get(OptimizationRequestPolicy::class)->isBypassed()) {
+            $this->container->get(OptimizationRequestPolicy::class)->markFailed();
         }
 
         return $optimizedHtml;
@@ -333,23 +630,18 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         load_plugin_textdomain('jch-optimize', false, dirname(plugin_basename(JCH_PLUGIN_FILE)) . '/languages');
     }
 
-    public function orderPlugin(): bool
+    /**
+     * The header JCH Optimize's page cache sends with a cached page, for Site Health's page cache test, which otherwise
+     * reported "Page cache is not detected" for a page served from it by PHP
+     *
+     * @param array<string, ?callable> $headers
+     * @return array<string, ?callable>
+     */
+    public static function addPageCacheHeader(array $headers): array
     {
-        $active_plugins = (array)get_option('active_plugins', []);
-        $order = [
-            'jch-optimize/jch-optimize.php',
-        ];
+        $headers['x-cached-by'] = static fn(mixed $value): bool => is_string($value) && str_starts_with($value, 'JCH Optimize');
 
-        //Get the plugins in $order that are currently activated
-        $order_short_list = array_intersect($order, $active_plugins);
-        //Remove plugins in $order_short_list from list of activated plugins
-        $active_plugins_slist = array_diff($active_plugins, $order_short_list);
-        //Merge $order with $active_plugins_list
-        $ordered_active_plugins = array_merge($order_short_list, $active_plugins_slist);
-
-        update_option('active_plugins', $ordered_active_plugins);
-
-        return true;
+        return $headers;
     }
 
     public function getPageCacheHash(array $parts): array

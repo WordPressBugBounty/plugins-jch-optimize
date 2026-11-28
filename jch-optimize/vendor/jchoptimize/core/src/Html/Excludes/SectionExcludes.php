@@ -30,13 +30,24 @@ final class SectionExcludes
      *   'critical_js'  => [...],
      *   'remove'       => [...],
      * ]
+     *
+     * @param array<array-key, mixed> $raw
      */
     public static function fromArray(array $raw): self
     {
         return new self(
-            peo: ExcludesPeoConfig::fromArray($raw['excludes_peo'] ?? []),
-            criticalJs: CriticalJsConfig::fromArray($raw['critical_js'] ?? []),
-            remove: RemoveConfig::fromArray($raw['remove'] ?? [])
+            peo: ExcludesPeoConfig::fromArray(self::section($raw, 'excludes_peo')),
+            criticalJs: CriticalJsConfig::fromArray(self::section($raw, 'critical_js')),
+            remove: RemoveConfig::fromArray(self::section($raw, 'remove'))
         );
+    }
+
+    /**
+     * @param array<array-key, mixed> $raw
+     * @return array<array-key, mixed>
+     */
+    private static function section(array $raw, string $key): array
+    {
+        return isset($raw[$key]) && is_array($raw[$key]) ? $raw[$key] : [];
     }
 }

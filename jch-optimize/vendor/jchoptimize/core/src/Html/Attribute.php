@@ -19,10 +19,16 @@ class Attribute
 {
     private string $name;
 
+    /**
+     * @var string|list<string>|UriInterface|bool A list of names for class, true for a boolean attribute
+     */
     private bool|string|array|UriInterface $value;
 
     private string $delimiter;
 
+    /**
+     * @param string|list<string>|UriInterface|bool $value
+     */
     public function __construct(string $name, string|array|UriInterface|bool $value, string $delimiter)
     {
         $this->name = $name;
@@ -40,11 +46,17 @@ class Attribute
         return $this->name;
     }
 
+    /**
+     * @param string|list<string>|UriInterface|bool $value
+     */
     public function setValue(string|array|UriInterface|bool $value): void
     {
         $this->value = $value;
     }
 
+    /**
+     * @return string|list<string>|UriInterface|bool
+     */
     public function getValue(): string|array|UriInterface|bool
     {
         return $this->value;

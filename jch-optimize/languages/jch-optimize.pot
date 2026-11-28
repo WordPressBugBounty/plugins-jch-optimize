@@ -2,22 +2,22 @@
 # This file is distributed under the GNU/GPLv3.
 msgid ""
 msgstr ""
-"Project-Id-Version: JCH Optimize 6.1.1\n"
+"Project-Id-Version: JCH Optimize 7.0.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/jch-optimize\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-19T12:34:32+00:00\n"
+"POT-Creation-Date: 2026-11-27T21:08:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: jch-optimize\n"
 
 #. Plugin Name of the plugin
 #: jch-optimize.php
-#: mu-plugins/jch-optimize-mode-switcher.php:101
-#: src/Plugin/Loader.php:375
+#: src/Plugin/Loader.php:667
+#: src/Plugin/ModeSwitcherMenu.php:135
 msgid "JCH Optimize"
 msgstr ""
 
@@ -36,102 +36,13 @@ msgstr ""
 msgid "Samuel Marshall"
 msgstr ""
 
-#: jch-optimize.php:34
+#: jch-optimize.php:36
 #, php-format
-msgid "JCH Optimize requires at least PHP 8.1. Your current version is %s. Please update your PHP version or deactivate the plugin."
+msgid "JCH Optimize requires at least PHP 8.2. Your current version is %s. Please update your PHP version or deactivate the plugin."
 msgstr ""
 
-#: jch-optimize.php:87
+#: jch-optimize.php:102
 msgid "An error occurred while trying to initialize the JCH Optimize plugin. Please deactivate the plugin and report all errors to the developer."
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:106
-msgid "Network active"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:107
-msgid "Production"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:107
-msgid "Development"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:141
-msgid "Settings"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:157
-#: src/Admin/Settings/SectionCallbacks.php:195
-#: src/Plugin/Admin.php:120
-#: tmpl/configurations.php:130
-#: tmpl/help.php:50
-#: tmpl/pagecache.php:24
-#: tmpl/template.php:36
-msgid "Page Cache"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:177
-msgid "Delete Cache"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:201
-msgid "Cache status"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:206
-msgid "Size"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:210
-#: tmpl/optimizeimages.php:120
-msgid "Files"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:232
-#, php-format
-msgid "Mode: <i>%s</i>"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:347
-msgid "JCH Optimize set in Production mode."
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:391
-msgid "JCH Optimize set in Development mode."
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:415
-#: src/Controller/CleanCache.php:50
-msgid "Cache deleted successfully!"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:483
-msgid "Cloudflare mode synchronized successfully."
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:489
-msgid "Cloudflare synchronization failed."
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:581
-msgid "Cloudflare Development Mode is enabled while JCH Optimize is in Production mode."
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:586
-msgid "Cloudflare Development Mode is disabled while JCH Optimize is in Development mode."
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:596
-msgid "Sync Cloudflare"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:604
-msgid "Cache: loading…"
-msgstr ""
-
-#: mu-plugins/jch-optimize-mode-switcher.php:605
-msgid "Cache: unavailable"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:56
@@ -151,11 +62,11 @@ msgid "This option will add the 'commented out' url of the individual files insi
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:70
-msgid "Order plugin"
+msgid "Log level"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:71
-msgid "If enabled, the plugin will ensure that the correct execution order of plugins to maintain compatibility with popular caching plugins are restored whenever a plugin is activated or deactivated."
+msgid "What JCH Optimize writes to its logs, which you can read on the Logs tab: each level includes the ones above it in this list. Use Info to see what image optimization and Recache runs did, and Debug only while troubleshooting, as it writes a lot. Each log keeps up to 4 MB."
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:77
@@ -199,7 +110,7 @@ msgid "DO NOT LEAVE THIS ENABLED! This only works if Debug Plugin above is enabl
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:119
-#: src/Admin/Settings/ConfigurationSchema.php:647
+#: src/Admin/Settings/ConfigurationSchema.php:662
 msgid "Exclude urls"
 msgstr ""
 
@@ -212,7 +123,7 @@ msgid "Storage Adapter"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:137
-#: src/Admin/Settings/ConfigurationSchema.php:640
+#: src/Admin/Settings/ConfigurationSchema.php:655
 msgid "Cache lifetime"
 msgstr ""
 
@@ -265,880 +176,1053 @@ msgid "Redis database"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:186
+#: tmpl/main.php:255
 msgid "Delete expired cache"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:197
-msgid "Base URL"
+#: src/Admin/Settings/ConfigurationSchema.php:187
+msgid "How often JCH Optimize deletes expired cache files using WP CRON, to prevent an excess build-up of cache files on the server. <p> If you're using another page cache plugin, you may want to disable this to avoid having orphaned links to CSS or JavaScript files cached on the pages."
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:198
+msgid "Base URL"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:199
 msgid "The URL the crawl will start from. By default it is the site's home page, but you can enter your HTML sitemap's URL for better coverage"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:204
+#: src/Admin/Settings/ConfigurationSchema.php:205
 msgid "Crawl limit"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:205
+#: src/Admin/Settings/ConfigurationSchema.php:206
 msgid "The maximum number of URLs that will be crawled"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:208
+#: src/Admin/Settings/ConfigurationSchema.php:209
 msgid "Concurrency"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:209
+#: src/Admin/Settings/ConfigurationSchema.php:210
 msgid "The number of URLs that will be crawled simultaneously"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:212
+#: src/Admin/Settings/ConfigurationSchema.php:213
 msgid "Maximum depth"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:213
+#: src/Admin/Settings/ConfigurationSchema.php:214
 msgid "Starting from the base URL, all the URLs found on that page will be cralwed then all the URLs found on the crawled pages, and so on. This sets how deep the crawl will extend"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:219
+#: src/Admin/Settings/ConfigurationSchema.php:220
 msgid "Delete cache"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:220
+#: src/Admin/Settings/ConfigurationSchema.php:221
 msgid "Will delete existing cache before crawl, if yes"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:223
+#: src/Admin/Settings/ConfigurationSchema.php:224
 msgid "Recache frequency"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:224
+#: src/Admin/Settings/ConfigurationSchema.php:225
 msgid "Select how often you want the recache function to run using WP CRON, if at all"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:239
-#: src/Admin/Settings/ConfigurationSchema.php:403
-#: src/Admin/Settings/ConfigurationSchema.php:439
-#: src/Admin/Settings/ConfigurationSchema.php:570
-#: src/Admin/Settings/ConfigurationSchema.php:618
-#: src/Admin/Settings/ConfigurationSchema.php:699
-#: src/Admin/Settings/ConfigurationSchema.php:707
-#: src/Admin/Settings/ConfigurationSchema.php:743
-#: src/Admin/Settings/ConfigurationSchema.php:820
-#: src/Admin/Settings/ConfigurationSchema.php:855
-#: src/Admin/Settings/ConfigurationSchema.php:885
-#: src/Admin/Settings/ConfigurationSchema.php:905
-#: src/Admin/Settings/ConfigurationSchema.php:940
-#: src/Admin/Settings/ConfigurationSchema.php:1164
+#: src/Admin/Settings/ConfigurationSchema.php:240
+#: src/Admin/Settings/ConfigurationSchema.php:404
+#: src/Admin/Settings/ConfigurationSchema.php:440
+#: src/Admin/Settings/ConfigurationSchema.php:585
+#: src/Admin/Settings/ConfigurationSchema.php:633
+#: src/Admin/Settings/ConfigurationSchema.php:733
+#: src/Admin/Settings/ConfigurationSchema.php:741
+#: src/Admin/Settings/ConfigurationSchema.php:777
+#: src/Admin/Settings/ConfigurationSchema.php:910
+#: src/Admin/Settings/ConfigurationSchema.php:941
+#: src/Admin/Settings/ConfigurationSchema.php:971
+#: src/Admin/Settings/ConfigurationSchema.php:1019
+#: src/Admin/Settings/ConfigurationSchema.php:1054
+#: src/Admin/Settings/ConfigurationSchema.php:1346
 msgid "Enable"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:242
+#: src/Admin/Settings/ConfigurationSchema.php:243
 msgid "Combine files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:243
+#: src/Admin/Settings/ConfigurationSchema.php:244
 msgid "Will combine CSS and JavaScript files into one respectively, except where intermediate files were excluded while preserving execution order. Not recommended in production, but may be useful for troubleshooting"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:249
+#: src/Admin/Settings/ConfigurationSchema.php:250
 msgid "Smart combine (Bundling)"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:260
+#: src/Admin/Settings/ConfigurationSchema.php:261
 msgid "HTML Minification level"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:261
+#: src/Admin/Settings/ConfigurationSchema.php:262
 msgid "If 'Minify HTML' is enabled, this will determine the level of minification. The incremental changes per level are as follows: <dl><dt>Basic - </dt><dd>Adjoining whitespaces outside of elements are reduced to one whitespace, HTML comments preserved;</dd><dt>Advanced - </dt><dd>Remove HTML comments, whitespace around block elements and undisplayed elements, Remove unnecessary whitespaces inside of elements and around their attributes;</dd> <dt>Ultra -</dt> <dd>Remove redundant attributes, for example, 'text/javascript', and remove quotes from around selected attributes (HTML5)</dd> </dl>"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:267
+#: src/Admin/Settings/ConfigurationSchema.php:268
 msgid "Combined files delivery"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:268
-msgid "By default, the generated files will be loaded as static CSS and JavaScript files. You would need to include directives in your .htaccess file to gzip these files. <p>You can use PHP files instead that will be gzipped if that option is set. PHP files can be loaded with a query attached with the information to find the optimized files, or you can use url rewrite if it's available on the server so the files can be masked as static files. If your server prohibits the use of the Options +FollowSymLinks directive in .htaccess files use the respective option."
+#: src/Admin/Settings/ConfigurationSchema.php:269
+msgid "By default, the optimized files are saved as static CSS and JavaScript files that your web server sends itself. Use Optimize .htaccess on the dashboard to have them compressed and cached by browsers. <p>Choose PHP only if static files can't be served on your site: the plugin then sends each file as soon as it loads, at an address that follows your permalink settings, and compresses it if 'GZip JavaScript and CSS' is on."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:280
+#: src/Admin/Settings/ConfigurationSchema.php:275
 msgid "GZip JavaScript and CSS"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:281
-msgid "The plugin will compress the optimized JavaScript and CSS file respectively using gzip, if you've selected one of the PHP options for 'Combined files delivery'. This can decrease file size dramatically."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:287
-msgid "Minify HTML"
+#: src/Admin/Settings/ConfigurationSchema.php:276
+msgid "The plugin will compress the optimized JavaScript and CSS files with gzip when 'Combined files delivery' is set to PHP. This can decrease file size dramatically. Leave it off if your server already compresses them."
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:288
+msgid "Minify HTML"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:289
 msgid "The plugin will remove all unnecessary whitespaces and comments from the HTML to reduce the total size of the web page."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:294
+#: src/Admin/Settings/ConfigurationSchema.php:295
 msgid "Include all plugins"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:295
+#: src/Admin/Settings/ConfigurationSchema.php:296
 msgid "By default, all files from third party plugins and external domains are excluded. If enabled, they will be included."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:301
+#: src/Admin/Settings/ConfigurationSchema.php:302
 msgid "Include PHP and external files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:302
+#: src/Admin/Settings/ConfigurationSchema.php:303
 msgid "JavaScript and CSS files with '.php' file extensions, and files from external domains will be included in the generated file. <p> This option requires that either cURL is installed on your server or your php option 'allow_url_fopen' is enabled."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:319
+#: src/Admin/Settings/ConfigurationSchema.php:320
 msgid "Combine CSS files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:320
+#: src/Admin/Settings/ConfigurationSchema.php:321
 msgid "This will process all CSS files removing all the links to the individual files from the page, replacing them with a link to the generated file."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:326
+#: src/Admin/Settings/ConfigurationSchema.php:327
 msgid "Minify CSS"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:327
+#: src/Admin/Settings/ConfigurationSchema.php:328
 msgid "The plugin will remove all unnecessary whitespaces and comments from the CSS file to reduce the total file size."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:333
+#: src/Admin/Settings/ConfigurationSchema.php:334
 msgid "Replace @imports in CSS"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:335
+#: src/Admin/Settings/ConfigurationSchema.php:336
 #, php-format
 msgid "The plugin will replace %s at-rules with the contents of the files they are importing. This will be done recursively."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:345
+#: src/Admin/Settings/ConfigurationSchema.php:346
 #, php-format
 msgid "In-page CSS inside %s tags will be processed in the order they appear on the page."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:358
+#: src/Admin/Settings/ConfigurationSchema.php:359
 msgid "Exclude CSS files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:359
+#: src/Admin/Settings/ConfigurationSchema.php:360
 msgid "Select the CSS files you want to exclude."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:362
+#: src/Admin/Settings/ConfigurationSchema.php:363
 msgid "Exclude CSS from these plugins"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:363
+#: src/Admin/Settings/ConfigurationSchema.php:364
 msgid "The plugin will exclude all CSS files from the extensions you have selected."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:369
-#: src/Admin/Settings/ConfigurationSchema.php:537
+#: src/Admin/Settings/ConfigurationSchema.php:370
+#: src/Admin/Settings/ConfigurationSchema.php:538
 #, php-format
 msgid "Exclude individual in-page %s"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:371
-#: src/Admin/Settings/ConfigurationSchema.php:539
+#: src/Admin/Settings/ConfigurationSchema.php:372
+#: src/Admin/Settings/ConfigurationSchema.php:540
 #, php-format
 msgid "Select the internal %s you want to exclude."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:376
+#: src/Admin/Settings/ConfigurationSchema.php:377
 #, php-format
 msgid "Exclude all in-page %s"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:378
+#: src/Admin/Settings/ConfigurationSchema.php:379
 #, php-format
 msgid "This is useful if you are generating an excess amount of cache files due to the file name of the generated CSS file keeps changing and you can't identify which %s declaration is responsible"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:391
+#: src/Admin/Settings/ConfigurationSchema.php:392
 #: src/Admin/Settings/SectionCallbacks.php:115
 msgid "Remove CSS Files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:392
+#: src/Admin/Settings/ConfigurationSchema.php:393
 msgid "select or add the files you want to prevent from loading on the site's pages."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:406
+#: src/Admin/Settings/ConfigurationSchema.php:407
 msgid "Reduce unused CSS"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:407
+#: src/Admin/Settings/ConfigurationSchema.php:408
 msgid "When enabled, the plugin will defer the loading of the CSS file until after the page is interacted with to prevent unnecessary processing of unused CSS before the page is loaded."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:413
-#: src/Admin/Settings/ConfigurationSchema.php:422
+#: src/Admin/Settings/ConfigurationSchema.php:414
+#: src/Admin/Settings/ConfigurationSchema.php:423
 msgid "CSS dynamic selectors"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:414
+#: src/Admin/Settings/ConfigurationSchema.php:415
 msgid "In some cases when Reduce Unused CSS is enabled, you may need to add the CSS for some dynamic elements to the critical CSS for them to load properly. Add any substring from the CSS declaration here to have them included."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:423
+#: src/Admin/Settings/ConfigurationSchema.php:424
 msgid ""
 "\n"
 "In some cases when Remove Unused CSS is enabled, you may need to add the CSS Selector for some dynamic elements to the critical CSS for them to load properly. Enable Debug Plugin, then use the Configure Helper below to compile the list of Dynamic CSS Selector for your page."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:427
-#: src/Admin/Settings/ConfigurationSchema.php:598
+#: src/Admin/Settings/ConfigurationSchema.php:428
+#: src/Admin/Settings/ConfigurationSchema.php:613
 msgid "Configure helper"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:428
+#: src/Admin/Settings/ConfigurationSchema.php:429
 msgid "Prints the CSS Dynamic Selectors in the browser console. Run 'downloadDynamicSelectors()' in the console to download a JSON file with these values and use the Bulk Settings feature on the Dashboard to import and merge them into your settings. DO NOT LEAVE ENABLED IN PRODUCTION!!"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:442
+#: src/Admin/Settings/ConfigurationSchema.php:443
 msgid "Global CSS"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:443
+#: src/Admin/Settings/ConfigurationSchema.php:444
 msgid "Use this setting to add CSS for both mobile and desktop views."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:446
+#: src/Admin/Settings/ConfigurationSchema.php:447
+#: src/Admin/Settings/ControlRenderer.php:461
 msgid "Mobile"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:447
+#: src/Admin/Settings/ConfigurationSchema.php:448
 msgid "Add simple CSS declarations to allocate space for elements rendering on mobile."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:453
+#: src/Admin/Settings/ConfigurationSchema.php:454
 msgid "Desktop"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:454
+#: src/Admin/Settings/ConfigurationSchema.php:455
 msgid "Add CSS for preventing CLS issues on desktop devices here."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:474
+#: src/Admin/Settings/ConfigurationSchema.php:475
 msgid "Combine JavaScript files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:475
+#: src/Admin/Settings/ConfigurationSchema.php:476
 msgid "This will process JavaScript files, removing all the links to the individual files from the page, replacing them with a link to the file."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:481
+#: src/Admin/Settings/ConfigurationSchema.php:482
 msgid "Minify JavaScript"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:482
+#: src/Admin/Settings/ConfigurationSchema.php:483
 msgid "The plugin will remove all unnecessary whitespaces and comments from the JavaScript file to reduce the total file size."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:488
+#: src/Admin/Settings/ConfigurationSchema.php:489
 #, php-format
 msgid "Include in-page %s declarations"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:490
+#: src/Admin/Settings/ConfigurationSchema.php:491
 #, php-format
 msgid "In-page JavaScript inside %s tags will be processed in the order they appear on the page."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:498
+#: src/Admin/Settings/ConfigurationSchema.php:499
 msgid "Position JavaScript files at bottom of page"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:500
+#: src/Admin/Settings/ConfigurationSchema.php:501
 #, php-format
 msgid "Place JavaScript files at bottom of the page just before the ending %1$s tag.<p> If some JavaScript files are excluded while preserving execution order, only the files below the one(s) excluded will be placed at the bottom of the page.<p> If this is disabled, the plugin only processes files found in the %2$s section of the HTML. This option extends the search to the %3$s section."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:510
+#: src/Admin/Settings/ConfigurationSchema.php:511
 msgid "Defer or load JavaScript asychronously"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:511
+#: src/Admin/Settings/ConfigurationSchema.php:512
 msgid "The 'defer' attribute is added to the generated JavaScript file to avoid render blocking and speed up download of the web page. <p> If other files/scripts are excluded while preserving execution order, the 'defer' attribute is only added to the generated file(s) following the last excluded file/script. <p>This option only works when the combined JavaScript file is placed at the bottom of the page."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:522
+#: src/Admin/Settings/ConfigurationSchema.php:523
 #: src/Admin/Settings/SectionCallbacks.php:161
 msgid "Exclude JavaScript files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:523
+#: src/Admin/Settings/ConfigurationSchema.php:524
 msgid "Select or add the files you want to exclude"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:528
+#: src/Admin/Settings/ConfigurationSchema.php:529
 msgid "Exclude JavaScript files from these plugins"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:529
+#: src/Admin/Settings/ConfigurationSchema.php:530
 msgid "The plugin will exclude all JavaScript files from the plugins you have selected."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:546
+#: src/Admin/Settings/ConfigurationSchema.php:547
+msgid "Load these files after the first paint"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:548
+msgid "Analytics and ad pixel script files to start only after the page has painted, so PageSpeed doesn't count them in the time to the largest paint. They still load on every page view, without waiting for an interaction, a moment later. Only the file waits: its snippet in the page stays where it is, so consent defaults and the tag's commands keep their order. Don't list a consent manager or a script the page needs to display. Enter part of each file's address, for example googletagmanager.com/gtag/js. A listed file is excluded as with Ignore execution order, so it needs no entry above."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:554
+msgid "Load these files asynchronously"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:555
+msgid "Script files that must run unchanged but nothing else depends on, such as a consent manager, to load without blocking the page from rendering. A listed file stays where it is, so its download still starts early, and is given the async attribute, so the page renders while it loads and it runs as soon as it arrives. Don't list a file another script needs to have run first, or a consent manager when a tracker is written into the page itself or its banner is the largest thing on the first screen. Enter part of each file's address. A listed file is excluded as with Ignore execution order, so it needs no entry above."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:561
 msgid "Exclude all internal &lt;script&gt; declarations"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:547
+#: src/Admin/Settings/ConfigurationSchema.php:562
 msgid "This is useful if you are generating an excess amount of cache files due to the file name of the generated JavaScript file keeps changing and you can't identify which SCRIPT declaration is responsible"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:558
+#: src/Admin/Settings/ConfigurationSchema.php:573
 msgid "Remove JavaScript files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:559
+#: src/Admin/Settings/ConfigurationSchema.php:574
 msgid "select or add the JavaScript files you want to prevent from loading on the site's pages."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:573
+#: src/Admin/Settings/ConfigurationSchema.php:588
 msgid "Critical JavaScript files"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:574
+#: src/Admin/Settings/ConfigurationSchema.php:589
 msgid "select any files required to perform initial render to exclude from the Reduce Unused JavaScript feature."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:580
+#: src/Admin/Settings/ConfigurationSchema.php:595
 msgid "Critical scripts"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:581
+#: src/Admin/Settings/ConfigurationSchema.php:596
 msgid "Enter any substring of any scripts here that you need to perform any initial render."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:587
+#: src/Admin/Settings/ConfigurationSchema.php:602
 msgid "Critical modules"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:588
+#: src/Admin/Settings/ConfigurationSchema.php:603
 msgid "If your critical scripts you have added above is using any modules you may want to enter them here to exclude them from being dynamically loaded into the DOM."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:594
+#: src/Admin/Settings/ConfigurationSchema.php:609
 msgid "Critical inline modules"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:595
+#: src/Admin/Settings/ConfigurationSchema.php:610
 msgid "You can exclude inline modules in a similar manner as outlined above."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:599
+#: src/Admin/Settings/ConfigurationSchema.php:614
 msgid "Open the modal to help configure the Critical JavaScript"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:619
+#: src/Admin/Settings/ConfigurationSchema.php:634
 msgid "Enable page caching"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:622
+#: src/Admin/Settings/ConfigurationSchema.php:637
 msgid "Platform specific"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:623
+#: src/Admin/Settings/ConfigurationSchema.php:638
 msgid "Enable if HTML output on mobile differs from desktop."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:627
+#: src/Admin/Settings/ConfigurationSchema.php:642
 msgid "Disable caching for users who have posted a form until the cache expires. May be useful for some sites that update content on user interaction such as shopping carts."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:633
+#: src/Admin/Settings/ConfigurationSchema.php:648
 msgid "Browser caching"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:634
+#: src/Admin/Settings/ConfigurationSchema.php:649
 msgid "Allow browsers to cache pages served by the Page Cache plugin for the configured cache lifetime."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:641
+#: src/Admin/Settings/ConfigurationSchema.php:656
 msgid "The period of time for which the page cache will be valid. Be sure to set this lower that the cache lifetime of the processed files at all times."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:648
+#: src/Admin/Settings/ConfigurationSchema.php:663
 msgid "Enter any part of a url to exclude that page from caching."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:651
+#: src/Admin/Settings/ConfigurationSchema.php:666
 msgid "Ignore queries"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:652
+#: src/Admin/Settings/ConfigurationSchema.php:667
 msgid "Add the keys for any query parameter here that you do not want to be used to compute cache IDs. This is useful in cases where different query values do not translate to different content so you want a single cached page to be served to all users regardless of the value of this query parameter, as in the case of a marketing campaing, for e.g."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:658
-msgid "Use Http Requests"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:659
-msgid "<p>Will generate static resources to return via HTTP request so pages are shipped without calling PHP again and significantly reduce server response time. Apache configuration is updated automatically. Nginx users must enable equivalent platform-specific routing manually.<p>Currently not compatible with multi-sites."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:668
-msgid "Enable Cloudflare purge"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:671
-msgid "API Bearer Token"
+#: src/Admin/Settings/ConfigurationSchema.php:673
+msgid "Pages to purge on post changes"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:674
+msgid "When a post or page is published, updated, unpublished, trashed or deleted, either remove only the pages it affects - the post, the home page and the archives that list it, including their paginated pages - or the whole cache. Choose the whole cache if widgets or blocks that list posts, such as Latest Posts, appear on other pages. Changes to menus, widgets, categories, tags and the theme always remove the whole cache. The cached pages are also removed from the Http Requests cache and Cloudflare."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:680
+msgid "Serve Cached Pages as Static Files"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:681
+msgid "<p>Saves cached pages as plain HTML files that your web server sends directly, without starting WordPress, so pages are served much faster. Apache configuration is updated automatically. Nginx users must enable equivalent platform-specific routing manually.<p>Currently not compatible with multi-sites."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:690
+msgid "Enable Cloudflare purge"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:693
+msgid "API Bearer Token"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:696
 msgid "Zone ID"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:677
+#: src/Admin/Settings/ConfigurationSchema.php:699
 msgid "Mode switcher integration"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:710
-msgid "Sprite build direction"
+msgid "Integrate mode switcher"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:711
+msgid "Switch the page cache off when JCH Optimize is switched to Development mode, and on when it is switched to Production mode. Disable this to switch the page cache and the mode separately."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:744
+msgid "Sprite build direction"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:745
 msgid "Determine in which direction the images must be placed in sprite."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:714
+#: src/Admin/Settings/ConfigurationSchema.php:748
 msgid "Wrap images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:716
+#: src/Admin/Settings/ConfigurationSchema.php:750
 #, php-format
 msgid "Will wrap images in sprite into another row or column if the length of the sprite becomes longer than %s"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:724
+#: src/Admin/Settings/ConfigurationSchema.php:758
 msgid "Exclude image from sprite"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:725
+#: src/Admin/Settings/ConfigurationSchema.php:759
 msgid "You can exclude one or more of the images if they are displayed incorrectly."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:731
+#: src/Admin/Settings/ConfigurationSchema.php:765
 msgid "Include additional images in sprite"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:732
+#: src/Admin/Settings/ConfigurationSchema.php:766
 msgid "You can include additional images in the sprite to the ones that were selected by default. Use this option cautiously, as these files are likely to display incorrectly."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:746
+#: src/Admin/Settings/ConfigurationSchema.php:780
 msgid "Lazy load iframes"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:748
+#: src/Admin/Settings/ConfigurationSchema.php:782
 #, php-format
 msgid "If enabled will also lazyload %s elements."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:753
+#: src/Admin/Settings/ConfigurationSchema.php:787
 msgid "Audio/Video"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:755
+#: src/Admin/Settings/ConfigurationSchema.php:789
 #, php-format
 msgid "Will lazyload %1$s and %2$s elements that are below the fold."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:761
+#: src/Admin/Settings/ConfigurationSchema.php:795
 msgid "Background images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:762
+#: src/Admin/Settings/ConfigurationSchema.php:796
 msgid "Will lazyload background images."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:765
+#: src/Admin/Settings/ConfigurationSchema.php:799
 msgid "Exclude these images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:766
+#: src/Admin/Settings/ConfigurationSchema.php:800
 msgid "select or manually add the urls of the images you want to exclude from lazy load."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:772
+#: src/Admin/Settings/ConfigurationSchema.php:806
 msgid "Exclude these folders"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:773
+#: src/Admin/Settings/ConfigurationSchema.php:807
 msgid "Exclude all the images in the selected folders."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:776
+#: src/Admin/Settings/ConfigurationSchema.php:810
 msgid "Exclude these classes/id"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:778
+#: src/Admin/Settings/ConfigurationSchema.php:812
 #, php-format
 msgid "Exclude all images that has these classes or id declared on the %s element"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:786
+#: src/Admin/Settings/ConfigurationSchema.php:820
 msgid "Include hidden images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:787
+#: src/Admin/Settings/ConfigurationSchema.php:821
 msgid "Add URLs to lazy load images above the fold that are hidden on page load, e.g, secondary images in sliders and submenu icons."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:793
+#: src/Admin/Settings/ConfigurationSchema.php:827
 msgid "Include by folders"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:794
+#: src/Admin/Settings/ConfigurationSchema.php:828
 msgid "Lazy load all hidden images above the fold that are under these folders."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:797
+#: src/Admin/Settings/ConfigurationSchema.php:831
 msgid "Include by class/id"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:798
+#: src/Admin/Settings/ConfigurationSchema.php:832
 msgid "Lazy load all hidden images above the fold with the selected class or id on the &lt;img&gt; element."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:823
-msgid "Preload JavaScript modules"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:824
-msgid "You may see the alert 'Avoid chaining critical requests' on PageSpeed and the list includes JavaScript modules. Enable this setting to preload these files and remove them from the critical rendering path."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:830
-msgid "File types"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:831
-msgid "Select the file types you want pushed by http/2"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:834
-msgid "Include files"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:835
-msgid "Sometimes some files are dynamically loaded so you can add these files here. Be sure any file added here are loaded on all pages and that you include the full file path including any queries etc. Only the following file extensions are supported: .js, .css, .webp, .gif, .png, .jpg, .woff, .woff2"
-msgstr ""
-
 #: src/Admin/Settings/ConfigurationSchema.php:843
-msgid "Exclude files"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:844
-msgid "If you see any warnings in the browser console that the preloaded files weren't used within a few seconds you can exclude these files here"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:858
-msgid "LCP images"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:859
-msgid "Add your LCP images here to have them preloaded with a high priority on whichever page they appear."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:865
-msgid "LCP id/class"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:866
-msgid "Add the id or class of your LCP images here. Ensure the class is only shared by other LCP images, you only need one per page."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:872
-msgid "Mobile only"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:873
-msgid "Add images here that will only be preloaded on mobile."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:876
-msgid "Desktop only"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:877
-msgid "Add images here that will only be preloaded on desktop."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:888
-msgid "Force swap policy"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:889
-msgid "If font-display is already set in your @font-face content, the policy will be set to 'swap'. This ensures your text are visible while the sites load and improve your PageSpeed scores."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:895
-msgid "Optimize these files"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:896
-msgid "For font stylesheets on other sites whose licenses don't allow copying the fonts, such as Adobe Fonts: they're loaded without blocking the page, like Google Fonts. Leave out stylesheets on your own site and fonts you may copy, which are better combined with the rest of your CSS. You may need to enter their domain below to have them preconnected."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:908
-msgid "Preconnect domains"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:909
-msgid "Add external domains you want preconnected here. Be sure to include the scheme also, eg., 'https://example.com'."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:917
-msgid "DNS-Prefetch domains"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:918
-msgid "JCH Optimize will add 'dns-prefetch' hints for the origins entered here so the browser can improve the user experience by preemptively performing DNS resolution for these origins."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:943
-msgid "CDN scheme"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:944
-msgid "Select the scheme that you want prepended to the CDN/Cookieless domain"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:950
-msgid "Domain 1"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:951
-msgid "Enter value for Domain #1 here"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:954
-msgid "Static files 1"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:955
-msgid "Select the static file types that you want to be loaded over Domain #1"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:961
-msgid "Custom extensions 1"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:962
-msgid "To add custom extensions of file types to be loaded over CDN on Domain 1, type the extension in the textbox and press the 'Add item' button"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:968
-msgid "Domain 2"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:969
-msgid "Enter value for Domain #2 here"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:972
-msgid "Static files 2"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:973
-msgid "Select the static file types that you want to be loaded over Domain #2"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:979
-msgid "Domain 3"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:980
-msgid "Enter value for Domain #3 here"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:983
-msgid "Static files 3"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:984
-msgid "Select the static file types that you want to be loaded over Domain #3"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:1006
-msgid "Ignore optimized images"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:1007
-msgid "Will not attempt to optimize any images in subfolders that have already been marked as optimized."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:1018
-msgid "Generate WEBP images"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:1019
-msgid "While optimizing images, the WEBP formats will also be generated if they are smaller."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:1025
-msgid "Generate AVIF images"
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:1026
-msgid "While optimizing images, the AVIF formats will also be generated if they are smaller."
-msgstr ""
-
-#: src/Admin/Settings/ConfigurationSchema.php:1032
 msgid "Loads AVIF/WEBP images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1038
+#: src/Admin/Settings/ConfigurationSchema.php:844
+msgid "Load AVIF or WEBP images in place of the original formats if they were generated. If both exists, priority is given to the AVIF image."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:850
 msgid "Load WEBP images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1039
+#: src/Admin/Settings/ConfigurationSchema.php:851
 msgid "Loads available WEBP images, if 'Loads AVIF/WEBP images' is enabled."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1042
+#: src/Admin/Settings/ConfigurationSchema.php:854
 msgid "Load AVIF images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1043
+#: src/Admin/Settings/ConfigurationSchema.php:855
 msgid "Loads available AVIF images, if 'Loads AVIF/WEBP images' is enabled."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1052
-msgid "Generate responsive images"
+#: src/Admin/Settings/ConfigurationSchema.php:858
+msgid "WEBP load policy"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1053
-msgid "While optimizing images, will also create different sized images to be used at different CSS breakpoints"
+#: src/Admin/Settings/ConfigurationSchema.php:859
+msgid "All browsers: the plugin will not check browser support and will load WEBP for all browsers; nearly all browsers support it (default). Only supported browsers: the plugin will only load WEBP for browsers that have support detected using the User Agent string."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1059
+#: src/Admin/Settings/ConfigurationSchema.php:870
 msgid "Load responsive images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1060
+#: src/Admin/Settings/ConfigurationSchema.php:871
 msgid "Use responsive images where available by adding srcset attributes on image elements and creating CSS breakpoints for background images."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1066
-msgid "Crop these images"
+#: src/Admin/Settings/ConfigurationSchema.php:877
+msgid "Smallest image on phones"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1067
-msgid "By default, the component will resize the mobile images preserving aspect ratio. In some cases, you may want to crop the image vertically instead. Add the names of the images you want cropped and set the crop position and width."
+#: src/Admin/Settings/ConfigurationSchema.php:878
+msgid "On screens up to 576 pixels wide, always loads the smallest version of an image, whatever the screen's pixel density. Pages load faster on phones, which helps the LCP, but images can look soft on high-resolution screens. Disable to let the browser choose the version that suits the screen's pixel density: images are sharper on phones and take longer to load. Background images in CSS follow this setting too."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1080
-msgid "Lossy optimization"
+#: src/Admin/Settings/ConfigurationSchema.php:884
+msgid "Replace existing srcset"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1081
-msgid "Levels are either Lossy or Lossless, the default is Lossy. With Lossy optimization images will be more optimized and smaller but may result in a small reduction of quality, most times invisible to the untrained eye. If you don't want that then you can choose Lossless instead. The images will not be as optimized but there will be no loss of quality."
+#: src/Admin/Settings/ConfigurationSchema.php:886
+#, php-format
+msgid "Will replace any existing srcset attributes in %s elements with the ones generated by JCH Optimize."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:913
+msgid "Preload JavaScript modules"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:914
+msgid "You may see the alert 'Avoid chaining critical requests' on PageSpeed and the list includes JavaScript modules. Enable this setting to preload these files and remove them from the critical rendering path."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:920
+msgid "Include files"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:921
+msgid "Sometimes some files are dynamically loaded so you can add these files here. Be sure any file added here are loaded on all pages and that you include the full file path including any queries etc. Only the following file extensions are supported: .js, .css, .webp, .gif, .png, .jpg, .woff, .woff2"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:929
+msgid "Exclude files"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:930
+msgid "Files not to preload, for example when the browser console warns that a preloaded file wasn't used within a few seconds. Applies to the fonts Optimize Fonts preloads too."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:944
+msgid "LCP images"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:945
+msgid "Add your LCP images here to have them preloaded with a high priority on whichever page they appear."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:951
+msgid "LCP id/class"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:952
+msgid "Add the id or class of your LCP images here. Ensure the class is only shared by other LCP images, you only need one per page."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:958
+msgid "Mobile only"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:959
+msgid "Add images here that will only be preloaded on mobile."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:962
+msgid "Desktop only"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:963
+msgid "Add images here that will only be preloaded on desktop."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:974
+msgid "Serve Google Fonts from the site"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:975
+msgid "Saves Google Fonts stylesheets and their font files in JCH Optimize's cache folder and combines them with your CSS. Pages no longer connect to fonts.googleapis.com and fonts.gstatic.com, which saves two connections before text can be shown in the web font, and visitors' IP addresses aren't sent to Google. Works when CSS files are combined. A stylesheet that can't be downloaded is loaded from Google without blocking the page, and tried again an hour later."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:981
+msgid "Size-matched fallback fonts"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:982
+msgid "Until a web font loads, shows its text in Arial or Times New Roman, resized to take up the same space, so the page doesn't shift when the web font swaps in, which lowers Cumulative Layout Shift (CLS). Each font is measured once, from its file on the site, or from Google for Google Fonts served from the site. WOFF2 files can only be measured when PHP has the brotli extension; otherwise a WOFF or TrueType file with the same name next to it is used."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:988
+msgid "Font display"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:989
+msgid "How text is shown while its web font loads.<br><strong>Swap</strong> shows text in a fallback font right away and switches to the web font when it arrives. Text is always visible and the web font is always used, but the page can shift when it swaps in, unless Size-matched fallback fonts are on.<br><strong>Optional</strong> gives the web font a very short time to load, and otherwise keeps the fallback font for that page view. Fonts never shift the page or delay the Largest Contentful Paint (LCP), but visitors on a slow first visit may see the fallback font until the next page, when the web font is cached. It works best with the preloaded fonts and Size-matched fallback fonts of Optimize Fonts."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:995
+msgid "Override font-display in the CSS"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:996
+msgid "When an @font-face rule already sets font-display, replace it with the Font display setting. Rules that don't set font-display always get it."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1002
+msgid "Optimize these files"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1003
+msgid "For font stylesheets on other sites whose licenses don't allow copying the fonts, such as Adobe Fonts: they're loaded without blocking the page. Leave out stylesheets on your own site and fonts you may copy: combined with the rest of your CSS, their @font-face rules go in the critical CSS, their font files are preloaded and they get size-matched fallback fonts. Google Fonts don't need to be listed. You may need to enter their domain below to have them preconnected."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1009
+msgid "Defer these font files"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1010
+msgid "Font files to load only after the page has loaded, so they don't compete with what visitors see first for bandwidth. Meant for icon fonts such as Font Awesome: until they load, their icons are blank spaces rather than boxes, and they may change width slightly when they appear. A text font listed here shows its text in a fallback font until then. Enter part of each file's name, for example fa-solid-900."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1022
+msgid "Preconnect domains"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1023
+msgid "Add external domains you want preconnected here. Be sure to include the scheme also, eg., 'https://example.com'."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1031
+msgid "DNS-Prefetch domains"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1032
+msgid "JCH Optimize will add 'dns-prefetch' hints for the origins entered here so the browser can improve the user experience by preemptively performing DNS resolution for these origins."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1057
+msgid "CDN scheme"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1058
+msgid "Select the scheme that you want prepended to the CDN/Cookieless domain"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1064
+msgid "Domain 1"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1065
+msgid "Enter value for Domain #1 here"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1068
+msgid "Static files 1"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1069
+msgid "Select the static file types that you want to be loaded over Domain #1"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1075
+msgid "Custom extensions 1"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1076
+msgid "To add custom extensions of file types to be loaded over CDN on Domain 1, type the extension in the textbox and press the 'Add item' button"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1082
+msgid "Domain 2"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1083
+msgid "Enter value for Domain #2 here"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1086
+msgid "Static files 2"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:1087
-msgid "Save metadata"
+msgid "Select the static file types that you want to be loaded over Domain #2"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1088
-msgid "The Optimize Image API will remove all metadata from images while optimizing including any copyrights or Exif textual content not part of the actual image to produce the smallest possible file size. If you wish to retain this information at a small loss in optimization then you should enable this option."
+#: src/Admin/Settings/ConfigurationSchema.php:1093
+msgid "Domain 3"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1099
-msgid "File upload concurrency"
+#: src/Admin/Settings/ConfigurationSchema.php:1094
+msgid "Enter value for Domain #3 here"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1100
-msgid "Image files are packaged and posted to the API server. The plugin will try to send packages concurrently. You can increase this to speed up the optimization process, if your server and network can accommodate it, or lower this number if your network is slow or having connection issues."
+#: src/Admin/Settings/ConfigurationSchema.php:1097
+msgid "Static files 3"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1106
-msgid "No. of files per package"
+#: src/Admin/Settings/ConfigurationSchema.php:1098
+msgid "Select the static file types that you want to be loaded over Domain #3"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1107
-msgid "The plugin will package files based on your system's 'upload_max_filesize' and 'max_file_uploads' configuration values, but if uploads are timing out, you can limit the number per package. Leave blank or put 0 to have the plugin automatically calculate the package size for you."
+#: src/Admin/Settings/ConfigurationSchema.php:1120
+msgid "Ignore optimized images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1113
-msgid "Max file size"
+#: src/Admin/Settings/ConfigurationSchema.php:1121
+msgid "Skips images in folders that are already optimized with the current image settings. An image whose WebP, AVIF or responsive copies are missing, or that was optimized with other settings, is optimized again from its original."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1114
-msgid "Maximum file size that would be uploaded. Eg., 3K, 2G, 5M. The default is 2M"
+#: src/Admin/Settings/ConfigurationSchema.php:1132
+msgid "Generate WEBP images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1117
-msgid "Connection timeout"
+#: src/Admin/Settings/ConfigurationSchema.php:1133
+msgid "While optimizing images, the WEBP formats will also be generated if they are smaller."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1118
-msgid "Maximum time in seconds that the plugin will wait to get a response from the API server."
+#: src/Admin/Settings/ConfigurationSchema.php:1139
+msgid "Generate AVIF images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1129
-msgid "Auto resize images"
+#: src/Admin/Settings/ConfigurationSchema.php:1140
+msgid "While optimizing images, the AVIF formats will also be generated if they are smaller."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1130
-msgid "Images will be resized automatically to the dimensions as shown on screen. If you use an application that shows the images larger when you hover over them be sure to use different images for the large ones. For this to work the url to your site must be available publicly."
+#: src/Admin/Settings/ConfigurationSchema.php:1152
+msgid "Generate responsive images"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1141
-msgid "Recurse in subfolders"
+#: src/Admin/Settings/ConfigurationSchema.php:1153
+msgid "While optimizing images, will also create different sized images to be used at different CSS breakpoints"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1142
-msgid "Will optimize all images in selected folders and recurse into subfolders infinitely. If disabled, only the images in the selected folders will be optimized. Subfolders will be ignored."
+#: src/Admin/Settings/ConfigurationSchema.php:1159
+msgid "Responsive image widths"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1160
+msgid "Widths, in pixels, used when generating the mobile and tablet responsive image files. These do not change the CSS viewport breakpoints used when loading responsive images."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1166
+msgid "Crop these images"
 msgstr ""
 
 #: src/Admin/Settings/ConfigurationSchema.php:1167
+msgid "By default, the component will resize the mobile images preserving aspect ratio. In some cases, you may want to crop an image instead. Add the names of the images you want cropped, the crop position and the width of the original image to keep, in pixels: the mobile image is made from that part of the image, at its full height, resized to the mobile width."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1180
+msgid "Lossy optimization"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1181
+msgid "Levels are either Lossy or Lossless, the default is Lossy. With Lossy optimization images will be more optimized and smaller but may result in a small reduction of quality, most times invisible to the untrained eye. If you don't want that then you can choose Lossless instead. The images will not be as optimized but there will be no loss of quality."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1187
+msgid "Save metadata"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1188
+msgid "The Optimize Image API will remove all metadata from images while optimizing including any copyrights or Exif textual content not part of the actual image to produce the smallest possible file size. If you wish to retain this information at a small loss in optimization then you should enable this option."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1199
+msgid "File upload concurrency"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1200
+msgid "Image files are packaged and posted to the API server. The plugin will try to send packages concurrently. You can increase this to speed up the optimization process, if your server and network can accommodate it, or lower this number if your network is slow or having connection issues."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1206
+msgid "No. of files per package"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1207
+msgid "The plugin will package files based on your system's 'upload_max_filesize' and 'max_file_uploads' configuration values, but if uploads are timing out, you can limit the number per package. Leave blank or put 0 to have the plugin automatically calculate the package size for you."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1213
+msgid "Max file size"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1214
+msgid "Maximum file size that would be uploaded. Eg., 3K, 2G, 5M. The default is 2M"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1217
+msgid "Connection timeout"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1218
+msgid "Maximum time in seconds that the plugin will wait to get a response from the API server."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1229
+msgid "Auto resize images"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1230
+msgid "Images will be resized automatically to the dimensions as shown on screen. If you use an application that shows the images larger when you hover over them be sure to use different images for the large ones. For this to work the url to your site must be available publicly."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1241
+msgid "Optimize images automatically"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1242
+msgid "Select how often WP-Cron should optimize the images found on your site's pages, continuing where the last run stopped. If your plan's image credits run out, optimization pauses and continues at the first run after they refill."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1248
+msgid "Email when paused"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1249
+msgid "Send an email (at most once a day) when scheduled optimization pauses because your plan's image credits are used up, or stops because of an error, so you can decide whether a plan with a higher rate suits your site."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1255
+#: src/Admin/Settings/ConfigurationSchema.php:1328
+msgid "Notification email"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1256
+#: src/Admin/Settings/ConfigurationSchema.php:1329
+msgid "Comma-separated addresses to notify. Leave blank to use the site's administration email address."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1264
+msgid "Recurse in subfolders"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1265
+msgid "Will optimize all images in selected folders and recurse into subfolders infinitely. If disabled, only the images in the selected folders will be optimized. Subfolders will be ignored."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1287
+msgid "Measure page experience"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1288
+msgid "Collect Core Web Vitals (LCP, INP, CLS) and FCP and TTFB from visitors' browsers and show them on the Page Experience tab. Measured page views load a small script after the page, at low priority, and send one request when the visitor leaves the page; the other page views load nothing extra. JCH Optimize's page cache picks up the change by itself; pages cached by a CDN or another caching plugin keep their previous state until that cache is cleared."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1294
+msgid "Share of page views measured (%)"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1295
+msgid "The percentage of page views that are measured, from 1 to 100. 10% is enough for most sites; use more on sites with little traffic so there are enough page views to compare."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1301
+msgid "Keep measurements for (days)"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1302
+msgid "Daily measurements older than this are deleted. Baselines are kept."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1310
+msgid "Regression threshold (%)"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1311
+msgid "How much worse than the baseline the 75th percentile of a metric must be to count as a regression."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1317
+msgid "Minimum page views"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1318
+msgid "Metrics with fewer measured page views than this, in the baseline or the last 7 days, are not checked, so a few slow visits do not raise alerts."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1324
+msgid "Email regressions"
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1325
+msgid "Email when a regression is found and when it recovers."
+msgstr ""
+
+#: src/Admin/Settings/ConfigurationSchema.php:1349
 msgid "HTML sections"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1168
+#: src/Admin/Settings/ConfigurationSchema.php:1350
 msgid "Select which HTML sections you would like to load asynchronously."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1171
+#: src/Admin/Settings/ConfigurationSchema.php:1353
 msgid "DIV id/class"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1172
+#: src/Admin/Settings/ConfigurationSchema.php:1354
 msgid "Add the id or class of any &lt;div&gt; element you want to be lazy loaded."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1178
+#: src/Admin/Settings/ConfigurationSchema.php:1360
 msgid "Exclude id/class"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1179
+#: src/Admin/Settings/ConfigurationSchema.php:1361
 msgid "Add the id or class of any section you want to be excluded from the Reduce DOM feature"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1185
+#: src/Admin/Settings/ConfigurationSchema.php:1367
 msgid "Above fold id/class"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1186
+#: src/Admin/Settings/ConfigurationSchema.php:1368
 msgid "Use this setting to target HTML5 sections and DIVs that are hidden above the fold, for instance, submenus."
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1197
+#: src/Admin/Settings/ConfigurationSchema.php:1379
 msgid "Disable Mode Switcher"
 msgstr ""
 
-#: src/Admin/Settings/ConfigurationSchema.php:1198
+#: src/Admin/Settings/ConfigurationSchema.php:1380
 msgid "If you don't want the Mode Switcher menu to be displayed you can disable it here."
 msgstr ""
 
@@ -1149,14 +1233,14 @@ msgstr ""
 #: src/Admin/Settings/ControlRenderer.php:135
 #: src/Admin/Settings/ControlRenderer.php:158
 #: src/Admin/Settings/ControlRenderer.php:175
-#: src/Admin/Settings/ControlRenderer.php:497
+#: src/Admin/Settings/ControlRenderer.php:527
 msgid "No"
 msgstr ""
 
 #: src/Admin/Settings/ControlRenderer.php:141
 #: src/Admin/Settings/ControlRenderer.php:158
 #: src/Admin/Settings/ControlRenderer.php:169
-#: src/Admin/Settings/ControlRenderer.php:496
+#: src/Admin/Settings/ControlRenderer.php:526
 msgid "Yes"
 msgstr ""
 
@@ -1168,145 +1252,197 @@ msgstr ""
 msgid "Add item"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:97
+#: src/Admin/Settings/ControlRenderer.php:462
+msgid "Tablet"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:46
+msgid "Nothing"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:47
+msgid "Errors"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:48
+msgid "Warnings"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:49
+msgid "Info"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:50
+msgid "Debug"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:109
+#: src/Model/NotificationIcons.php:365
 msgid "Filesystem"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:98
+#: src/Admin/Settings/FieldCallbacks.php:110
 msgid "APCu"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:99
+#: src/Admin/Settings/FieldCallbacks.php:111
 msgid "Memcached"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:100
+#: src/Admin/Settings/FieldCallbacks.php:112
 msgid "Redis"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:117
-#: src/Admin/Settings/FieldCallbacks.php:534
+#: src/Admin/Settings/FieldCallbacks.php:129
+#: src/Admin/Settings/FieldCallbacks.php:561
 msgid "30 min"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:118
-#: src/Admin/Settings/FieldCallbacks.php:535
+#: src/Admin/Settings/FieldCallbacks.php:130
+#: src/Admin/Settings/FieldCallbacks.php:562
 msgid "1 hour"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:119
-#: src/Admin/Settings/FieldCallbacks.php:536
+#: src/Admin/Settings/FieldCallbacks.php:131
+#: src/Admin/Settings/FieldCallbacks.php:563
 msgid "3 hours"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:120
-#: src/Admin/Settings/FieldCallbacks.php:537
+#: src/Admin/Settings/FieldCallbacks.php:132
+#: src/Admin/Settings/FieldCallbacks.php:564
 msgid "6 hours"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:121
-#: src/Admin/Settings/FieldCallbacks.php:538
+#: src/Admin/Settings/FieldCallbacks.php:133
+#: src/Admin/Settings/FieldCallbacks.php:565
 msgid "12 hours"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:122
-#: src/Admin/Settings/FieldCallbacks.php:539
+#: src/Admin/Settings/FieldCallbacks.php:134
+#: src/Admin/Settings/FieldCallbacks.php:566
 msgid "1 day"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:123
-#: src/Admin/Settings/FieldCallbacks.php:540
+#: src/Admin/Settings/FieldCallbacks.php:135
+#: src/Admin/Settings/FieldCallbacks.php:567
 msgid "2 days"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:124
+#: src/Admin/Settings/FieldCallbacks.php:136
 msgid "7 days"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:125
+#: src/Admin/Settings/FieldCallbacks.php:137
 msgid "2 weeks"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:199
-#: tmpl/main.php:52
+#: src/Admin/Settings/FieldCallbacks.php:177
+#: src/Admin/Settings/FieldCallbacks.php:218
+#: src/Admin/Settings/FieldCallbacks.php:1167
+#: src/Controller/ToggleSetting.php:118
+#: src/Plugin/ModeSwitcherMenu.php:139
+#: tmpl/main.php:55
+#: tmpl/main.php:123
 msgid "Disabled"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:200
-msgid "On save only"
-msgstr ""
-
-#: src/Admin/Settings/FieldCallbacks.php:201
+#: src/Admin/Settings/FieldCallbacks.php:178
+#: src/Admin/Settings/FieldCallbacks.php:220
+#: src/Admin/Settings/FieldCallbacks.php:1168
 msgid "Hourly"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:202
+#: src/Admin/Settings/FieldCallbacks.php:179
+#: src/Admin/Settings/FieldCallbacks.php:221
+#: src/Admin/Settings/FieldCallbacks.php:1169
 msgid "Twice Daily"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:203
+#: src/Admin/Settings/FieldCallbacks.php:180
+#: src/Admin/Settings/FieldCallbacks.php:222
+#: src/Admin/Settings/FieldCallbacks.php:1170
 msgid "Daily"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:238
+#: src/Admin/Settings/FieldCallbacks.php:219
+msgid "On save only"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:257
 msgid "Basic"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:239
+#: src/Admin/Settings/FieldCallbacks.php:258
 msgid "Advanced"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:240
+#: src/Admin/Settings/FieldCallbacks.php:259
 msgid "Ultra"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:249
+#: src/Admin/Settings/FieldCallbacks.php:268
 msgid "Static css and js files"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:250
-msgid "PHP file with query"
+#: src/Admin/Settings/FieldCallbacks.php:269
+msgid "PHP, through WordPress"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:251
-msgid "PHP using url re-write"
-msgstr ""
-
-#: src/Admin/Settings/FieldCallbacks.php:252
-msgid "PHP using url re-write (Without Options +FollowSymLinks)"
-msgstr ""
-
-#: src/Admin/Settings/FieldCallbacks.php:533
+#: src/Admin/Settings/FieldCallbacks.php:560
 msgid "15 min"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:541
+#: src/Admin/Settings/FieldCallbacks.php:568
 msgid "1 week"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:610
+#: src/Admin/Settings/FieldCallbacks.php:588
+msgid "Affected pages"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:589
+msgid "Whole cache"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:659
 msgid "vertical"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:611
+#: src/Admin/Settings/FieldCallbacks.php:660
 msgid "horizontal"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:857
+#: src/Admin/Settings/FieldCallbacks.php:757
+msgid "All browsers"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:758
+msgid "Only supported browsers"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:886
+msgid "Swap: always use the web font, may shift the page"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:887
+msgid "Optional: never shifts the page, may skip the web font on slow first visits"
+msgstr ""
+
+#: src/Admin/Settings/FieldCallbacks.php:967
 msgid "scheme relative"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:858
+#: src/Admin/Settings/FieldCallbacks.php:968
 msgid "http"
 msgstr ""
 
-#: src/Admin/Settings/FieldCallbacks.php:859
+#: src/Admin/Settings/FieldCallbacks.php:969
 msgid "https"
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:24
-#: src/Admin/Settings/SectionCallbacks.php:321
-#: tmpl/configurations.php:87
+#: src/Admin/Settings/SectionCallbacks.php:356
+#: tmpl/configurations.php:88
 msgid "General"
 msgstr ""
 
@@ -1347,7 +1483,7 @@ msgid "Info These settings are concerned with optimizing CSS and JavaScript file
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:81
-#: tmpl/main.php:67
+#: tmpl/main.php:103
 msgid "Optimize Files Automatic Settings"
 msgstr ""
 
@@ -1411,6 +1547,16 @@ msgstr ""
 msgid "Reduce Unused JavaScript"
 msgstr ""
 
+#: src/Admin/Settings/SectionCallbacks.php:195
+#: src/Plugin/Admin.php:121
+#: src/Plugin/ModeSwitcherMenu.php:177
+#: tmpl/configurations.php:131
+#: tmpl/help.php:53
+#: tmpl/pagecache.php:24
+#: tmpl/template.php:36
+msgid "Page Cache"
+msgstr ""
+
 #: src/Admin/Settings/SectionCallbacks.php:196
 msgid "The HTML source of the page will be cached to significantly speed up page loads. Deactivate caching while configuring the plugin and be sure to flush cache after making changes to the site."
 msgstr ""
@@ -1425,97 +1571,154 @@ msgstr ""
 msgid "Integrate Cloudflare to purge cache when JCH Optimize deletes its cache. This DOES NOT configure Cloudflare; It ONLY purges cache. <a href=\"%s\" target=\"_blank\" rel=\"noopener noreferrer\">Use or create a custom token</a> with Cache Purge access on the zone associated with this site"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:230
-msgid "Add Image Attributes"
+#: src/Admin/Settings/SectionCallbacks.php:228
+msgid "Mode Switcher Page Cache Integration"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:231
-msgid "When enabled, the plugin will add missing 'width' and 'height' attributes to &lt;img/&gt; elements. PLEASE NOTE: This works best when the images are scaled to the size they are shown onscreen. If images appear the wrong size, try rescaling the images correctly or disabling this option."
+#: src/Admin/Settings/SectionCallbacks.php:229
+msgid "Use this section if you want the Page Cache to be enabled/disabled when JCH Optimize is toggled between Production/Development mode respectively, with the Mode Switcher or the Optimization switch on the Dashboard. You can also enable/disable the Page Cache by itself on the Dashboard and in the Mode Switcher."
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:241
-msgid "Sprite Generator"
+msgid "Add Image Attributes"
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:242
-msgid "The plugin will combine selected background images into one image called a sprite to reduce http requests. Combine CSS must be enabled for the Sprite Generator to work."
+msgid "When enabled, the plugin will add missing 'width' and 'height' attributes to &lt;img/&gt; elements. PLEASE NOTE: This works best when the images are scaled to the size they are shown onscreen. If images appear the wrong size, try rescaling the images correctly or disabling this option."
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:252
+msgid "Sprite Generator"
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:253
+msgid "The plugin will combine selected background images into one image called a sprite to reduce http requests. Combine CSS must be enabled for the Sprite Generator to work."
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:264
 msgid "Enable to delay the loading of iframes, images and responsive images until they are scrolled into view. This further speeds up the loading of the page and reduces http requests."
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:265
-#: tmpl/help.php:52
-msgid "Http/2 Preload"
+#: src/Admin/Settings/SectionCallbacks.php:274
+msgid "Load AVIF/WEBP Images"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:266
-msgid "Plugin will send appropriate headers to your server to push resource files before the browser requests them. Please note this only works if http/2 is enabled on the server"
+#: src/Admin/Settings/SectionCallbacks.php:275
+msgid "Loads the AVIF or WEBP versions of your images in place of the originals, where they exist. The images must be generated first with Optimize Images."
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:276
-msgid "Largest Contentful Paint Images"
+#: src/Admin/Settings/SectionCallbacks.php:285
+msgid "Load Responsive Images"
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:286
-msgid "Optimize Fonts"
+msgid "Loads smaller versions of your images on smaller screens, where they exist. The images must be generated first with Optimize Images."
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:296
-msgid "Preconnect Third-party Origins"
+#: src/Admin/Settings/SectionCallbacks.php:298
+#: tmpl/help.php:55
+msgid "Http/2 Preload"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:308
-#: tmpl/configurations.php:163
-msgid "CDN"
+#: src/Admin/Settings/SectionCallbacks.php:299
+msgid "Preloads JavaScript modules, and the files you add below, early in the page. JCH Optimize's other features preload what they need on their own: LCP Images preloads the image at the top of the page, and Optimize Fonts its fonts."
 msgstr ""
 
 #: src/Admin/Settings/SectionCallbacks.php:309
+msgid "Largest Contentful Paint Images"
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:310
+msgid "Preloads the LCP image of a page with a high priority, using the 'fetchpriority' attribute, and keeps it from being lazy loaded. Images are only preloaded on pages where they appear. On a page with none of the images below, and with Page Experience on, the image visitors' browsers most often reported as the LCP element of that page over the last two weeks is used, for phones and desktops separately."
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:320
+msgid "Optimize Fonts"
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:321
+msgid "Optimizes how fonts load. The @font-face rules used above the fold stay in the critical CSS and their font files are preloaded, Google Fonts can be served from the site, and while a font loads, text can be shown in a fallback font sized like it, so the page doesn't shift when the font arrives."
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:331
+msgid "Preconnect Third-party Origins"
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:343
+#: tmpl/configurations.php:164
+msgid "CDN"
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:344
 msgid "Enter your CDN or cookieless domain here. The plugin will load all static files including background images, generated JavaScript and CSS files, and generated sprite from this domain. This requires that this domain is already set up and points to your site root."
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:322
+#: src/Admin/Settings/SectionCallbacks.php:357
 msgid "Use our API to optimize the images on your server. You can either let the plugin find the images on your page to optimize or manually select them in the file tree explorer. Be sure to save your 'Download ID' in the plugin before trying to optimize images as that will authenticate you to access the API. These settings apply to both methods."
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:332
+#: src/Admin/Settings/SectionCallbacks.php:367
 msgid "Next Generation Images"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:340
+#: src/Admin/Settings/SectionCallbacks.php:375
 msgid "Responsive Images"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:348
+#: src/Admin/Settings/SectionCallbacks.php:383
 msgid "Optimization Configurations"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:356
+#: src/Admin/Settings/SectionCallbacks.php:391
 msgid "Upload Settings"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:357
+#: src/Admin/Settings/SectionCallbacks.php:392
 msgid "Images are packaged in batches for upload to speed up the process. These settings determine how these batches are packaged and handled."
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:368
+#: src/Admin/Settings/SectionCallbacks.php:402
+#: tmpl/optimizeimages_scheduled.php:29
+msgid "Scheduled Optimization"
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:403
+msgid "Optimize the images found on your pages automatically with WP-Cron. Each run continues where the last one stopped, and images already optimized are skipped."
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:414
 msgid "The plugin will scan the pages of your website for you to find the images to optimize. You don't need to select them beforehand."
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:379
+#: src/Admin/Settings/SectionCallbacks.php:425
 msgid "Use the file tree to select the subfolders and files you want to optimize. Files will be optimized in subfolders recursively. If you want to rescale your images while optimizing, enter the new width and height in the respective columns beside each image on the right hand side."
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:391
+#: src/Admin/Settings/SectionCallbacks.php:437
+msgid "Real User Monitoring"
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:438
+msgid "Measure how fast the site is for real visitors, in their browsers, and follow it over time on the Page Experience tab."
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:448
+msgid "Regression Alerts"
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:449
+msgid "Once a baseline is set on the Page Experience tab, the last 7 days are compared with it every day. A metric that is worse than the baseline on two consecutive days is reported as a regression."
+msgstr ""
+
+#: src/Admin/Settings/SectionCallbacks.php:461
 msgid "Reduce DOM"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:392
+#: src/Admin/Settings/SectionCallbacks.php:462
 msgid "HTML5 sectioning related elements such as header, footer, section, aside, and nav that fall below the fold will be commented out if the number of DOM elements exceed 600. These sections will be inserted back into the DOM using JavaScript after the page has been loaded. <span class=\"alert alert-warning\" style=\"padding: 1px 3px;\"> Warning: Use with care. Can interfere with sections that use JavaScript to render.</span>"
 msgstr ""
 
-#: src/Admin/Settings/SectionCallbacks.php:402
+#: src/Admin/Settings/SectionCallbacks.php:472
 msgid "Mode Switcher Menu"
 msgstr ""
 
@@ -1539,7 +1742,12 @@ msgstr ""
 msgid "Successfully added codes to the .htaccess file to promote browser caching"
 msgstr ""
 
-#: src/Controller/CleanCache.php:54
+#: src/Controller/CleanCache.php:58
+#: src/Plugin/ModeSwitcherMenu.php:453
+msgid "Cache deleted successfully!"
+msgstr ""
+
+#: src/Controller/CleanCache.php:62
 msgid "Error cleaning cache!"
 msgstr ""
 
@@ -1548,7 +1756,9 @@ msgid "Failed trying to delete backup images"
 msgstr ""
 
 #: src/Controller/DeleteBackups.php:48
+#: src/Controller/DeleteSelectedBackups.php:61
 #: src/Controller/RestoreImages.php:49
+#: src/Controller/RestoreSelectedImages.php:56
 msgid "The folder containing backup images wasn't created yet. Try optimizing some images first."
 msgstr ""
 
@@ -1556,30 +1766,68 @@ msgstr ""
 msgid "Successfully deleted backup images"
 msgstr ""
 
+#. translators: 1: number of cached pages, 2: number of other cache items
+#: src/Controller/DeleteExpiredCache.php:52
+#, php-format
+msgid "Expired cache deleted: %1$d cached pages and %2$d other items."
+msgstr ""
+
+#: src/Controller/DeleteExpiredCache.php:57
+msgid "The cache was too large to check in the time allowed, so all of it was deleted."
+msgstr ""
+
+#: src/Controller/DeleteExpiredCache.php:60
+msgid "Expired cache is already being deleted. Try again in a few minutes."
+msgstr ""
+
+#: src/Controller/DeleteExpiredCache.php:62
+msgid "Expired cache couldn't be deleted: the cache storage couldn't be reached."
+msgstr ""
+
+#: src/Controller/DeleteSelectedBackups.php:48
+#: src/Controller/RestoreSelectedImages.php:48
+#: src/View/OptimizeImageHtml.php:80
+msgid "Please select images or subfolders first."
+msgstr ""
+
+#: src/Controller/DeleteSelectedBackups.php:54
+msgid "Could not delete all the backups of the selected images. Please check the logs for details."
+msgstr ""
+
+#: src/Controller/DeleteSelectedBackups.php:68
+#: src/Controller/RestoreSelectedImages.php:63
+msgid "None of the selected images or subfolders have backed-up images."
+msgstr ""
+
+#: src/Controller/DeleteSelectedBackups.php:72
+msgid "Successfully deleted the backups of the selected images and subfolders."
+msgstr ""
+
 #: src/Controller/KeyCache.php:42
 msgid "New cache key generated!"
 msgstr ""
 
-#: src/Controller/OptimizeImages.php:58
+#: src/Controller/OptimizeImages.php:67
 #, php-format
 msgid "%1$d images successfully optimized, %2$s WEBPs generated."
 msgstr ""
 
-#: src/Controller/OptimizeImages.php:70
+#: src/Controller/OptimizeImages.php:79
 #, php-format
 msgid "The Optimize Image function failed with message \"%s\""
 msgstr ""
 
-#: src/Controller/OrderPlugins.php:41
-msgid "Plugins ordered successfully"
-msgstr ""
-
 #: src/Controller/RestoreImages.php:44
+#: src/Controller/RestoreSelectedImages.php:53
 msgid "Failed restoring all original images"
 msgstr ""
 
 #: src/Controller/RestoreImages.php:57
 msgid "Successfully restored all images"
+msgstr ""
+
+#: src/Controller/RestoreSelectedImages.php:67
+msgid "Successfully restored the original images of the selected images and subfolders."
 msgstr ""
 
 #: src/Controller/SetDefaultSettings.php:41
@@ -1590,191 +1838,480 @@ msgstr ""
 msgid "Failed restoring default settings"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:40
+#: src/Controller/ToggleSetting.php:59
+#: src/Plugin/ModeSwitcherMenu.php:137
+msgid "Production"
+msgstr ""
+
+#: src/Controller/ToggleSetting.php:59
+#: src/Plugin/ModeSwitcherMenu.php:137
+msgid "Development"
+msgstr ""
+
+#: src/Controller/ToggleSetting.php:118
+#: src/Plugin/ModeSwitcherMenu.php:139
+#: tmpl/main.php:55
+#: tmpl/main.php:123
+msgid "Enabled"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:77
 msgid "Plugin update available"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:43
+#: src/Model/NotificationIcons.php:78
 msgid "Plugin is up to date"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:58
+#: src/Model/NotificationIcons.php:94
 msgid "Download ID missing"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:61
+#: src/Model/NotificationIcons.php:94
 msgid "Download ID entered"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:71
+#: src/Model/NotificationIcons.php:104
 msgid "Page Cache enabled"
 msgstr ""
 
-#: src/Model/NotificationIcons.php:74
+#: src/Model/NotificationIcons.php:104
 msgid "Page Cache disabled"
 msgstr ""
 
-#: src/Model/ReCache.php:84
-msgid "The cache wasn't cleaned before the Recache because the cache storage can't be reached from the command line."
+#: src/Model/NotificationIcons.php:143
+msgid "Page Experience isn't measuring your visitors. Turn on Measure page experience on the Page Experience tab of Configurations."
 msgstr ""
 
-#: src/Platform/Html.php:69
+#: src/Model/NotificationIcons.php:154
+msgid "Page Experience on"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:161
+msgid "Page Experience off"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:165
+msgid "Page Experience measures how fast your pages are for real visitors and tells you when they get slower. Turn on Measure page experience on the Page Experience tab of Configurations."
+msgstr ""
+
+#: src/Model/NotificationIcons.php:172
+msgid "Page Experience needs MySQL"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:176
+msgid "Measure page experience is on, but Page Experience keeps its measurements in a MySQL or MariaDB database and your site uses another kind, so nothing is measured. Turn it off on the Page Experience tab of Configurations."
+msgstr ""
+
+#: src/Model/NotificationIcons.php:189
+msgid "Regressions not checked"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:197
+msgid "No baseline set"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:201
+msgid "Page Experience finds regressions by comparing the last seven days with a baseline, a period when your site was fast. Until you set one, it can't tell you when your site gets slower. Set it on the Page Experience tab."
+msgstr ""
+
+#: src/Model/NotificationIcons.php:208
+msgid "No regressions"
+msgstr ""
+
+#. translators: %d: the number of open regressions
+#: src/Model/NotificationIcons.php:217
+#, php-format
+msgid "%d regression"
+msgid_plural "%d regressions"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: the regressions, such as "Largest Contentful Paint on mobile, on /shop"
+#: src/Model/NotificationIcons.php:226
+#, php-format
+msgid "Visitors' page experience is worse than the baseline: %s. The Page Experience tab shows what changed and when."
+msgstr ""
+
+#: src/Model/NotificationIcons.php:241
+msgid "Visitor data not collected"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:249
+msgid "No visitor data yet"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:253
+msgid "No visitor has been measured since Page Experience was turned on. On a site with few visitors this can take a day. If nothing arrives, clear any cache that still serves pages from before it was turned on, such as a CDN's or another caching plugin's, or raise the share of page views measured on the Page Experience tab of Configurations."
+msgstr ""
+
+#: src/Model/NotificationIcons.php:260
+msgid "No data in 2 days"
+msgstr ""
+
+#. translators: %s: the day the last measurement arrived, such as 2026-11-20
+#: src/Model/NotificationIcons.php:267
+#, php-format
+msgid "No visitor measurements arrived today or yesterday (UTC); the last came on %s. Pages are only measured while JCH Optimize is in Production mode, so check that it hasn't been left in Development mode, and that a cache, such as a CDN's or another caching plugin's, isn't serving pages without the Page Experience script. On a site with few visitors, raise the share of page views measured on the Page Experience tab of Configurations."
+msgstr ""
+
+#: src/Model/NotificationIcons.php:277
+msgid "Visitor data arriving"
+msgstr ""
+
+#. translators: 1: a metric, 2: on mobile or on desktop, 3: a page, or the whole site
+#: src/Model/NotificationIcons.php:295
+#, php-format
+msgid "%1$s %2$s, on %3$s"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:298
+msgid "on mobile"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:299
+msgid "on desktop"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:300
+msgid "the whole site"
+msgstr ""
+
+#. translators: %d: how many more regressions there are
+#: src/Model/NotificationIcons.php:308
+#, php-format
+msgid "and %d more"
+msgid_plural "and %d more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/Model/NotificationIcons.php:326
+msgid "Debug mode off"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:335
+msgid "Configure helpers on"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:339
+msgid "The Elements above the fold marker or the Critical CSS Configure helper is loading its script on every page of your site. These helpers are for configuring JCH Optimize and shouldn't be left on in production. Turn them off, or turn off Debug Plugin on the General tab of Configurations."
+msgstr ""
+
+#: src/Model/NotificationIcons.php:348
+msgid "Debug mode on"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:352
+msgid "Debug Plugin is meant for troubleshooting and configuring JCH Optimize. Turn it off on the General tab of Configurations when you're done."
+msgstr ""
+
+#. translators: %s: the cache storage, such as Redis
+#: src/Model/NotificationIcons.php:377
+#, php-format
+msgid "%s unavailable"
+msgstr ""
+
+#. translators: %s: the cache storage, such as Redis
+#: src/Model/NotificationIcons.php:384
+#, php-format
+msgid "JCH Optimize can't connect to the %s cache storage and is using the filesystem instead. Check the Cache storage settings on the General tab of Configurations, and that the server is running."
+msgstr ""
+
+#. translators: %s: the cache storage, such as Redis
+#: src/Model/NotificationIcons.php:397
+#, php-format
+msgid "Cache storage: %s"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:419
+msgid "No other page cache"
+msgstr ""
+
+#: src/Model/NotificationIcons.php:428
+msgid "Other page cache active"
+msgstr ""
+
+#. translators: %s: the names of other page caching plugins
+#: src/Model/NotificationIcons.php:434
+#, php-format
+msgid "Another page cache is active on this site: %s. Deactivate it: it conflicts with JCH Optimize, and visitors can be served pages cached before JCH Optimize optimized them, or pages that stay out of date after you change its settings."
+msgstr ""
+
+#: src/Platform/DebugMode.php:48
+msgid "WP_DEBUG is on and its errors are shown in your pages: in wp-config.php, set WP_DEBUG_DISPLAY to false (errors are then only logged), or WP_DEBUG to false."
+msgstr ""
+
+#: src/Platform/Html.php:72
 msgid "Failed fetching front end HTML with response code "
 msgstr ""
 
-#: src/Platform/Html.php:90
+#: src/Platform/Html.php:96
 msgid "Load or refresh the front-end site first then refresh this page to populate the multi select exclude lists."
 msgstr ""
 
 #: src/Platform/Profiler.php:116
-#: src/Plugin/Loader.php:384
+#: src/Plugin/Loader.php:676
 msgid "Profiler"
 msgstr ""
 
-#: src/Plugin/Admin.php:95
+#: src/Plugin/Admin.php:96
 msgid "JCH Optimize Settings"
 msgstr ""
 
-#: src/Plugin/Admin.php:119
-#: src/Plugin/Admin.php:144
+#: src/Plugin/Admin.php:120
+#: src/Plugin/Admin.php:145
 #: tmpl/page_cache_only.php:20
 msgid "JCH Optimize Page Cache"
 msgstr ""
 
-#: src/Plugin/Admin.php:146
+#: src/Plugin/Admin.php:147
 msgid "Delete specific cached pages without accessing full settings."
 msgstr ""
 
-#: src/Plugin/Admin.php:150
+#: src/Plugin/Admin.php:151
 msgid "Open Page Cache"
 msgstr ""
 
-#: src/View/OptimizeImageHtml.php:87
+#: src/Plugin/ModeSwitcherMenu.php:161
+msgid "Settings"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:197
+#, php-format
+msgid "Mode: <i>%s</i>"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:220
+#, php-format
+msgid "Page Cache: <i>%s</i>"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:246
+msgid "Cache status"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:251
+msgid "Size"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:255
+#: tmpl/optimizeimages.php:154
+msgid "Files"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:274
+msgid "Delete Cache"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:292
+msgid "Upgrade to Pro"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:393
+msgid "JCH Optimize set in Production mode."
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:414
+msgid "JCH Optimize set in Development mode."
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:434
+msgid "Page Cache successfully enabled."
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:435
+msgid "Page Cache successfully disabled."
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:475
+msgid "Cloudflare mode synchronized successfully."
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:481
+msgid "Cloudflare synchronization failed."
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:564
+msgid "Cloudflare Development Mode is enabled while JCH Optimize is in Production mode."
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:569
+msgid "Cloudflare Development Mode is disabled while JCH Optimize is in Development mode."
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:579
+msgid "Sync Cloudflare"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:592
+msgid "Cache: loading…"
+msgstr ""
+
+#: src/Plugin/ModeSwitcherMenu.php:593
+msgid "Cache: unavailable"
+msgstr ""
+
+#: src/Plugin/RestApi.php:95
+msgid "Sorry, you are not allowed to clear the cache."
+msgstr ""
+
+#: src/Plugin/RestApi.php:105
+msgid "The page cache could not be deleted."
+msgstr ""
+
+#: src/Plugin/RestApi.php:135
+msgid "urls must be a list of the pages' addresses."
+msgstr ""
+
+#. translators: %d: the largest number of addresses a request can list
+#: src/Plugin/RestApi.php:141
+#, php-format
+msgid "urls can list %d addresses at most."
+msgstr ""
+
+#: src/Plugin/RestApi.php:158
+msgid "Each of urls must be a page's full address, starting with http:// or https://."
+msgstr ""
+
+#: src/View/OptimizeImageHtml.php:78
 msgid "Please open a directory to optimize images."
 msgstr ""
 
-#: src/View/OptimizeImageHtml.php:88
+#: src/View/OptimizeImageHtml.php:79
 msgid "Please enter your Download ID on the Configurations tab."
 msgstr ""
 
-#: tmpl/configurations.php:49
-msgid "Settings Workspace"
+#: src/View/OptimizeImageHtml.php:82
+msgid "Are you sure? The backups of the selected images are their originals and will be permanently deleted. The images will then be optimized again from their optimized files. This cannot be undone!"
 msgstr ""
 
 #: tmpl/configurations.php:50
-#: tmpl/template.php:40
+msgid "Settings Workspace"
+msgstr ""
+
+#: tmpl/configurations.php:51
+#: tmpl/template.php:48
 msgid "Configurations"
 msgstr ""
 
-#: tmpl/configurations.php:52
+#: tmpl/configurations.php:53
 msgid "Tune optimization behavior across files, cache, media, CDN, and advanced delivery settings."
 msgstr ""
 
-#: tmpl/configurations.php:58
+#: tmpl/configurations.php:59
 msgid "Configuration summary"
 msgstr ""
 
-#: tmpl/configurations.php:60
+#: tmpl/configurations.php:61
 msgid "Sections"
 msgstr ""
 
-#: tmpl/configurations.php:61
+#: tmpl/configurations.php:62
 msgid "10 groups"
 msgstr ""
 
-#: tmpl/configurations.php:64
+#: tmpl/configurations.php:65
 msgid "Scope"
 msgstr ""
 
-#: tmpl/configurations.php:65
+#: tmpl/configurations.php:66
 msgid "Site wide"
 msgstr ""
 
-#: tmpl/configurations.php:68
+#: tmpl/configurations.php:69
 msgid "Saving"
 msgstr ""
 
-#: tmpl/configurations.php:69
+#: tmpl/configurations.php:70
 msgid "Manual"
 msgstr ""
 
-#: tmpl/configurations.php:79
+#: tmpl/configurations.php:80
 msgid "Setting Sections"
 msgstr ""
 
-#: tmpl/configurations.php:80
+#: tmpl/configurations.php:81
 msgid "Move between configuration groups."
 msgstr ""
 
-#: tmpl/configurations.php:88
+#: tmpl/configurations.php:89
 msgid "Download ID, Exclude menus, Combine files"
 msgstr ""
 
-#: tmpl/configurations.php:98
+#: tmpl/configurations.php:99
 msgid "Optimize Files"
 msgstr ""
 
-#: tmpl/configurations.php:108
+#: tmpl/configurations.php:109
 msgid "CSS"
 msgstr ""
 
-#: tmpl/configurations.php:109
+#: tmpl/configurations.php:110
 msgid "Exclude CSS, Google fonts, Optimize CSS delivery, Reduce unused CSS"
 msgstr ""
 
-#: tmpl/configurations.php:119
+#: tmpl/configurations.php:120
 msgid "JavaScript"
 msgstr ""
 
-#: tmpl/configurations.php:120
+#: tmpl/configurations.php:121
 msgid "Optimize JS, Exclude JS, Don't move to bottom, Remove JS"
 msgstr ""
 
-#: tmpl/configurations.php:131
+#: tmpl/configurations.php:132
 msgid "Mobile caching, Cache lifetime, Exclude urls"
 msgstr ""
 
-#: tmpl/configurations.php:141
+#: tmpl/configurations.php:142
 msgid "Media"
 msgstr ""
 
-#: tmpl/configurations.php:142
-msgid "Lazy-load, Add image attributes, Sprite generator"
-msgstr ""
-
-#: tmpl/configurations.php:152
-msgid "Preloads"
+#: tmpl/configurations.php:143
+msgid "Lazy-load, Load AVIF/WEBP, Load responsive images"
 msgstr ""
 
 #: tmpl/configurations.php:153
+msgid "Preloads"
+msgstr ""
+
+#: tmpl/configurations.php:154
 msgid "Http/2 preload, Optimize fonts"
 msgstr ""
 
-#: tmpl/configurations.php:164
+#: tmpl/configurations.php:165
 msgid "Preconnect domains, Select file types, 3 Domains"
 msgstr ""
 
-#: tmpl/configurations.php:174
-#: tmpl/help.php:54
-#: tmpl/main.php:307
-#: tmpl/optimizeimages.php:70
+#: tmpl/configurations.php:175
+#: tmpl/help.php:57
+#: tmpl/main.php:374
+#: tmpl/optimizeimages.php:101
 #: tmpl/template.php:32
 msgid "Optimize Images"
 msgstr ""
 
-#: tmpl/configurations.php:175
+#: tmpl/configurations.php:176
 msgid "Webp generation, Optimize by page, Optimize by folders"
 msgstr ""
 
 #: tmpl/configurations.php:186
+#: tmpl/template.php:40
+msgid "Page Experience"
+msgstr ""
+
+#: tmpl/configurations.php:187
+msgid "Real user monitoring, Regression alerts"
+msgstr ""
+
+#: tmpl/configurations.php:198
 msgid "Misc"
 msgstr ""
 
-#: tmpl/configurations.php:186
+#: tmpl/configurations.php:198
 msgid "ellaneous"
 msgstr ""
 
-#: tmpl/configurations.php:188
+#: tmpl/configurations.php:200
 msgid "Reduce DOM, Mode Switcher"
 msgstr ""
 
@@ -1782,56 +2319,60 @@ msgstr ""
 msgid "No scripts found"
 msgstr ""
 
-#: tmpl/help.php:30
+#: tmpl/help.php:33
 msgid "This plugin speeds up your website by performing a number of front end optimizations to your website automatically. These optimizations reduce both your webpage size and the number of http requests required to download your webpages and results in reduced server load, lower bandwidth requirements, and faster page loading times."
 msgstr ""
 
-#: tmpl/help.php:45
+#: tmpl/help.php:48
 msgid "Major Features"
 msgstr ""
 
-#: tmpl/help.php:48
+#: tmpl/help.php:51
 msgid "Optimize CSS/JS/HTML"
 msgstr ""
 
-#: tmpl/help.php:49
+#: tmpl/help.php:52
 msgid "Lazy-Load"
 msgstr ""
 
-#: tmpl/help.php:51
+#: tmpl/help.php:54
 msgid "CDN Support"
 msgstr ""
 
-#: tmpl/help.php:53
+#: tmpl/help.php:56
 msgid "Htaccess Optimization"
 msgstr ""
 
-#: tmpl/help.php:69
+#: tmpl/help.php:72
 msgid "How To Use"
 msgstr ""
 
-#: tmpl/help.php:119
+#: tmpl/help.php:122
 msgid "Support"
 msgstr ""
 
-#: tmpl/help.php:120
+#: tmpl/help.php:123
 #, php-format
 msgid "First check out the <a href=\"%1$s\" target=\"_blank\">documentation</a>, particularly the <a href=\"%2$s\" target=\"_blank\">Getting Started</a> and <a href=\"%3$s\" target=\"_blank\">How to optimize your site</a> pages on the plugin's website to learn how to use and configure the plugin."
 msgstr ""
 
-#: tmpl/help.php:126
+#: tmpl/help.php:129
 #, php-format
 msgid "Read <a href=\"%s\" target=\"_blank\">Here</a> for some troubleshooting guides to resolve some common issues users generally encounter with using the plugin."
 msgstr ""
 
-#: tmpl/help.php:132
+#: tmpl/help.php:135
 #, php-format
 msgid "You'll need a subscription to submit tickets to get premium support in configuring the plugin to resolve conflicts so <a href=\"%1$s\" target=\"_blank\">subscribe</a> to <em>JCH Optimize Pro for WordPress</em> and access your account to submit a ticket. Otherwise you can use the <a href=\"%2$s\" target=\"_blank\" >WordPress support system</a> to submit support requests."
 msgstr ""
 
-#: tmpl/help.php:142
+#: tmpl/help.php:145
 #, php-format
 msgid "If you use this plugin please consider posting a review on the plugin's <a href=\"%s\" target=\"_blank\" >WordPress page</a>. If you're having problems, please submit for support and give us a chance to resolve your issues before reviewing. Thanks."
+msgstr ""
+
+#: tmpl/logs.php:18
+msgid "The Logs tab needs JavaScript."
 msgstr ""
 
 #: tmpl/main.php:34
@@ -1846,167 +2387,188 @@ msgstr ""
 msgid "Tune file delivery, media loading, caching, and maintenance tasks from one focused workspace."
 msgstr ""
 
-#: tmpl/main.php:45
-msgid "File optimization"
+#: tmpl/main.php:47
+msgid "Switch off for Development mode: your pages are served without optimization, and your settings are kept."
 msgstr ""
 
-#: tmpl/main.php:52
-msgid "Enabled"
+#: tmpl/main.php:48
+msgid "Optimization"
 msgstr ""
 
 #: tmpl/main.php:69
-msgid "Choose how aggressively JCH Optimize combines and streamlines front-end files."
+msgid "AI-Assisted Optimization"
+msgstr ""
+
+#: tmpl/main.php:70
+msgid "Let the AI planner run the optimization guide for you, stage by stage, with automatic regression checks."
+msgstr ""
+
+#: tmpl/main.php:81
+msgid "Let AI find the best settings for your site: it tries optimizations one step at a time and checks that your pages still look right. Available in JCH Optimize Pro."
+msgstr ""
+
+#: tmpl/main.php:87
+msgid "Start optimization run"
 msgstr ""
 
 #: tmpl/main.php:91
-msgid "Image/CDN Features"
+#: tmpl/pagecache_filters.php:46
+msgid "Pro"
 msgstr ""
 
-#: tmpl/main.php:93
-msgid "Control image optimization, responsive delivery, lazy loading, and CDN-related features."
+#: tmpl/main.php:105
+msgid "Choose how aggressively JCH Optimize combines and streamlines front-end files."
 msgstr ""
 
 #: tmpl/main.php:115
-msgid "CSS Features"
+msgid "Switch off to leave CSS and JavaScript files as your site makes them. The levels below take effect while it is on."
 msgstr ""
 
 #: tmpl/main.php:116
+msgid "File Optimization"
+msgstr ""
+
+#: tmpl/main.php:144
+msgid "Image/CDN Features"
+msgstr ""
+
+#: tmpl/main.php:146
+msgid "Control image optimization, responsive delivery, lazy loading, and CDN-related features."
+msgstr ""
+
+#: tmpl/main.php:168
+msgid "CSS Features"
+msgstr ""
+
+#: tmpl/main.php:169
 msgid "Refine CSS delivery options that influence render speed and page stability."
 msgstr ""
 
-#: tmpl/main.php:137
+#: tmpl/main.php:190
 msgid "Advanced Features"
 msgstr ""
 
-#: tmpl/main.php:138
+#: tmpl/main.php:191
 msgid "Access expert-level switches for deeper optimization and compatibility tuning."
 msgstr ""
 
-#: tmpl/main.php:160
+#: tmpl/main.php:213
 msgid "Notifications"
 msgstr ""
 
-#: tmpl/main.php:161
+#: tmpl/main.php:214
 msgid "Review setup issues and recommendations before changing optimization levels."
 msgstr ""
 
-#: tmpl/main.php:180
+#: tmpl/main.php:233
 msgid "Utility Tasks"
 msgstr ""
 
-#: tmpl/main.php:181
-msgid "Handle cache hygiene, browser caching, plugin ordering, and bulk settings."
+#: tmpl/main.php:234
+msgid "Handle cache hygiene, browser caching, and bulk settings."
 msgstr ""
 
-#: tmpl/main.php:213
+#: tmpl/main.php:257
+msgid "Deletes only the cached pages and files that have expired, and keeps the rest, so visitors still get cached pages. WordPress also does this on the schedule set in Delete expired cache on the General tab."
+msgstr ""
+
+#: tmpl/main.php:280
 msgid "Optimization Snapshot"
 msgstr ""
 
-#: tmpl/main.php:215
+#: tmpl/main.php:282
 msgid "Current cache, page cache, and image workflow status at a glance."
 msgstr ""
 
-#: tmpl/main.php:224
+#: tmpl/main.php:291
 msgid "Total cache size"
 msgstr ""
 
 #. translators: %s: number of cache files
-#: tmpl/main.php:231
+#: tmpl/main.php:298
 #, php-format
 msgid "%s files"
 msgstr ""
 
-#: tmpl/main.php:237
+#: tmpl/main.php:304
 msgid "Last cleared"
 msgstr ""
 
 #. translators: %s: relative time since cache was last cleared
-#: tmpl/main.php:243
+#: tmpl/main.php:310
 #, php-format
 msgid "%s ago"
 msgstr ""
 
-#: tmpl/main.php:248
+#: tmpl/main.php:315
 msgid "Not recorded"
 msgstr ""
 
-#: tmpl/main.php:252
+#: tmpl/main.php:319
 msgid "Updates after the next cache clean."
 msgstr ""
 
-#: tmpl/main.php:256
+#: tmpl/main.php:323
 msgid "Pages cached"
 msgstr ""
 
-#: tmpl/main.php:261
+#: tmpl/main.php:328
 msgid "Page cache records"
 msgstr ""
 
-#: tmpl/main.php:266
+#: tmpl/main.php:333
 msgid "Optimized Images"
 msgstr ""
 
 #. translators: 1: WEBP image count, 2: AVIF image count
-#: tmpl/main.php:274
+#: tmpl/main.php:341
 #, php-format
 msgid "%1$s WEBP / %2$s AVIF"
 msgstr ""
 
-#: tmpl/main.php:280
+#: tmpl/main.php:347
 #: tmpl/pagecache.php:44
 msgid "On"
 msgstr ""
 
-#: tmpl/main.php:284
+#: tmpl/main.php:351
 #: tmpl/pagecache.php:44
 msgid "Off"
 msgstr ""
 
-#: tmpl/main.php:296
+#: tmpl/main.php:363
 msgid "Recommended Next Steps"
 msgstr ""
 
-#: tmpl/main.php:297
+#: tmpl/main.php:364
 msgid "Quick links for the follow-up tasks that most often improve current results."
 msgstr ""
 
-#: tmpl/main.php:308
+#: tmpl/main.php:375
 msgid "Review media files"
 msgstr ""
 
-#: tmpl/main.php:313
+#: tmpl/main.php:380
 msgid "Review Page Cache"
 msgstr ""
 
-#: tmpl/main.php:314
+#: tmpl/main.php:381
 msgid "Check cached records"
 msgstr ""
 
-#: tmpl/main.php:319
+#: tmpl/main.php:386
 msgid "Tune Settings"
 msgstr ""
 
-#: tmpl/main.php:320
+#: tmpl/main.php:387
 msgid "Refine feature options"
 msgstr ""
 
-#: tmpl/main.php:394
-msgid "Upgrade to Pro"
+#: tmpl/main.php:398
+msgid "Copyright"
 msgstr ""
 
-#: tmpl/main.php:396
-msgid "Save 20% with coupon JCHGOPRO20."
-msgstr ""
-
-#: tmpl/main.php:403
-msgid "Need help with configuring for best results? Check out our optimizing services."
-msgstr ""
-
-#: tmpl/main.php:410
-msgid "Get Help!"
-msgstr ""
-
-#: tmpl/main.php:421
+#: tmpl/main.php:513
 msgid "Bulk Settings Operations"
 msgstr ""
 
@@ -2034,73 +2596,133 @@ msgstr ""
 msgid "Crawl image URLs"
 msgstr ""
 
-#: tmpl/optimizeimages.php:32
+#: tmpl/optimizeimages.php:36
 msgid "Crawler"
 msgstr ""
 
-#: tmpl/optimizeimages.php:51
+#: tmpl/optimizeimages.php:49
 msgid "Optimize by folders"
 msgstr ""
 
-#: tmpl/optimizeimages.php:52
-#: tmpl/optimizeimages.php:111
+#: tmpl/optimizeimages.php:54
+#: tmpl/optimizeimages.php:145
 msgid "Folders"
 msgstr ""
 
-#: tmpl/optimizeimages.php:69
-msgid "Media Optimization Workspace"
+#: tmpl/optimizeimages.php:65
+msgid "Restore selected images"
 msgstr ""
 
-#: tmpl/optimizeimages.php:72
-msgid "Browse local image folders or crawl site pages, then send discovered images to the optimization API."
+#: tmpl/optimizeimages.php:69
+msgid "Restores the original images, from their backups, of the images and subfolders checked in the file list. Images in subfolders of the checked folders are restored too if Recurse in subfolders is enabled. This also removes any WEBP or AVIF image created from a restored file."
 msgstr ""
 
 #: tmpl/optimizeimages.php:79
+msgid "Delete selected backups"
+msgstr ""
+
+#: tmpl/optimizeimages.php:83
+msgid "Permanently deletes the backups of the images and subfolders checked in the file list. Images in subfolders of the checked folders are included if Recurse in subfolders is enabled. The backups are the images' originals: once they are deleted, the images are optimized again from their optimized files, which loses a little more quality each time. There is no way to undo this."
+msgstr ""
+
+#: tmpl/optimizeimages.php:100
+msgid "Media Optimization Workspace"
+msgstr ""
+
+#: tmpl/optimizeimages.php:103
+msgid "Browse local image folders or crawl site pages, then send discovered images to the optimization API."
+msgstr ""
+
+#: tmpl/optimizeimages.php:110
 msgid "Optimization mode"
 msgstr ""
 
-#: tmpl/optimizeimages.php:80
+#: tmpl/optimizeimages.php:111
 msgid "Pro API enabled"
 msgstr ""
 
-#: tmpl/optimizeimages.php:80
+#: tmpl/optimizeimages.php:111
 msgid "Pro feature"
 msgstr ""
 
-#: tmpl/optimizeimages.php:90
+#: tmpl/optimizeimages.php:121
 msgid "Image Browser"
 msgstr ""
 
-#: tmpl/optimizeimages.php:91
-msgid "Browse local folders, review detected image files, and choose what should be sent to the optimization API."
+#: tmpl/optimizeimages.php:122
+msgid "Browse local folders, review detected image files, and choose what should be sent to the optimization API. Enter a width and height beside an image or subfolder to resize it. Every image in a subfolder takes the subfolder's dimensions."
 msgstr ""
 
-#: tmpl/optimizeimages.php:135
+#: tmpl/optimizeimages.php:172
 msgid "Optimize By Folders"
 msgstr ""
 
-#: tmpl/optimizeimages.php:136
+#: tmpl/optimizeimages.php:173
 msgid "Send selected local folders or files to the image optimization API."
 msgstr ""
 
-#: tmpl/optimizeimages.php:150
+#: tmpl/optimizeimages.php:191
 msgid "Optimize By URLs"
 msgstr ""
 
-#: tmpl/optimizeimages.php:151
+#: tmpl/optimizeimages.php:192
 msgid "Crawl site pages to discover image URLs to send to the API."
 msgstr ""
 
-#: tmpl/optimizeimages.php:167
+#: tmpl/optimizeimages.php:206
 msgid "Utility Settings"
 msgstr ""
 
-#: tmpl/optimizeimages.php:168
+#: tmpl/optimizeimages.php:207
 msgid "Open image API utilities and supporting maintenance actions."
 msgstr ""
 
-#: tmpl/optimizeimages.php:188
+#: tmpl/optimizeimages.php:227
 msgid "Optimizing Images"
+msgstr ""
+
+#: tmpl/optimizeimages_scheduled.php:30
+msgid "Images found on your pages, optimized automatically by WP-Cron."
+msgstr ""
+
+#: tmpl/optimizeimages_scheduled.php:35
+msgid "Scheduled optimization has not run yet. Choose a frequency under \"Optimize images automatically\" in the Optimize Images settings to start it."
+msgstr ""
+
+#. translators: %s: date and time in UTC
+#: tmpl/optimizeimages_scheduled.php:41
+#, php-format
+msgid "Paused for your plan's rate limits until %s UTC. The next scheduled run after that continues."
+msgstr ""
+
+#: tmpl/optimizeimages_scheduled.php:46
+msgid "Compare plans"
+msgstr ""
+
+#. translators: %s: message from the image optimization API
+#: tmpl/optimizeimages_scheduled.php:53
+#, php-format
+msgid "Stopped with this message from the API: %s"
+msgstr ""
+
+#: tmpl/optimizeimages_scheduled.php:58
+msgid "In progress; the next scheduled run continues where the last one stopped."
+msgstr ""
+
+#: tmpl/optimizeimages_scheduled.php:60
+msgid "Finished: every image found on the site's pages in the latest job has been processed. The next scheduled run starts a new job, which skips images already optimized."
+msgstr ""
+
+#. translators: 1: optimized count, 2: already optimized count, 3: failed count
+#: tmpl/optimizeimages_scheduled.php:64
+#, php-format
+msgid "In the latest job: %1$d optimized, %2$d already optimized, %3$d could not be optimized."
+msgstr ""
+
+#. translators: %s: date and time in UTC
+#: tmpl/optimizeimages_scheduled.php:71
+#, php-format
+msgid "Last run: %s UTC"
 msgstr ""
 
 #: tmpl/pagecache.php:23
@@ -2124,7 +2746,7 @@ msgid "Storage"
 msgstr ""
 
 #: tmpl/pagecache.php:42
-msgid "HTTP request"
+msgid "Static files"
 msgstr ""
 
 #: tmpl/pagecache.php:56
@@ -2169,10 +2791,6 @@ msgstr ""
 
 #: tmpl/pagecache_filters.php:42
 msgid "Recache"
-msgstr ""
-
-#: tmpl/pagecache_filters.php:46
-msgid "Pro"
 msgstr ""
 
 #: tmpl/pagecache_filters.php:54
@@ -2232,7 +2850,6 @@ msgid "Adapter"
 msgstr ""
 
 #: tmpl/pagecache_old.php:130
-#: tmpl/pagecache_table_header.php:37
 msgid "HTTP Request"
 msgstr ""
 
@@ -2245,10 +2862,26 @@ msgstr ""
 msgid "Select all items"
 msgstr ""
 
+#: tmpl/pagecache_table_header.php:37
+msgid "Static File"
+msgstr ""
+
+#: tmpl/pageexperience.php:20
+msgid "The Page Experience tab needs JavaScript."
+msgstr ""
+
+#: tmpl/pageexperience.php:24
+msgid "Page Experience shows how fast the site is for real visitors (Web Vitals, measured in their browsers) over time, compared with a baseline you choose, and notify you when it gets slower."
+msgstr ""
+
 #: tmpl/template.php:28
 msgid "Dashboard"
 msgstr ""
 
-#: tmpl/template.php:43
+#: tmpl/template.php:44
+msgid "Logs"
+msgstr ""
+
+#: tmpl/template.php:51
 msgid "Help"
 msgstr ""

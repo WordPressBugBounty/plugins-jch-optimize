@@ -13,8 +13,9 @@
 
 namespace JchOptimize\Core\Platform;
 
+use JchOptimize\Core\PageCache\ResponseHeader;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use stdClass;
+use JchOptimize\Core\UserAgent;
 
 use function defined;
 
@@ -35,18 +36,22 @@ interface UtilityInterface
      */
     public function isGuest(): bool;
 
+    /**
+     * @param array<string, string> $headers Values by name
+     */
     public function sendHeaders(array $headers): void;
 
     /**
-     * Returns array of response headers that are set or already sent
+     * Returns the response headers that are set or already sent
+     *
+     * @return list<ResponseHeader>
      */
     public function getHeaders(): array;
 
     /**
-     *
-     * @param string $userAgent
+     * The browser and operating system the user agent string names
      */
-    public function userAgent(string $userAgent): stdClass;
+    public function userAgent(string $userAgent): UserAgent;
 
     /**
      * Indicates if current client is mobile
@@ -66,29 +71,6 @@ interface UtilityInterface
     public function usesMobileClientHint(): bool;
 
     /**
-     * Indicates if page cache is enabled. If nativeCache is true then we're specifically checking the
-     * jchoptimize page cache
-     *
-     * @param SettingsRegistry $params
-     * @param bool $nativeCache
-     *
-     * @return bool
-     * @deprecated Use Cache::isPageCacheEnabled() instead
-     */
-    public function isPageCacheEnabled(SettingsRegistry $params, bool $nativeCache = false): bool;
-
-    /**
-     * Should return one of the following based on the current configuration
-     * filesystem, memcached, apcu, redis
-     *
-     * @param SettingsRegistry $params
-     *
-     * @return string
-     * @deprecated Use Cache::getCacheStorage() instead
-     */
-    public function getCacheStorage(SettingsRegistry $params): string;
-
-    /**
      * Should return the attribute used to store content values for popover that the version of Bootstrap
      * is using
      *
@@ -100,7 +82,7 @@ interface UtilityInterface
      * @param string $message
      * @param string $messageType
      */
-    public function publishAdminMessages(string $message, string $messageType);
+    public function publishAdminMessages(string $message, string $messageType): void;
 
     /**
      * Determines if the site is currently configured to compress the HTML using gzip

@@ -23,6 +23,8 @@ use function array_pop;
 use function array_slice;
 use function defined;
 use function implode;
+use function is_string;
+use function is_array;
 use function preg_match_all;
 use function preg_replace;
 use function preg_replace_callback;
@@ -35,10 +37,10 @@ class Parser
         throwExceptionOnPregError as baseThrowExceptionOnPregError;
     }
 
-    /** @var array         Array of regex of excludes in search */
+    /** @var list<string> Names of the elements whose contents aren't searched */
     protected array $excludes = array();
 
-    /** @var array          Array of ElementObjects containing criteria for elements to search for */
+    /** @var list<ElementObject> The elements to search for */
     protected array $aElementObjects = array();
 
     public function __construct()
@@ -99,6 +101,9 @@ class Parser
         $this->aElementObjects[] = $oElementObject;
     }
 
+    /**
+     * @param list<string> $excludes
+     */
     public function addExcludes(array $excludes): void
     {
         foreach ($excludes as $exclude) {
@@ -176,16 +181,25 @@ class Parser
     }
 
     //language=RegExp
-    protected function processNegCriteria($criteria): string
+    protected function processNegCriteria(mixed $criteria): string
     {
         return '(?!' . $this->processCriteria($criteria) . ')';
     }
 
-    protected function processCriteria(string|array $criteria): string
+    /**
+     * @param mixed $criteria An attribute criterion, or a list of ['pos' => criteria, 'neg' => criteria] whose
+     *                        criteria are either again
+     */
+    protected function processCriteria(mixed $criteria): string
     {
-        if (is_array($criteria)) {
+        if (!is_string($criteria)) {
             $criteriaRegex = [];
-            foreach ($criteria as $criterion) {
+
+            foreach (is_array($criteria) ? $criteria : [] as $criterion) {
+                if (!is_array($criterion)) {
+                    continue;
+                }
+
                 if (isset($criterion['pos'])) {
                     $criteriaRegex[] = $this->processPosCriteria($criterion['pos']);
                 }
@@ -205,37 +219,36 @@ class Parser
     }
 
     //language=RegExp
-    protected function processPosCriteria($criteria): string
+    protected function processPosCriteria(mixed $criteria): string
     {
         return '(?=' . $this->processCriteria($criteria) . ')';
     }
 
     /**
-     * @param   string  $sHtml
-     * @param   int     $flags
+     * @param int $flags PREG_PATTERN_ORDER or PREG_SET_ORDER
      *
-     * @return array
+     * @return array<array-key, array<array-key, string>> The matches of each group, or the groups of each match
      * @throws PregErrorException
      */
     public function findMatches(string $sHtml, int $flags = PREG_PATTERN_ORDER): array
     {
         $regex = $this->getHtmlSearchRegex();
-        preg_match_all('#' . $regex . '#siJ', $sHtml, $aMatches, $flags);
 
-        self::throwExceptionOnPregError();
+        if ($flags == PREG_SET_ORDER) {
+            preg_match_all('#' . $regex . '#siJ', $sHtml, $aMatches, PREG_SET_ORDER);
+            self::throwExceptionOnPregError();
 
-        //Last array will always be an empty string so let's remove that
-        if ($flags == PREG_PATTERN_ORDER) {
-            return array_map(function ($a) {
-                return array_slice($a, 0, -1);
-            }, $aMatches);
-        } elseif ($flags == PREG_SET_ORDER) {
+            //The last match is always an empty string, so it's removed
             array_pop($aMatches);
 
             return $aMatches;
-        } else {
-            return $aMatches;
         }
+
+        preg_match_all('#' . $regex . '#siJ', $sHtml, $aMatches);
+        self::throwExceptionOnPregError();
+
+        //Each group's last match is always an empty string, so it's removed
+        return array_map(static fn (array $groupMatches): array => array_slice($groupMatches, 0, -1), $aMatches);
     }
 
     /**
@@ -248,7 +261,7 @@ class Parser
 
         self::throwExceptionOnPregError();
 
-        return $result;
+        return $result ?? $html;
     }
 
     protected function translateAttributeCriterion(string $attrCriteriaString): string
@@ -349,6 +362,9 @@ class Parser
     }
 
     // in Parser
+    /**
+     * @param list<string> $names
+     */
     private static function htmlElementMatchForBuilder(array $names, bool $voidOrStartTagOnly): string
     {
         $nameRegex = '(?:' . implode('|', $names) . ')';
@@ -369,12 +385,12 @@ class Parser
         return $startTag . $content . $endTag;
     }
 
-    private function processNegContentCriteria(mixed $negContentCriteria): string
+    private function processNegContentCriteria(string $negContentCriteria): string
     {
         return '(?!' . $this->processContentCriteria($negContentCriteria) . ')';
     }
 
-    private function processPosContentCriteria(mixed $posContentCriteria): string
+    private function processPosContentCriteria(string $posContentCriteria): string
     {
         return '(?=' . $this->processContentCriteria($posContentCriteria) . ')';
     }

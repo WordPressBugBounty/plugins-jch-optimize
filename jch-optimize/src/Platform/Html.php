@@ -20,9 +20,11 @@ use _JchOptimizeVendor\V91\Psr\Http\Client\ClientInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use JchOptimize\Core\Exception;
+use JchOptimize\Core\Html\PageHtml;
 use JchOptimize\Core\Platform\HtmlInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\Uri;
 use JchOptimize\Core\Uri\UriComparator;
 use JchOptimize\Core\Uri\Utils;
@@ -46,7 +48,8 @@ class Html implements HtmlInterface, LoggerAwareInterface
     public function __construct(
         private ClientInterface $http,
         private ProfilerInterface $profiler,
-        private UtilityInterface $utility
+        private UtilityInterface $utility,
+        private SystemUriResolverInterface $systemUri
     ) {
     }
 
@@ -82,7 +85,10 @@ class Html implements HtmlInterface, LoggerAwareInterface
 
             return $body->getContents();
         } catch (\Exception $e) {
-            $this->logger?->error($url . ': ' . $e->getMessage());
+            $this->logger?->error('Couldn\'t fetch {url}: {error}', [
+                'url' => $url,
+                'error' => $e->getMessage(),
+            ]);
 
             JCH_DEBUG ? $this->profiler->mark('afterGetHtml)') : null;
 
@@ -109,15 +115,16 @@ class Html implements HtmlInterface, LoggerAwareInterface
         foreach ($aMenuUrls as $menuUrl) {
             try {
                 if ($bIncludeUrls) {
-                    $aHtmls[] = [
-                            'url'  => $menuUrl,
-                            'html' => $this->getHtml($menuUrl)
-                    ];
+                    $aHtmls[] = new PageHtml($menuUrl, $this->getHtml($menuUrl));
                 } else {
                     $aHtmls[] = $this->getHtml($menuUrl);
                 }
             } catch (Exception\ExceptionInterface $e) {
-                $this->logger?->error((string)$e);
+                $this->logger?->warning('Couldn\'t fetch the menu page {url}: {error}', [
+                    'url' => $menuUrl,
+                    'error' => $e->getMessage(),
+                    'exception' => $e,
+                ]);
             }
 
             if (microtime(true) > $iTimer + 10.0) {
@@ -161,7 +168,7 @@ class Html implements HtmlInterface, LoggerAwareInterface
                 continue;
             }
 
-            if (!UriComparator::isCrossOrigin(Utils::uriFor($cleanUrl))) {
+            if (!UriComparator::isCrossOrigin(Utils::uriFor($cleanUrl), $this->systemUri)) {
                 $aMenuUrls[] = $cleanUrl;
             }
         }

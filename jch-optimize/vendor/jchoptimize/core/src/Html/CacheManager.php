@@ -16,6 +16,7 @@ namespace JchOptimize\Core\Html;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface as LaminasCacheExceptionInterface;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\IterableInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
@@ -33,23 +34,25 @@ use JchOptimize\Core\Exception\ExceptionInterface;
 use JchOptimize\Core\Exception\PregErrorException;
 use JchOptimize\Core\Exception\RuntimeException;
 use JchOptimize\Core\FeatureHelpers\Fonts;
+use JchOptimize\Core\FeatureHelpers\ScriptsAfterFirstPaint;
 use JchOptimize\Core\FeatureHelpers\LazyLoadExtended;
 use JchOptimize\Core\FeatureHelpers\LCPImages;
 use JchOptimize\Core\FileInfo;
+use JchOptimize\Core\Fonts\FallbackFonts;
 use JchOptimize\Core\Html\CssLayout\CssLayoutPlanner;
 use JchOptimize\Core\Html\Elements\Link;
 use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\JsLayout\JsLayoutPlanner;
 use JchOptimize\Core\Html\OptimizeCssDelivery\OptimizeCssDeliveryCacheKeyPayload;
 use JchOptimize\Core\ImageAttributes;
-use JchOptimize\Core\PageCache\PageCache;
+use JchOptimize\Core\PageCache\CurrentPageResolver;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Build\EditionInterface;
-use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\SerializableTrait;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
+use JchOptimize\Core\TypeCast;
 
 use function array_key_last;
 use function array_keys;
@@ -60,7 +63,6 @@ use function in_array;
 use function is_array;
 use function json_encode;
 use function str_starts_with;
-use function ucfirst;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -76,8 +78,8 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         private Combiner $combiner,
         private FilesManager $filesManager,
         private CallbackCacheInterface $callbackCache,
+        /** @var StorageInterface<AdapterOptions>&TaggableInterface&IterableInterface<array-key, string> */
         private StorageInterface&TaggableInterface&IterableInterface $taggableCache,
-        private Http2Preload $http2Preload,
         private HtmlProcessor $processor,
         private ImageAttributes $imageAttributes,
         private ProfilerInterface $jProfiler,
@@ -116,9 +118,20 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
                 $this->handleJs($aJsLinksArray, $section);
             }
         }
+
+        if ($this->edition->isPro()) {
+            /** @see ScriptsAfterFirstPaint::process() */
+            $this->getContainer()->get(ScriptsAfterFirstPaint::class)->process($this->processor, $this->htmlManager);
+        }
     }
 
     /**
+     * @throws LaminasCacheExceptionInterface
+     * @throws PregErrorException
+     */
+    /**
+     * @param array<int, list<FileInfo>> $aCssLinksArray The files of each group to combine
+     *
      * @throws LaminasCacheExceptionInterface
      * @throws PregErrorException
      */
@@ -142,7 +155,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
 
         if ($optimizeDelivery) {
             foreach ($cssTimeLine as $item) {
-                if ($item->isSensitive) {
+                if ($item->isSensitive && $item->node !== null) {
                     $fileInfo = new FileInfo(clone $item->node);
                     $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css', false, $hit);
                     $this->updateOptimizeCssDelivery($cacheObj, $item->node, $hit, false);
@@ -154,16 +167,12 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
             }
         }
 
-        /**
-         * @var  int $cssLinksKey
-         * @var  FileInfo[] $cssInfosArray
-         */
         foreach ($aCssLinksArray as $cssLinksKey => $cssInfosArray) {
             $isLastKey = array_key_last($aCssLinksArray) == $cssLinksKey;
             $this->combiner->setIsLastKey($isLastKey);
 
             $cssCacheObj = $this->getCombinedFiles($cssInfosArray, $cssCacheId, 'css', $isLastKey, $hit);
-            $element = $this->getElementFromCacheId($cssCacheId, $cssInfosArray, $cssCacheObj);
+            $element = $this->getCssElementFromCacheId($cssCacheId, $cssInfosArray, $cssCacheObj);
             $combinedByGroup[$cssLinksKey] = $element;
             $cacheObjByGroup[$cssLinksKey] = $cssCacheObj;
 
@@ -194,7 +203,11 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
                 $this->handleCssFeatureHelpers($cssCacheObj);
             }
 
-            $this->handleHttp2Preloads($cssCacheObj);
+        }
+
+        if ($this->edition->isPro()) {
+            /** @see Fonts::addDeferredFontFaces() */
+            $this->getContainer()->get(Fonts::class)->addDeferredFontFaces($this->htmlManager);
         }
 
         // Reduced unused CSS bundle: build the appended file and the <link> element.
@@ -220,19 +233,19 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         !JCH_DEBUG ?: $this->jProfiler->stop('HandleCombineCss', true);
     }
 
+    /**
+     * @param array<int, list<FileInfo>> $aJsLinksArray The files of each group to combine
+     */
     private function handleJs(array $aJsLinksArray, string $section): void
     {
         $layoutPlan = $this->jsLayoutPlanner->plan($this->filesManager->jsTimeLine);
         $combinedByGroup = [];
-        /**
-         * @var int $aJsLinksKey
-         * @var FileInfo[] $jsInfosArray
-         */
+
         foreach ($aJsLinksArray as $aJsLinksKey => $jsInfosArray) {
             if (!empty($jsInfosArray)) {
                 //Optimize and cache javascript files
                 $jsCacheObj = $this->getCombinedFiles($jsInfosArray, $sJsCacheId, 'js');
-                $combinedByGroup[$aJsLinksKey] = $this->getElementFromCacheId(
+                $combinedByGroup[$aJsLinksKey] = $this->getJsElementFromCacheId(
                     $sJsCacheId,
                     $jsInfosArray,
                     $jsCacheObj
@@ -246,6 +259,10 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
     }
 
     /**
+     * @param list<FileInfo> $fileInfosArray
+     * @param-out non-empty-string $id The cache id of the combined file
+     * @param-out bool $hit Whether the combined file was already cached
+     *
      * @throws RuntimeException
      */
     public function getCombinedFiles(
@@ -257,25 +274,53 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
     ): CacheObject {
         $aArgs = [$fileInfosArray, $isLastKey];
 
+        if ($type == 'css') {
+            $aArgs[] = $this->getFontFallbacksSignature();
+        }
+
         /**
          * @see Combiner::getCssContents()
          * @see Combiner::getJsContents()
          */
-        $aFunction = [$this->combiner, 'get' . ucfirst($type) . 'Contents'];
+        $aFunction = $type == 'css' ? [$this->combiner, 'getCssContents'] : [$this->combiner, 'getJsContents'];
 
-        return $this->loadCache($aFunction, $aArgs, $id, $hit);
+        return $this->loadCacheObject($aFunction, $aArgs, $id, $hit);
+    }
+
+    /**
+     * @param array<int, mixed> $args
+     * @param-out non-empty-string $id
+     * @param-out bool $hit
+     *
+     * @throws RuntimeException
+     */
+    private function loadCacheObject(callable $function, array $args, ?string &$id, ?bool &$hit = null): CacheObject
+    {
+        $result = $this->loadCache($function, $args, $id, $hit);
+
+        if (!$result instanceof CacheObject) {
+            throw new RuntimeException('The cache returned something other than a cache object');
+        }
+
+        return $result;
     }
 
     /**
      * Create and cache aggregated file if it doesn't exist and also tag the cache with the current page url
      *
+     * @param array<int, mixed> $args
+     * @param-out non-empty-string $id
+     * @param-out bool $hit
+     *
      * @throws RuntimeException
      */
     private function loadCache(callable $function, array $args, ?string &$id, ?bool &$hit = null): mixed
     {
+        $id = $this->callbackCache->generateKey($function, $args);
+        $hit = false;
+
         try {
             $storage = $this->callbackCache->getStorage();
-            $id = $this->callbackCache->generateKey($function, $args);
             $hit = $storage->hasItem($id);
             $results = $this->callbackCache->call($function, $args);
             $this->tagStorage($id);
@@ -324,7 +369,8 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
             $this->hashString($cssCacheObj->getContents()),
             $this->hashString($cssCacheObj->getImports()),
             $this->hashString($cssCacheObj->getPotentialCriticalCssAtRules()),
-            $deps->getDomSignature(),
+            //Only what the stylesheet's selectors can tell apart, so pages built from one template share it
+            $deps->getDomSignature($cssCacheObj->getContents()),
             $this->getCriticalCssSettingsSignature(),
             $this->getAssetRewriteEnvironmentSignature(),
             $isLastKey ? [
@@ -370,7 +416,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
      */
     private function getAssetRewriteEnvironmentSignature(): array
     {
-        $currentUri = SystemUri::currentUri();
+        $currentUri = $this->getContainer()->get(SystemUriResolverInterface::class)->currentUri();
 
         return [
             'scheme' => $currentUri->getScheme(),
@@ -383,12 +429,17 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         return hash('sha256', $value);
     }
 
+    /**
+     * @param list<string> $ids
+     * @param list<FileInfo> $fileInfos
+     * @param-out non-empty-string $id
+     */
     public function getAppendedFiles(array $ids, array $fileInfos, ?string &$id, string $type = 'js'): CacheObject
     {
         $args = [$ids, $fileInfos, $type];
         $function = [$this->combiner, 'appendFiles'];
 
-        return $this->loadCache($function, $args, $id);
+        return $this->loadCacheObject($function, $args, $id);
     }
 
     /**
@@ -404,37 +455,65 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
                     $this,
                     'getCachedImgAttributes'
                 ], [$this->processor->images], $id);
-            } catch (ExceptionInterface) {
+            } catch (ExceptionInterface $e) {
+                $this->logger?->warning('Couldn\'t cache the image dimensions for {url}: {error}', [
+                    'url' => (string)$this->getContainer()->get(SystemUriResolverInterface::class)->currentUri(),
+                    'error' => $e->getMessage(),
+                    'exception' => $e,
+                ]);
+
                 return;
             }
 
-            if (!empty($aImgAttributes)) {
-                $this->htmlManager->setImgAttributes($aImgAttributes);
+            if (is_array($aImgAttributes) && !empty($aImgAttributes)) {
+                $this->htmlManager->setImgAttributes(TypeCast::toStringList($aImgAttributes));
             }
 
             !JCH_DEBUG ?: $this->jProfiler->stop('AddImgAttributes', true);
         }
     }
 
+    /**
+     * @param array<array-key, array<array-key, string>> $images
+     *
+     * @return list<string>
+     */
     public function getCachedImgAttributes(array $images): array
     {
         return $this->imageAttributes->getImageAttributes($images);
     }
 
+    /**
+     * @param list<FileInfo> $fileInfos
+     */
+    private function getCssElementFromCacheId(string $cacheId, array $fileInfos, CacheObject $cacheObj): Link
+    {
+        $link = $this->htmlManager->getNewCssLink((string)$this->htmlManager->buildUrl($cacheId, 'css', $cacheObj));
+        $this->copyAttributesOfUncombinedFile($link, $fileInfos);
+
+        return $this->htmlManager->addDataFileToElement($link, $fileInfos);
+    }
 
     /**
-     * @param FileInfo[] $fileInfos
+     * @param list<FileInfo> $fileInfos
      */
-    private function getElementFromCacheId(string $cacheId, array $fileInfos, CacheObject $cacheObj): Link|Script
+    private function getJsElementFromCacheId(string $cacheId, array $fileInfos, CacheObject $cacheObj): Script
     {
-        $type = $fileInfos[0]->getType();
-        $uri = $this->htmlManager->buildUrl($cacheId, $type, $cacheObj);
+        $script = $this->htmlManager->getNewJsLink((string)$this->htmlManager->buildUrl($cacheId, 'js', $cacheObj));
+        $this->copyAttributesOfUncombinedFile($script, $fileInfos);
 
-        /** @see HtmlManager::getNewCssLink() */
-        /** @see HtmlManager::getNewJsLink() */
-        $node = $this->htmlManager->{'getNew' . ucfirst($type) . 'Link'}($uri);
+        return $this->htmlManager->addDataFileToElement($script, $fileInfos);
+    }
 
-        if (!$this->params->isEnabled(Settings::COMBINE_FILES)) {
+    /**
+     * When files aren't combined, the element of the single file keeps the original's id, class, nonce and data
+     * attributes
+     *
+     * @param list<FileInfo> $fileInfos
+     */
+    private function copyAttributesOfUncombinedFile(HtmlElementInterface $node, array $fileInfos): void
+    {
+        if (!$this->params->isEnabled(Settings::COMBINE_FILES) && isset($fileInfos[0])) {
             $el = $fileInfos[0]->getElement();
 
             if ($el instanceof HtmlElementInterface) {
@@ -451,25 +530,12 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
                 }
             }
         }
-
-        return $this->htmlManager->addDataFileToElement($node, $fileInfos);
-    }
-
-    private function handleHttp2Preloads(CacheObject $cssCacheObj): void
-    {
-        foreach ($cssCacheObj->getHttp2Preloads() as $http2Preload) {
-            $src = $http2Preload['src'];
-            unset($http2Preload['src']);
-            $as = $http2Preload['as'];
-            unset($http2Preload['as']);
-            $this->http2Preload->add($src, $as, $http2Preload);
-        }
     }
 
     private function handleCssFeatureHelpers(CacheObject $cssCacheObj): void
     {
-        /** @see Fonts::generateCombinedFilesForFonts() */
-        $this->getContainer()->get(Fonts::class)->generateCombinedFilesForFonts($cssCacheObj);
+        /** @see Fonts::handleCssCacheObject() */
+        $this->getContainer()->get(Fonts::class)->handleCssCacheObject($cssCacheObj);
         /** @var LazyLoadExtended $lazyLoadExtended */
         $lazyLoadExtended = $this->getContainer()->get(LazyLoadExtended::class);
         $lazyLoadExtended->addCssBgImagesSelectors($cssCacheObj->getBgSelectors());
@@ -486,23 +552,49 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         $function = [$this->combiner, 'cacheContent'];
         $args = [$fileInfo, $isLastKey];
 
-        return $this->loadCache($function, $args, $id);
+        if ($fileInfo->getType() == 'css') {
+            $args[] = $this->getFontFallbacksSignature();
+        }
+
+        return $this->loadCacheObject($function, $args, $id);
     }
 
-    public function tagStorage($id, ?UriInterface $currentUrl = null): void
+    /**
+     * Goes into the cache keys of CSS, so CSS processed before a fallback font was added is processed again with
+     * it. The callbacks don't take it as an argument.
+     */
+    private function getFontFallbacksSignature(): string
+    {
+        if (
+            !$this->edition->isPro()
+            || !$this->params->isEnabled(Settings::OPTIMIZE_FONTS_ENABLE)
+            || !$this->params->isEnabled(Settings::FONT_FALLBACKS)
+        ) {
+            return '';
+        }
+
+        /** @see FallbackFonts::signature() */
+        return $this->getContainer()->get(FallbackFonts::class)->signature();
+    }
+
+    /**
+     * @param non-empty-string $id
+     */
+    public function tagStorage(string $id, ?UriInterface $currentUrl = null): void
     {
         //If item not already set for tagging, set it
         $this->taggableCache->addItem($id, 'tag');
-        $pageCache = $this->getContainer()->get(PageCache::class);
-
         if ($currentUrl === null) {
-            $currentUrl = $pageCache->getCurrentPage();
+            $currentUrl = $this->getContainer()->get(CurrentPageResolver::class)->resolve();
         }
 
         //Always attempt to store tags, item could be set on another page
-        $this->setStorageTags($id, $currentUrl);
+        $this->setStorageTags($id, (string)$currentUrl);
     }
 
+    /**
+     * @param non-empty-string $id
+     */
     private function setStorageTags(string $id, string $tag): void
     {
         $tags = $this->taggableCache->getTags($id);
@@ -537,7 +629,6 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         $cssCacheObj->setCriticalCssId($inputCssId);
 
         if ($cssPreviouslyCached) {
-            /** @var CacheObject $criticalCssObj */
             $criticalCssObj = $this->loadCriticalCssCache($inputCssId, $function, $args, $criticalCssAlreadyExisted);
 
             if ($criticalCssAlreadyExisted) {
@@ -577,6 +668,10 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
     }
 
     /**
+     * @param non-empty-string $id
+     * @param array<int, mixed> $args
+     * @param-out bool $hit
+     *
      * @throws RuntimeException
      */
     private function loadCriticalCssCache(
@@ -584,7 +679,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         callable $function,
         array $args,
         ?bool &$hit = null
-    ): mixed {
+    ): CacheObject {
         try {
             $storage = $this->callbackCache->getStorage();
             $hit = $storage->hasItem($id);
@@ -603,13 +698,21 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
                 $hit = false;
             }
 
-            return $function(...$args);
+            $cacheObj = $function(...$args);
         } catch (Exception | LaminasCacheExceptionInterface $e) {
             throw new RuntimeException('Error creating critical CSS cache: ' . $e->getMessage());
         }
+
+        if (!$cacheObj instanceof CacheObject) {
+            throw new RuntimeException('Creating the critical CSS returned something other than a cache object');
+        }
+
+        return $cacheObj;
     }
 
     /**
+     * @param non-empty-string $inputId
+     *
      * @throws RuntimeException
      */
     private function storeCriticalCssOutput(string $inputId, CacheObject $cacheObj): void
@@ -648,6 +751,9 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         }
     }
 
+    /**
+     * @return non-empty-string
+     */
     private function getCriticalCssOutputId(CacheObject $cacheObj): string
     {
         $payload = [
@@ -657,7 +763,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
             'dynamicCriticalCss' => $cacheObj->getDynamicCriticalCss(),
             'potentialCriticalCssAtRules' => $cacheObj->getPotentialCriticalCssAtRules(),
             'belowFoldFontsKeyFrame' => $cacheObj->getBelowFoldFontsKeyFrame(),
-            'http2Preloads' => $cacheObj->getHttp2Preloads(),
+            'fontPreloads' => $cacheObj->getFontPreloads(),
         ];
 
         return 'ocd_content_' . hash('sha256', json_encode($payload, JSON_UNESCAPED_SLASHES) ?: '');

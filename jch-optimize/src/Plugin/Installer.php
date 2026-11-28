@@ -22,23 +22,33 @@ use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
 use _JchOptimizeVendor\V91\Joomla\Filesystem\Folder;
 use Exception;
 use FilesystemIterator;
-use JchOptimize\Core\Admin\AdminHelper;
+use JchOptimize\Core\Activity\ActivityLog;
+use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Admin\AdminTasks;
 use JchOptimize\Core\Model\CacheMaintainer;
+use JchOptimize\Core\Settings\LegacySettingValues;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\WordPress\Model\ExpiredCache;
+use JchOptimize\WordPress\Model\PageExperience;
 use JchOptimize\WordPress\Model\ReCache;
+use JchOptimize\WordPress\Model\ScheduledImageOptimization;
 
+use function add_option;
 use function current_user_can;
 use function defined;
 use function delete_option;
 use function dirname;
 use function file_exists;
 use function file_get_contents;
-use function is_file;
+use function get_current_user_id;
+use function get_option;
+use function is_array;
 use function is_dir;
+use function is_file;
 use function json_decode;
 use function md5_file;
 use function rmdir;
+use function sprintf;
 use function touch;
 use function unlink;
 use function update_option;
@@ -53,12 +63,31 @@ class Installer implements ContainerAwareInterface
 {
     use ContainerAwareTrait;
 
+    /**
+     * @var string[]
+     */
+    private const IGNORED_QUERY_VALUES = [
+        'utm_source',
+        'utm_medium',
+        'utm_campaign',
+        'utm_term',
+        'utm_content',
+        'fbclid',
+        'gclid',
+        'msclkid',
+    ];
+
+    /** The version whose update was last recorded in the activity log. */
+    private const VERSION_OPTION = 'jch-optimize_recorded_version';
+
     private ?ReCache $recache = null;
+
+    private ?ScheduledImageOptimization $scheduledImages = null;
 
     public function __construct(
         private SettingsRegistry $params,
         private AdminTasks $tasks,
-        private AdminHelper $helper,
+        private OptimizedImages $optimizedImages,
         private CacheMaintainer $cacheMaintainer,
         Container $container
     ) {
@@ -66,6 +95,7 @@ class Installer implements ContainerAwareInterface
 
         if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
             $this->recache = $this->getContainer()->get(ReCache::class);
+            $this->scheduledImages = $this->getContainer()->get(ScheduledImageOptimization::class);
         }
     }
 
@@ -75,13 +105,59 @@ class Installer implements ContainerAwareInterface
      */
     public function activate(): void
     {
+        $this->setDefaultIgnoredQueryValues();
         $this->writeDirFile();
         $this->runPrivilegedTasks();
         @unlink(self::postUpdateFlagFile());
     }
 
     /**
-     * media/assets/jscss.php serves files to visitors with it, so it's written on any request.
+     * Ad and social tracking parameters that don't change the page, so Page Cache ignores them on new installs.
+     * They can't be the setting's default: a list emptied on the settings page is saved by leaving it out, which reads
+     * as the default, so users couldn't clear it, and it would reach existing sites. A site that has never saved
+     * settings has no option yet; reactivating the plugin on any other site keeps its list.
+     */
+    private function setDefaultIgnoredQueryValues(): void
+    {
+        if (get_option('jch-optimize_settings') !== false) {
+            return;
+        }
+
+        $settings = [Settings::PAGE_CACHE_IGNORE_QUERY_VALUES->value => self::IGNORED_QUERY_VALUES];
+
+        if (add_option('jch-optimize_settings', $settings)) {
+            $this->params->set(Settings::PAGE_CACHE_IGNORE_QUERY_VALUES, self::IGNORED_QUERY_VALUES);
+        }
+    }
+
+    /**
+     * Rewrites saved values whose format has changed (CDN scheme digits became names, the PHP delivery options became
+     * one), so the settings page selects what the site actually uses instead of falling back to the first option.
+     */
+    private function upgradeLegacySettingValues(): void
+    {
+        $settings = get_option('jch-optimize_settings');
+
+        if (!is_array($settings) || !LegacySettingValues::needsUpgrade($settings)) {
+            return;
+        }
+
+        $upgraded = LegacySettingValues::upgrade($settings);
+
+        if (update_option('jch-optimize_settings', $upgraded)) {
+            foreach ($upgraded as $key => $value) {
+                $setting = Settings::tryFrom((string)$key);
+
+                if ($setting !== null && $value !== ($settings[$key] ?? null)) {
+                    $this->params->set($setting, $value);
+                }
+            }
+        }
+    }
+
+    /**
+     * Nothing reads it any more: a missing dir.php is how the plugin notices that an update replaced its folder, so
+     * it's written on any request.
      */
     public function writeDirFile(): void
     {
@@ -99,8 +175,8 @@ PHPCODE;
 
     /**
      * An update replaces the plugin folder, so dir.php is missing on the next request. The tasks that rewrite the
-     * site's .htaccess file and the must-use plugin wait for an administrator who can activate plugins, instead of
-     * running on a visitor's request, where a failure isn't noticed.
+     * site's .htaccess file and remove the must-use plugin of earlier versions wait for an administrator who can
+     * activate plugins, instead of running on a visitor's request, where a failure isn't noticed.
      */
     public function schedulePostUpdateTasks(): void
     {
@@ -113,15 +189,8 @@ PHPCODE;
             return;
         }
 
-        $muPluginMissing = (new \JchOptimize\WordPress\Service\Edition())->isPro()
-            && !file_exists($this->getMUPluginDir() . '/jch-optimize-mode-switcher.php');
-
         // Remove the flag first so concurrent requests don't repeat the work.
-        if (is_file(self::postUpdateFlagFile())) {
-            if (!@unlink(self::postUpdateFlagFile())) {
-                return;
-            }
-        } elseif (!$muPluginMissing) {
+        if (!is_file(self::postUpdateFlagFile()) || !@unlink(self::postUpdateFlagFile())) {
             return;
         }
 
@@ -130,47 +199,57 @@ PHPCODE;
 
     private function runPrivilegedTasks(): void
     {
+        $this->upgradeLegacySettingValues();
         $this->tasks->leverageBrowserCaching();
 
-        $this->installMUPlugin();
+        $this->deleteMUPlugin();
+        $this->ensureSchema();
         $this->rescheduleRecacheCron();
+    }
+
+    /**
+     * Creates or updates the Pro edition's tables (page experience monitoring and the activity log).
+     * Activation does not run when the plugin is updated, so this also runs on admin requests.
+     */
+    public function ensureSchema(): void
+    {
+        $pageExperience = $this->pageExperience();
+
+        if ($pageExperience === null) {
+            return;
+        }
+
+        $pageExperience->ensureSchema();
+        $this->recordVersionChange();
+    }
+
+    /**
+     * Records plugin updates in the activity log, which changes in page experience are related to.
+     */
+    private function recordVersionChange(): void
+    {
+        $version = (new \JchOptimize\WordPress\Service\Version())->getRelease();
+        $previous = (string)get_option(self::VERSION_OPTION, '');
+
+        if ($previous === $version) {
+            return;
+        }
+
+        if ($previous !== '' && $this->getContainer()->has(ActivityLog::class)) {
+            $this->getContainer()->get(ActivityLog::class)->record(
+                ActivityLog::VERSION_CHANGED,
+                sprintf('JCH Optimize updated from %s to %s', $previous, $version),
+                ['from' => $previous, 'to' => $version],
+                get_current_user_id() ?: null
+            );
+        }
+
+        update_option(self::VERSION_OPTION, $version);
     }
 
     private static function postUpdateFlagFile(): string
     {
         return JCH_PLUGIN_DIR . 'post_update_pending';
-    }
-
-    public function installMUPlugin(): void
-    {
-        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
-            // Copy the mu-plugins in the correct folder
-
-            $mu_folder = $this->getMUPluginDir();
-
-            if (!is_dir($mu_folder)) {
-                Folder::create($mu_folder);
-            }
-
-            $src = JCH_PLUGIN_DIR . 'mu-plugins/jch-optimize-mode-switcher.php';
-            $target = $mu_folder . '/jch-optimize-mode-switcher.php';
-
-            $header = <<<PHP
-<?php
-
-/**
- * Plugin Name: JCH Optimize Mode Switcher
- * Plugin URI: https://www.jch-optimize.net/
- * Description: Boost your WordPress site's performance with JCH Optimize as measured on PageSpeed
- * Version: {VERSION}
- * Author: Samuel Marshall
- * License: GNU/GPLv3
- */
-PHP;
-
-            $buffer = str_replace(['<?php', '{VERSION}'], [$header, (new \JchOptimize\WordPress\Service\Version())->getRelease()], file_get_contents($src));
-            File::write($target, $buffer);
-        }
     }
 
     private function getMUPluginDir(): string
@@ -191,6 +270,13 @@ PHP;
         $this->tasks->cleanHtaccess();
         $this->deleteMUPlugin();
         $this->clearRecacheCron();
+
+        try {
+            $this->pageExperience()?->dropSchema();
+            delete_option(self::VERSION_OPTION);
+        } catch (Exception $e) {
+        }
+
         $this->deleteFolders();
     }
 
@@ -217,19 +303,21 @@ PHP;
         }
     }
 
+    /**
+     * The Mode Switcher was a must-use plugin until 2026-11, when it became part of the plugin (ModeSwitcherMenu):
+     * the one an earlier version installed is removed, whichever edition this is now.
+     */
     public function deleteMUPlugin(): void
     {
-        if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
-            $mu_folder = $this->getMUPluginDir();
+        $installed = $this->getMUPluginDir() . '/jch-optimize-mode-switcher.php';
 
-            if (defined('WPMU_PLUGIN_DIR') && WPMU_PLUGIN_DIR) {
-                $mu_folder = WPMU_PLUGIN_DIR;
-            }
+        if (!is_file($installed)) {
+            return;
+        }
 
-            try {
-                File::delete($mu_folder . '/jch-optimize-mode-switcher.php');
-            } catch (Exception $e) {
-            }
+        try {
+            File::delete($installed);
+        } catch (Exception $e) {
         }
     }
 
@@ -339,49 +427,46 @@ PHP;
         }
     }
 
-    public function updateMUPlugins(): void
+    /**
+     * Turns the list of optimized images of earlier versions (.jch/jch-api2.txt) into the image records
+     * (.jch/jch.json), once; does nothing when there is no list.
+     */
+    public function migrateImageRecords(): void
     {
-        $mu_folder = $this->getMUPluginDir();
-
-        $installedMU = $mu_folder . '/jch-optimize-mode-switcher.php';
-
-
-        if (
-            file_exists($installedMU)
-            && md5_file(
-                JCH_PLUGIN_DIR . 'mu-plugins/jch-optimize-mode-switcher.php'
-            ) !== md5_file($installedMU)
-        ) {
-            $this->installMUPlugin();
-        }
-    }
-
-    public function fixMetaFileSecurity(): void
-    {
-        $metaFile = $this->helper->getMetaFile();
-        $metaFileDir = dirname($metaFile);
-
-        if (
-            file_exists($metaFile)
-            && (!file_exists($metaFileDir . '/index.html')
-                || !file_exists($metaFileDir . '/.htaccess'))
-        ) {
-            $optimizedFiles = $this->helper->getOptimizedFiles();
-            File::delete($metaFile);
-
-            foreach ($optimizedFiles as $files) {
-                $this->helper->markOptimized($files);
-            }
-        }
+        $this->optimizedImages->migrate();
     }
 
     private function rescheduleRecacheCron(): void
     {
+        $this->expiredCache()->reSchedule();
         $this->recache?->reSchedule();
+        $this->scheduledImages?->reSchedule();
+        $this->pageExperience()?->reSchedule();
     }
 
     private function clearRecacheCron(): void
     {
+        $this->expiredCache()->clearSchedule();
         $this->recache?->clearSchedule();
+        $this->scheduledImages?->clearSchedule();
+        $this->pageExperience()?->clearSchedule();
+    }
+
+    /**
+     * Resolved when needed, so ordinary page requests don't build the cache cleaner
+     */
+    private function expiredCache(): ExpiredCache
+    {
+        return $this->getContainer()->get(ExpiredCache::class);
+    }
+
+    /**
+     * Resolved when needed, so ordinary page requests don't build the page experience services.
+     */
+    private function pageExperience(): ?PageExperience
+    {
+        return $this->getContainer()->has(PageExperience::class)
+            ? $this->getContainer()->get(PageExperience::class)
+            : null;
     }
 }

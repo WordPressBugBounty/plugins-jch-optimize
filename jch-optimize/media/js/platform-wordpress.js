@@ -54,10 +54,8 @@ let jchPlatform = (function () {
                         const activeToggle = current_setting.querySelector(".dashicon-toggle div.fa");
                         activeToggle.className = "fs-6 fa fa-toggle-on"
 
-                        const combineFilesEnableInput = document.querySelector('.jch-dash-icons-switcher input');
-                        combineFilesEnableInput.checked = true;
-                        const combineFilesEnableLabel = document.querySelector('.jch-dash-icons-switcher label');
-                        combineFilesEnableLabel.textContent = 'Enabled';
+                        // Applying a level turns file optimization on: its switch follows
+                        setCombineFilesEnable(true);
                     }
 
                 })
@@ -104,21 +102,7 @@ let jchPlatform = (function () {
 
 
                     if (setting === 'integrated_page_cache_enable') {
-                        let mode_switcher_indicator = document.getElementById("mode-switcher-indicator");
-                        if (mode_switcher_indicator !== null) {
-                            mode_switcher_indicator.classList.remove(
-                                "production",
-                                "development",
-                                "page-cache-only",
-                                "page-cache-disabled"
-                            );
-                            mode_switcher_indicator.classList.add(data.status_class);
-                        }
-
-                        let page_cache_status = document.getElementById("page-cache-status");
-                        if (page_cache_status !== null) {
-                            page_cache_status.innerHTML = data.page_cache_status;
-                        }
+                        updateModeSwitcher(data);
                     }
 
                     const pendingImage = li.querySelector('img.jch-pending-image');
@@ -128,8 +112,19 @@ let jchPlatform = (function () {
                 .catch(err => console.error(err));
         };
 
-        const toggleCombineFilesEnable = function (nonce) {
+        const setCombineFilesEnable = function (enabled) {
             const checkboxParentDiv = document.getElementById('combine-files-enable');
+
+            if (checkboxParentDiv === null) {
+                return;
+            }
+
+            checkboxParentDiv.querySelector('input.form-check-input').checked = enabled;
+            checkboxParentDiv.querySelector('label.form-check-label').textContent = enabled ? 'Enabled' : 'Disabled';
+        }
+
+        // The Optimize Files panel's File Optimization switch: with it off no level is in effect
+        const toggleCombineFilesEnable = function (nonce) {
             const autoSettings = document.querySelectorAll("li.dashicon-wrapper.auto-setting");
 
             for (const autoSetting of autoSettings) {
@@ -138,27 +133,107 @@ let jchPlatform = (function () {
                 autoSetting.classList.remove('enabled');
                 autoSetting.classList.add('disabled');
 
-                autoSettingToggle.classList.remove('fa-toggle-on');
-                autoSettingToggle.classList.add('fa-toggle-off');
+                if (autoSettingToggle !== null) {
+                    autoSettingToggle.classList.remove('fa-toggle-on');
+                    autoSettingToggle.classList.add('fa-toggle-off');
+                }
             }
 
             postData(configure_url + '&task=togglesetting&setting=combine_files_enable&_ajax_nonce=' + nonce)
                 .then(data => {
-                    if (data.auto !== false) {
+                    if (data.auto) {
                         const enabled_auto_setting = document.getElementById(data.auto);
-                        enabled_auto_setting.classList.remove("disabled");
-                        enabled_auto_setting.classList.add("enabled");
 
-                        const toggle = enabled_auto_setting.querySelector('.dashicon-toggle div.fa');
-                        toggle.classList.remove('fa-toggle-off');
-                        toggle.classList.add('fa-toggle-on');
+                        if (enabled_auto_setting !== null) {
+                            enabled_auto_setting.classList.remove("disabled");
+                            enabled_auto_setting.classList.add("enabled");
+
+                            const toggle = enabled_auto_setting.querySelector('.dashicon-toggle div.fa');
+                            toggle.classList.remove('fa-toggle-off');
+                            toggle.classList.add('fa-toggle-on');
+                        }
                     }
 
-                    const input = checkboxParentDiv.querySelector('input.form-check-input');
-                    input.checked = data.class === 'enabled';
-                    const label = checkboxParentDiv.querySelector('label.form-check-label');
-                    label.textContent = data.class === 'enabled' ? 'Enabled' : 'Disabled';
+                    setCombineFilesEnable(data.class === 'enabled');
                 })
+                .catch(err => console.error(err));
+        }
+
+        // The admin bar's Mode Switcher, when it is shown, follows the dashboard's switches: its icon's color, and
+        // its Page Cache item
+        const updateModeSwitcher = function (data) {
+            const icon = document.querySelector('#wp-admin-bar-jch-optimize-parent .ab-icon');
+
+            if (icon !== null && data.status) {
+                icon.classList.remove('production', 'development', 'page-cache-only', 'page-cache-disabled');
+                icon.classList.add(data.status);
+            }
+
+            const pageCache = document.querySelector('#wp-admin-bar-jch-optimize-page-cache-switch .ab-item i');
+
+            if (pageCache !== null && data.pageCacheStatus) {
+                pageCache.textContent = data.pageCacheStatus;
+            }
+        }
+
+        // The dashboard's Page Cache icon, which goes off and on with the mode while Integrate mode switcher is on
+        const updatePageCacheIcon = function (data) {
+            const li = document.getElementById('page-cache');
+
+            if (li === null || !data.pageCache) {
+                return;
+            }
+
+            li.classList.remove('enabled', 'disabled');
+            li.classList.add(data.pageCache);
+
+            const toggle = li.querySelector('.dashicon-toggle div.fa');
+
+            if (toggle !== null) {
+                toggle.classList.remove('fa-toggle-on', 'fa-toggle-off');
+                toggle.classList.add(data.pageCache === 'enabled' ? 'fa-toggle-on' : 'fa-toggle-off');
+            }
+        }
+
+        // The dashboard's Optimization switch: Production mode when on, Development mode when off
+        const toggleOptimizeEnable = function (nonce) {
+            const checkboxParentDiv = document.getElementById('optimize-enable');
+            const input = checkboxParentDiv.querySelector('input.form-check-input');
+            const label = checkboxParentDiv.querySelector('label.form-check-label');
+
+            input.disabled = true;
+
+            postData(configure_url + '&task=togglesetting&setting=optimize_enable&_ajax_nonce=' + nonce)
+                .then(data => {
+                    const enabled = data.class === 'enabled';
+
+                    input.checked = enabled;
+                    label.textContent = enabled ? 'Enabled' : 'Disabled';
+
+                    updateModeSwitcher(data);
+                    updatePageCacheIcon(data);
+
+                    const mode = document.querySelector('#wp-admin-bar-jch-optimize-mode-switcher .ab-item');
+
+                    if (mode !== null) {
+                        const name = mode.querySelector('i');
+
+                        if (name !== null) {
+                            name.textContent = data.mode;
+                        }
+
+                        if (mode.href) {
+                            mode.href = mode.href.replace(
+                                /jch_optimize_mode_switcher_task=set_(production|development)/,
+                                'jch_optimize_mode_switcher_task=set_' + (enabled ? 'development' : 'production')
+                            );
+                        }
+                    }
+                })
+                .catch(err => console.error(err))
+                .finally(() => {
+                    input.disabled = false;
+                });
         }
     
     const submitForm = function () {
@@ -195,6 +270,20 @@ let jchPlatform = (function () {
         })
     }
     
+    // After an optimization run changes the site's settings, the run panel (core's optimization-run.js) draws the
+    // dashboard's switches, icons and snapshot again from a fresh copy of the page. What the page's load set up
+    // inside them is set up again here: the icons' popovers, and the cache size, which the Clean Cache icon's own
+    // script asks for on load.
+    document.addEventListener('jch-optimize:dashboard-refreshed', (event) => {
+        const elements = (event.detail && event.detail.elements) || [];
+
+        if (typeof window.jchInitPopovers === 'function') {
+            elements.forEach((element) => window.jchInitPopovers(element));
+        }
+
+        getCacheInfo();
+    });
+
     return {
         //properties
         jch_ajax_url_optimizeimages: jch_ajax_url_optimizeimages,
@@ -205,7 +294,8 @@ let jchPlatform = (function () {
         toggleSetting: toggleSetting,
         submitForm: submitForm,
         getCacheInfo: getCacheInfo,
-        toggleCombineFilesEnable:toggleCombineFilesEnable
+        toggleOptimizeEnable: toggleOptimizeEnable,
+        toggleCombineFilesEnable: toggleCombineFilesEnable
     }
     
 })()

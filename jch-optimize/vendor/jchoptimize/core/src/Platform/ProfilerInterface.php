@@ -19,11 +19,14 @@ defined('_JCH_EXEC') or die('Restricted access');
 
 interface ProfilerInterface
 {
-    public function mark($text);
+    /**
+     * @return string|null What the platform's profiler gives back for the mark, if anything
+     */
+    public function mark(string $text): ?string;
 
-    public function attachProfiler(&$html, $isAmpPage = false);
+    public function attachProfiler(string &$html, bool $isAmpPage = false): void;
 
-    public function start($text, $mark = false);
+    public function start(string $text, bool $mark = false): void;
 
-    public function stop($text, $mark = false);
+    public function stop(string $text, bool $mark = false): void;
 }

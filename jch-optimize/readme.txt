@@ -1,82 +1,174 @@
 === JCH Optimize ===
 
 Contributors: codealfa
-Tags: performance, pagespeed, cache, optimize, seo
-Tested up to: 7.1
-Stable tag: 6.1.1
+Tags: pagespeed, performance, cache, core web vitals, minify
+Tested up to: 7.1.5
+Stable tag: 7.0.0
 License: GPLv3 or later
 Requires at least: 6.7.0
-Requires PHP: 8.1
+Requires PHP: 8.2
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
-This plugin automatically performs several front end optimizations to your site to boost performance and increase PageSpeed scores.
+Faster pages, better PageSpeed scores, Core Web Vitals that pass. Page cache, critical CSS, combine & minify, lazy load. No code needed.
 
 == Description ==
-JCH Optimize improves the performance of your website by performing several optimizations to the HTML page aimed at improving the Web Vitals measured by PageSpeed Insights, such as First Contentful Paint (FCP), Largest Contentful Paint (LCP), Speed Index (SI), Cumulative Layout Shift (CLS), Time to Interactive (TTI), and Total Blocking Time (TBT). These metrics attempt to quantify the quality of the user experience. JCH Optimize can improve these metrics to provide a better experience for your users and improve your PageSpeed scores.
 
-= Optimizations Performed By JCH Optimize =
+**Make your WordPress site load faster, score higher on PageSpeed Insights, and pass Core Web Vitals, without editing a line of code.**
 
-JCH Optimize optimizes your pages by automatically performing some recommended strategies offered by PageSpeed, which include:
+JCH Optimize optimizes each page as WordPress serves it. It combines and minifies your CSS and JavaScript, inlines the critical CSS so the page paints right away, lazy loads offscreen images, caches whole pages, and more. It targets the metrics Google measures: **Largest Contentful Paint (LCP)**, **Cumulative Layout Shift (CLS)**, **Interaction to Next Paint (INP)**, **First Contentful Paint (FCP)**, **Total Blocking Time (TBT)** and **Time to First Byte (TTFB)**.
 
-- **Minify CSS and JavaScript files and the HTML.** Unnecessary whitespaces and other characters are removed to reduce network payload sizes and script parse times.
-- **Eliminate Render-Blocking Resources.** Inline critical JavaScript and CSS and defer all non-critical resources to prevent resources from blocking the first paint of your page.
-- **Defer offscreen images.** Offscreen and hidden images are lazy-loaded after all critical resources have finished loading to lower Time To Interactive (TTI).
-- **Add Width and Height attributes to images.** Set an explicit width and height on image elements to reduce layout shifts and improve CLS.
-- **Enable text compression.** Boilerplate codes are placed in the .htaccess files at the site's directory root to instruct the server to serve text-based resources with compression (deflate or brotli) to minimize total network bytes.
-- **Preload critical resources.** Automatically analyzes each page to identify critical resources to load with a high priority by HTTP/2 enabled servers to improve LCP time.
-- **Reduce initial server response.** A page cache feature is included in the plugin that integrates well with the other optimization features and significantly reduces time-to-first-byte.
+It never modifies your theme, your plugins or your files. Deactivate it and your site is exactly as it was.
 
-= Benefits of Using JCH Optimize =
-Research has confirmed that 40% of visitors will leave a website if it takes more than 4 seconds to download. Also, Google and other search engines have indicated that their ranking algorithm increasingly factors website download speed. The benefits of using JCH Optimize then include:
+= Why speed matters =
 
-- **Improved user experience.** Your users will have a pleasant experience as they browse your site.
-- **Improved SEO.** Your rankings in Google search pages can increase and improve organic visibility in internet searches.
-- **Improved conversions.** Your website revenue also increases with increased traffic volume and visitor retention.
+* **Visitors stay.** Slow pages lose people before they see your content. Fast pages keep them reading, browsing and buying.
+* **Better search visibility.** Google uses Core Web Vitals as part of its page experience ranking signals.
+* **More conversions.** Each second you save makes it easier for visitors to sign up, check out or get in touch.
 
-= Pro Version available =
-There is a pro version available with more optimization features and options and premium support with assistance to configure plugin to resolve conflicts and improve performance on our [website](https://www.jch-optimize.net/subscribes/subscribe-wordpress/levels.html).
+= Free features =
 
-= How to use =
+**Page caching**
 
-To use, first temporarily deactivate all page caching features and plugins, then use the 'Automatic Settings' (Minimum - Optimum) to configure the plugin. The 'Automatic Settings' are concerned with the combining of the CSS and javascript files, and the management of the combined files, and automatically sets the options in the 'Automatic Settings Groups'. Use the Exclude options to exclude files or plugins that don't work so well when combined with JCH Optimize. You can then try the other optimization features in turn such as Sprite Generator, Add Image Attributes, Lazy Load Images, CDN/Cookieless Domain, Optimize CSS Delivery, etc., based on the optimization needs of your site. Flush all your cache before re-enabling caching features and plugins.
+* **Page Cache.** Serves pages from the cache without running WordPress for each visit, so the first byte arrives sooner.
+* **Browser caching** for cached pages, following the cache lifetime you set.
+* **Campaign-friendly caching.** Ignores ad and social tracking parameters (utm_*, fbclid, gclid, msclkid) so links from campaigns still get the cached page.
+* **Leaves personal pages out.** Logged-in users and visitors who just submitted a form, such as a WooCommerce cart, aren't served cached pages.
+* **Scheduled cleanup** of expired cache, run by WP-Cron instead of slowing down visitors' page loads.
+* **Editors can clear the cache** from Tools > Page Cache, without access to the settings.
+
+**CSS and JavaScript**
+
+* **Automatic Settings.** Six levels from Minimum to Optimum set up file optimization for you. Start at Minimum and move up.
+* **Combine and minify** CSS, JavaScript and HTML to cut file sizes and requests.
+* **Optimize CSS Delivery.** Extracts the critical CSS for the top of each page, inlines it, and loads the rest without blocking rendering. This addresses PageSpeed's render-blocking resources warning.
+* **Dynamic CSS Selectors.** Keeps styles for menus, sliders and other elements that JavaScript adds after the page loads in the critical CSS.
+* **Defer JavaScript** or move it to the bottom of the page.
+* **Remove CSS and JavaScript files** your pages don't need.
+* **Custom, mobile and desktop CSS**, added after your combined CSS so it takes precedence.
+* **Exclusions** for files, plugins and pages that need to be left alone.
+
+**Images**
+
+* **Lazy load images** below the first screen, so they load only when the visitor scrolls near them.
+* **Add width and height attributes** to images that are missing them, preventing layout shifts (CLS).
+* **Sprite Generator.** Combines small background images into one file.
+
+**Delivery**
+
+* **GZip compression and browser caching** rules written to .htaccess for you.
+* **CDN / cookieless domain** support to serve static files from another domain.
+* **HTTP/2 Preload** for JavaScript modules and the files you choose.
+
+**Built to be safe**
+
+* **Development / Production Mode Switcher** in the admin bar: switch optimization off while you work on your site, then back on, with the settings pages still available.
+* **Dashboard** with an optimization snapshot and notifications, including a warning when another page caching plugin is active.
+* **Logs** that tell you why a page wasn't optimized or cached.
+
+= Go further with JCH Optimize Pro =
+
+The free version gets you a long way. **[JCH Optimize Pro](https://www.jch-optimize.net/products/jch-optimize.html?platform=wordpress#g-pricing)** adds the features that move the hardest PageSpeed metrics (LCP, unused CSS and JavaScript, image delivery), plus tools that tell you how your site performs for real visitors.
+
+* **AI-Assisted Optimization (beta).** An AI optimizes a page of your site the way an experienced person would. It tries each batch of settings on a private preview your visitors don't see, checks in a browser for anything that broke and fixes it, and measures the result with PageSpeed Insights on mobile and desktop. It keeps the settings that made the page faster and ends with a report of the scores before and after. *Needs an AI Optimization license and your own Anthropic (Claude) or OpenAI API key.*
+* **Page Experience (real-user monitoring).** Measures LCP, INP, CLS, FCP and TTFB in your visitors' own browsers and charts them day by day, by device and by page. Set a baseline and get an email when your site gets slower.
+* **Optimize Images.** Compresses images and creates **WebP and AVIF** versions and **responsive sizes** for phones and tablets, then serves them automatically. Scheduled optimization works through new images in the background, and your originals are always kept.
+* **LCP image preloading.** Finds the image that real visitors' browsers report as each page's largest paint and loads it first, on mobile and desktop.
+* **Reduce unused CSS and JavaScript.** Holds back CSS and scripts until the visitor interacts with the page, and loads analytics and ad scripts after the first paint, so they don't count against your LCP or TBT.
+* **Optimize Fonts.** Hosts Google Fonts on your own site, preloads the fonts the top of the page needs, and adds size-matched fallback fonts so text doesn't jump when web fonts load.
+* **Advanced lazy loading** for iframes, CSS background images, audio and video, plus a lightweight placeholder that stands in for YouTube embeds until clicked.
+* **Reduce DOM size** by loading chosen sections of the page after it renders.
+* **Faster, smarter caching.** Serve cached pages as static files straight from the web server, store the cache in Redis, Memcached or APCu, warm the cache with the Recache crawler, and purge the right pages automatically when you publish or update content. Other systems can purge pages through the REST API.
+* **Cloudflare integration.** Purges Cloudflare's copies of your pages along with JCH Optimize's, and switches Cloudflare's Development Mode with the Mode Switcher.
+* **Multiple CDN domains** and **Smart Combine** bundling for HTTP/2 and HTTP/3.
+* **Ticket support.** Open a private support ticket for bugs in JCH Optimize and for anything it breaks on your site, such as a menu, a slider or a form, whether the settings came from an AI-assisted run or were set by hand.
+
+| Feature | Free | Pro |
+| --- | :---: | :---: |
+| Page Cache, combine and minify, critical CSS | ✓ | ✓ |
+| Lazy load images, image dimensions, Sprite Generator | ✓ | ✓ |
+| GZip, browser caching, CDN (one domain), HTTP/2 Preload | ✓ | ✓ |
+| AI-Assisted Optimization (with AI Optimization license) | | ✓ |
+| Page Experience real-user monitoring and alerts | | ✓ |
+| WebP / AVIF and responsive images | | ✓ |
+| LCP image preloading | | ✓ |
+| Reduce unused CSS and JavaScript | | ✓ |
+| Optimize Fonts and self-hosted Google Fonts | | ✓ |
+| Lazy load iframes, background images, video and YouTube | | ✓ |
+| Static file page cache, Redis / Memcached / APCu, Recache crawler | | ✓ |
+| Cloudflare integration, multiple CDN domains | | ✓ |
+| Private ticket support for bugs and regressions | | ✓ |
+
+**[Compare plans and upgrade to Pro »](https://www.jch-optimize.net/products/jch-optimize.html?platform=wordpress#g-pricing)**
+
+= Get started in minutes =
+
+1. Install and activate JCH Optimize.
+2. While you configure it, switch off other page caching plugins.
+3. Go to **Settings > JCH Optimize** and choose an **Automatic Settings** level. Start at Minimum, check your site, and move up while everything still looks right.
+4. Switch on **Optimize CSS Delivery**, **Lazy Load Images** and the **Page Cache**.
+5. Test with [PageSpeed Insights](https://pagespeed.web.dev/) or [GTmetrix](https://gtmetrix.com/). If something looks wrong, exclude the file or plugin causing it.
 
 = Documentation =
 
-Visit our [documentation](https://www.jch-optimize.net/documentation.html) on the main plugin site for more information on how the plugin works and how to configure it to improve your scores on [GtMetrix](https://gtmetrix.com/) and [PageSpeed Insights](https://developers.google.com/speed/pagespeed/insights/)
-
-= Advanced Features and Premium Support =
-
-If you need assistance on your website in configuring the plugin to resolve any conflicts or if you need access to more advanced features such as Http/2 support, Remove unused CSS, Lazy-load iframes, Optimize Images, using multiple domains with CDN, then there's a [Pro version](https://www.jch-optimize.net/subscribe/levels.html#wordpress) available on a subscription basis. With an active subscription you get premium technical support through our ticket system, access to downloads of new versions, and access to our Optimize Image API.
+The [documentation](https://www.jch-optimize.net/support/documentation/jch-optimize.html) explains each setting and walks you through optimizing your site, step by step.
 
 
 == Installation ==
 
-Just install from your WordPress "Plugins|Add New" screen. Manual installation is as follows:
+Install from your WordPress dashboard under **Plugins > Add New** by searching for "JCH Optimize". To install manually:
 
-1. Upload the zip-file and unzip it in the /wp-content/plugins/ directory
-2. Activate the plugin through the 'Plugins' menu in WordPress
-3. Go to `Settings -> JCH Optimize` and enable the options you want
-4. Use the Automatic Settings (Minimum - Optimum) to configure the plugin. This automatically sets the options in the 'Automatic Settings Groups'. You can then try the other manual options to further configure the plugin and optimize your site. Use the Exclude options to exclude files/plugins/images that don't work so well with the plugin.
+1. Upload the zip file and unzip it in the /wp-content/plugins/ directory.
+2. Activate the plugin through the **Plugins** menu in WordPress.
+3. Go to **Settings > JCH Optimize**.
+4. Choose an Automatic Settings level (Minimum to Optimum) to configure file optimization, then try the other features, such as Optimize CSS Delivery, Lazy Load Images and the Page Cache. Use the Exclude options for any files, plugins or images that don't work well with the plugin.
 
 
 == Frequently Asked Questions ==
 
-= How does the plugin speed up your site? =
+= How does the plugin speed up my site? =
 
-The plugin modifies the generated HTML of your website in ways that makes it faster to download and parsed by the browser. Simply put, the changes makes the webpage and resources smaller, and reduces the number of http requests the browser has to make to render the page. The result is a better user experience and higher search engine rankings.
+It changes the HTML that WordPress sends to the browser so that the page and its resources are smaller, there are fewer requests, and what the visitor sees first loads first. With the Page Cache on, pages are also served without running WordPress for each visit. The result is a faster site for your visitors and better Core Web Vitals.
+
+= Will it break my site? =
+
+Every optimization can be switched off, and files, plugins and pages that don't work well with an optimization can be excluded from it. Use the Mode Switcher in the admin bar to switch optimization off while you troubleshoot. JCH Optimize never changes your theme, plugin or content files.
+
+= Can I use it with another caching plugin? =
+
+Use only one page cache. Two page caches interfere with each other, and JCH Optimize's dashboard warns you when another one is active. If you'd rather keep your current page cache, switch off JCH Optimize's Page Cache and use its file, CSS and image optimizations alongside it.
+
+= What's the difference between the free and Pro versions? =
+
+The free version includes page caching, combining and minifying, critical CSS, lazy loading of images and more. Pro adds AI-Assisted Optimization, real-user Core Web Vitals monitoring, WebP/AVIF and responsive images, LCP preloading, unused CSS and JavaScript reduction, font optimization, advanced caching, Cloudflare integration and ticket support. See the comparison table above, or [compare plans](https://www.jch-optimize.net/products/jch-optimize.html?platform=wordpress#g-pricing).
+
+= Where can I get help? =
+
+Start with the [Troubleshooting](https://www.jch-optimize.net/support/documentation/jch-optimize/troubleshooting.html) chapter of the documentation, or ask in the [support forum](https://wordpress.org/support/plugin/jch-optimize/). Pro subscribers can also open a private support ticket on the JCH Optimize website for bugs in the plugin and for problems it causes on their site. We don't configure or optimize sites by hand: to have your site optimized for you, use Pro's AI-Assisted Optimization run. See [Getting Support](https://www.jch-optimize.net/support/documentation/jch-optimize/getting-support.html) for what support covers and what to include in a ticket.
 
 = How do I know if it's working? =
 
-After installing and activating the plugin, combining CSS and javascript files are selected by default so it should start working right away. If you look at your web page and it doesn't look any different that's a good sign...maybe. To confirm if it's working, take a look at the HTML page source. You can do that in most browsers by right clicking on the page and selecting that option. You should see the links to your CSS/Js files removed and replaced by the aggregated file URL in the source that looks like this:
-`/wp-content/plugins/jch-optimize/assets/wp-content/plugins/gz/63fccd8dc82e3f5da947573d8ded3bd4.css`
+Combining CSS and JavaScript files is on by default, so the plugin starts working as soon as you activate it. If your pages look the same, that's a good sign. To confirm, view the page source in your browser: the links to your CSS and JavaScript files are replaced by links to combined files, such as:
+`/wp-content/cache/jch-optimize/assets/css/63fccd8dc82e3f5da947573d8ded3bd4.css`
 
-= There's no CSS Formatting after enabling the plugin =
+= There's no CSS formatting after enabling the plugin =
 
-The combined files are accessed by the browser via a jscss.php file in the `/wp-content/plugins/jch-optimize/assets/` directory. If you're not seeing any formatting on your page it means that the browser is not accessing this file for some reason. View the source of your page and try to access the JCH generated url to the combined file in your browser. You should see an error message that can guide you in fixing the problem. Generally it's a file permission issue so ensure the file at '/wp-content/plugins/jch-optimize/assets/jscss.php` has the same permission setting as your /index.php file (usually 644) and make sure all the folders in this hierarchy have the same permissions as your htdocs or public_html folder(Usually 644).
+View the source of your page and open the URL of the combined CSS file in your browser. By default the combined files are static files in the `/wp-content/cache/jch-optimize/assets/` folder: if the file can't be loaded, check that this folder and its files have the same permissions as the rest of your site's files (usually 755 for folders and 644 for files). If you set 'Combined files delivery' to PHP, the file is sent by WordPress itself; set it back to 'Static css and js files' to see if that solves it.
 
-= How do I reverse the change JCH Optimize makes to my website? =
+= How do I reverse the changes JCH Optimize makes to my website? =
 
-Simply deactivate or uninstall the plugin to reverse any changes it has made. The plugin doesn't modify any existing file or code but merely manipulates the HTML before it is sent to the browser. Any apparent persistent change after the plugin is deactivated is due to caching so ensure to flush all your WordPress, third party or browser cache.
+Deactivate or uninstall the plugin. It doesn't modify any existing file or code. It only changes the HTML before it is sent to the browser. If you still see a change after deactivating it, that's caching: clear your WordPress, server, CDN and browser caches.
+
+== Screenshots ==
+
+1. The Dashboard: an optimization snapshot, the Automatic Settings levels, one-click feature switches and notifications about your setup.
+2. Automatic Settings: six levels, from Minimum to Optimum, set up CSS and JavaScript optimization for you.
+3. Optimize CSS Delivery inlines the critical CSS for the top of each page and loads the rest without blocking rendering.
+4. The Page Cache list: see which pages are cached and delete them, from the settings or from Tools > Page Cache.
+5. The Mode Switcher in the admin bar switches optimization off while you work on your site and back on when you're done.
+6. Logs tell you why a page wasn't optimized or served from the Page Cache.
+7. Pro: AI-Assisted Optimization works through your site stage by stage, trying each change on a private preview and checking it in a browser and with PageSpeed Insights before keeping it.
+8. Pro: Page Experience charts the Core Web Vitals your real visitors get, by day, device and page, and emails you when your site gets slower.
+9. Pro: Optimize Images creates WebP, AVIF and responsive versions of your images, and can work through new images on a schedule.
 
 == Changelog ==
 = 6.1.1 =

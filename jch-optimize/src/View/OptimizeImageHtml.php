@@ -13,25 +13,29 @@
 
 namespace JchOptimize\WordPress\View;
 
-use _JchOptimizeVendor\V91\Joomla\Renderer\RendererInterface;
+use JchOptimize\Core\Admin\API\ApiEndpoints;
+use JchOptimize\Core\Mvc\Renderer;
 use JchOptimize\Core\Mvc\View;
-use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\WordPress\Model\ImageApiParams;
 
 use function __;
+use function class_exists;
 use function json_encode;
 use function wp_add_inline_script;
 use function wp_create_nonce;
 use function wp_enqueue_script;
+use function wp_enqueue_script_module;
 use function wp_enqueue_style;
 use function wp_register_script;
+use function wp_register_script_module;
 use function wp_register_style;
 
 use const JCH_PLUGIN_URL;
 
 class OptimizeImageHtml extends View
 {
-    public function __construct(private SettingsRegistry $params, RendererInterface $renderer)
+    public function __construct(private SettingsRegistry $params, Renderer $renderer)
     {
         parent::__construct($renderer);
     }
@@ -68,29 +72,29 @@ JS;
         wp_enqueue_style('jch-file-tree');
         wp_enqueue_script('jch-file-tree');
 
-        $params = json_encode([
-            'auth'          => [
-                'dlid' => $this->params->get(Settings::PRO_DOWNLOADID),
-                'secret' => '11e603aa',
-            ],
-            'resize_mode'   => $this->params->get(Settings::API_RESIZE_MODE) ? 'auto' : 'manual',
-            'webp'          => (bool)$this->params->get(Settings::NEXT_GEN_IMAGES),
-            'avif'          => (bool)$this->params->get(Settings::GEN_AVIF_IMAGES),
-            'lossy'         => (bool)$this->params->get(Settings::LOSSY),
-            'save_metadata' => (bool)$this->params->get(Settings::SAVE_METADATA),
-            'quality'       => $this->params->get(Settings::QUALITY),
-            'cropgravity'   => $this->params->get(Settings::CROPGRAVITY),
-            'responsive'    => (bool)$this->params->get(Settings::GEN_RESPONSIVE_IMAGES)
-        ]);
+        $params = json_encode((new ImageApiParams($this->params))->get());
 
 
         $message = __('Please open a directory to optimize images.', 'jch-optimize');
         $noProID = __('Please enter your Download ID on the Configurations tab.', 'jch-optimize');
+        $selectMessage = esc_js(__('Please select images or subfolders first.', 'jch-optimize'));
+        $confirmDelete = esc_js(
+            __(
+                'Are you sure? The backups of the selected images are their originals and will be permanently deleted. The images will then be optimized again from their optimized files. This cannot be undone!',
+                'jch-optimize'
+            )
+        );
+        // The relay's location lives in core's ApiEndpoints (excluded from free builds, hence the guard);
+        // empty makes the script use its EventSource fallback.
+        $wssUrl = class_exists(ApiEndpoints::class) ? ApiEndpoints::websocketUrl() : '';
 
         $script = <<<JS
 window.jchOptimizeImageData ={
     message : '{$message}',
     noproid: '{$noProID}',
+    selectMessage: '{$selectMessage}',
+    confirmDelete: '{$confirmDelete}',
+    wssUrl: '{$wssUrl}',
     params: JSON.parse('{$params}')
 }
 JS;

@@ -239,14 +239,6 @@ th {
     max-width: 800px;
 }
 
-#itemsList a.page-cache-url {
-    max-width: 650px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    display: inline-block;
-}
-
 .box-sizing-border-box {
     box-sizing: border-box;
 }
@@ -273,6 +265,9 @@ th {
     --jch-dashboard-accent-dark: #263f54;
     --jch-dashboard-panel: #fff;
     --jch-dashboard-tile: #fbfcfd;
+    /* An active tile (a feature that's on, a task or a link): the hero's sage tint */
+    --jch-dashboard-tile-active: #f3f7f5;
+    --jch-dashboard-tile-active-border: #d3e0da;
     --jch-dashboard-tile-hover: #263f54;
     --jch-dashboard-success: #34785f;
     --jch-dashboard-alert: #9a6a18;
@@ -502,6 +497,14 @@ th {
     align-items: start;
 }
 
+#jch-bs-admin-ui .jch-dashboard-panel__switch {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.85rem 0 0.25rem;
+}
+
 #jch-bs-admin-ui .jch-dashboard-panel--workflow .jch-dashboard-panel__header {
     grid-template-columns: auto 42px minmax(0, 1fr);
 }
@@ -574,15 +577,13 @@ th {
     --jch-dashicon-bg-color-hvr: var(--jch-dashboard-notice-hover);
 }
 
+/* Tiles wrap onto more rows as the panel narrows, as Joomla's quick icons do, rather than squeezing three into a row.
+   Unlike Joomla, a row never holds more than three: a column is at least a third of the row (less the two gaps). */
 #jch-bs-admin-ui .jch-dashboard .jch-dash-icons > ul {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(240px, calc((100% - 2rem) / 3)), 1fr));
     gap: 1rem;
     width: 100%;
-}
-
-#jch-bs-admin-ui .jch-dashboard-column--supporting .jch-dash-icons > ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 #jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper {
@@ -606,10 +607,36 @@ th {
     transform: translateY(-1px);
 }
 
-#jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.disabled:hover {
-    border-color: var(--jch-dashboard-border);
-    box-shadow: none;
-    transform: none;
+/* Tint active tiles, as Joomla does, so they don't read as disabled on the panels' tinted backgrounds: features
+   that are on, and the utility tasks (tiles with no state). Notifications keep their own colours. */
+#jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.enabled,
+#jch-bs-admin-ui .jch-dashboard-panel:not(.jch-dashboard-panel--alerts) .jch-dash-icons .dashicon-wrapper:not(.enabled, .disabled, .pro-only) {
+    --jch-dashicon-bg-color: var(--jch-dashboard-tile-active);
+    border-color: var(--jch-dashboard-tile-active-border);
+    background: var(--jch-dashboard-tile-active);
+}
+
+/* Fade a disabled tile's contents rather than the tile, so its border stays visible */
+#jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.disabled {
+    opacity: 1;
+}
+
+#jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.disabled > * {
+    opacity: 0.4;
+    transition: opacity 120ms ease;
+}
+
+/* Hovering a disabled tile gives it the enabled tiles' dark hover, muted by its faded contents, as Joomla does */
+#jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.disabled:hover,
+#jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.disabled:focus-within {
+    border-color: rgba(38, 63, 84, 0.4);
+    background: var(--jch-dashboard-tile);
+    box-shadow: 0 6px 14px rgba(31, 41, 51, 0.08);
+}
+
+#jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.disabled:hover > *,
+#jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.disabled:focus-within > * {
+    opacity: 0.55;
 }
 
 #jch-bs-admin-ui .jch-dashboard .jch-dash-icons .dashicon-wrapper.pro-only {
@@ -637,6 +664,17 @@ th {
     box-shadow: none;
 }
 
+/* The run's card is filled by script (a summary line and a button); keep its height from the start so it doesn't shift the dashboard */
+#jch-bs-admin-ui .jch-dashboard #jch-optimization-run {
+    min-height: 7.125rem;
+}
+
+/* The free edition's blocked-out AI-assisted optimization panel, shown like the Pro-only dashboard icons */
+#jch-bs-admin-ui .jch-dashboard .jch-optimizerun--pro-only {
+    cursor: default;
+    opacity: .5;
+}
+
 #jch-bs-admin-ui .jch-dashboard-panel--alerts .jch-dash-icons .dashicon-wrapper {
     position: relative;
     overflow: hidden;
@@ -644,19 +682,19 @@ th {
     background: var(--jch-dashboard-notice-tile);
 }
 
+/* Every state's tile is rounded, so its colored left edge follows the corners (a warning's had square ones) */
 #jch-bs-admin-ui .jch-dashboard-panel--alerts .jch-dash-icons .dashicon-wrapper a.dashicon {
     background: var(--jch-dashboard-notice-tile);
     box-shadow: inset 4px 0 0 var(--jch-dashboard-alert);
+    border-radius: 8px;
 }
 
 #jch-bs-admin-ui .jch-dashboard-panel--alerts .jch-dash-icons .dashicon-wrapper.success a.dashicon {
     box-shadow: inset 4px 0 0 var(--jch-dashboard-notice-success);
-    border-radius: 8px;
 }
 
 #jch-bs-admin-ui .jch-dashboard-panel--alerts .jch-dash-icons .dashicon-wrapper.danger a.dashicon {
     box-shadow: inset 4px 0 0 var(--jch-dashboard-notice-danger);
-    border-radius: 8px;
 }
 
 #jch-bs-admin-ui .jch-dashboard-panel--alerts .jch-dash-icons .dashicon-wrapper:hover,
@@ -827,8 +865,8 @@ th {
     margin-inline-start: 0;
     padding: 0.18rem 0.45rem;
     border-radius: 999px;
-    background: #eef4f1;
-    color: var(--jch-dashboard-muted);
+    background: #dce8e2;
+    color: #2f6b55;
     font-size: 0.8rem;
     font-weight: 700;
     line-height: 1.3;
@@ -944,9 +982,9 @@ th {
     min-width: 0;
     min-height: 112px;
     padding: 0.85rem;
-    border: 1px solid #e1e7ee;
+    border: 1px solid var(--jch-dashboard-tile-active-border);
     border-radius: 8px;
-    background: var(--jch-dashboard-tile);
+    background: var(--jch-dashboard-tile-active);
     color: var(--jch-dashboard-ink);
     text-decoration: none;
     transition:
@@ -1006,22 +1044,6 @@ th {
 
 #jch-bs-admin-ui .jch-dashboard .dashicon-toggle .fa-toggle-off {
     color: #8c959f;
-}
-
-#jch-bs-admin-ui .jch-dashboard-support {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.65rem 1rem;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1rem;
-    border: 1px solid var(--jch-dashboard-border);
-    border-radius: 8px;
-    background: #fff;
-}
-
-#jch-bs-admin-ui .jch-dashboard-support__note {
-    color: var(--jch-dashboard-muted);
 }
 
 #jch-bs-admin-ui .jch-dashboard--images .jch-dashboard-column {
@@ -1343,21 +1365,19 @@ th {
     white-space: nowrap;
 }
 
-#jch-bs-admin-ui .jch-page-cache-url-cell {
-    max-width: 420px;
-}
-
+/* A table cell's max-width isn't honoured, so the link holds the width and the URL is cut short inside it */
 #jch-bs-admin-ui .page-cache-url {
     display: inline-flex;
     gap: 0.45rem;
     align-items: center;
-    max-width: 100%;
+    max-width: 360px;
     color: var(--jch-dashboard-accent);
     font-weight: 700;
     text-decoration: none;
 }
 
 #jch-bs-admin-ui .page-cache-url span:last-child {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1826,11 +1846,6 @@ th {
 
     #jch-bs-admin-ui .jch-config-submit-bar .button-primary {
         width: 100%;
-    }
-
-    #jch-bs-admin-ui .jch-dashboard-support {
-        align-items: flex-start;
-        flex-direction: column;
     }
 }
 

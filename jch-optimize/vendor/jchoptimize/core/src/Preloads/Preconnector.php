@@ -27,6 +27,7 @@ use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Html\Parser;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_column;
@@ -49,9 +50,9 @@ class Preconnector implements LoggerAwareInterface
     public function __construct(
         private SettingsRegistry $params,
         private HtmlProcessor $htmlProcessor,
-        private EditionInterface $edition
-    )
-    {
+        private EditionInterface $edition,
+        private SystemUriResolverInterface $systemUri
+    ) {
         $this->preconnects = new PreconnectsCollection();
         $this->prefetches = new PreconnectsCollection();
 
@@ -114,20 +115,27 @@ class Preconnector implements LoggerAwareInterface
         return $output;
     }
 
+    /**
+     * @param array<array-key, mixed> $domains Each an array with url and crossorigin, or, from older settings, a URL
+     */
     public function pushDomainsToPreconnects(array $domains): void
     {
         foreach ($domains as $domain) {
             //For backwards compatibility
-            if (!isset($domain['url'])) {
-                $oldValue = $domain;
-                $domain = [];
-                $domain['url'] = $oldValue;
+            if (!is_array($domain)) {
+                $domain = ['url' => $domain];
+            }
+
+            if (!isset($domain['url']) || !is_string($domain['url'])) {
+                continue;
             }
 
             $uri = Utils::uriFor($domain['url']);
 
             if (Uri::isAbsolute($uri) || Uri::isNetworkPathReference($uri)) {
-                $crossorigin = $domain['crossorigin'] ?? null;
+                $crossorigin = isset($domain['crossorigin']) && is_string($domain['crossorigin'])
+                    ? $domain['crossorigin']
+                    : null;
 
                 //For backwards compatibility
                 if (isset($domain['anonymous'])) {
@@ -141,9 +149,16 @@ class Preconnector implements LoggerAwareInterface
         }
     }
 
+    /**
+     * @param array<array-key, mixed> $domains
+     */
     public function pushDomainsToPrefetches(array $domains): void
     {
         foreach ($domains as $domain) {
+            if (!is_string($domain)) {
+                continue;
+            }
+
             $uri = Utils::uriFor($domain);
 
             if (Uri::isAbsolute($uri) || Uri::isNetworkPathReference($uri)) {
@@ -193,7 +208,11 @@ class Preconnector implements LoggerAwareInterface
                 }
             }
         } catch (PregErrorException $e) {
-            $this->logger->error('Failed searching for Gfont preconnect: ' . $e->getMessage());
+            $this->logger?->error('Failed searching for Gfont preconnect on {url}: {error}', [
+                'url' => $this->systemUri->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
         }
     }
 }

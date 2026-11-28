@@ -16,16 +16,17 @@ namespace JchOptimize\Core\Uri;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use Exception;
 use JchOptimize\Core\Cdn\Cdn;
-use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 final class OriginClassifier
 {
     /** @var array<string, Origin> */
     private array $internalOrigins = [];
 
-    public function __construct(private Cdn $cdn, private PathsInterface $paths)
-    {
+    public function __construct(
+        private Cdn $cdn,
+        private SystemUriResolverInterface $systemUri
+    ) {
         $cdnDomains = $this->cdn->getCdnDomains();
 
         foreach ($cdnDomains as $domain) {
@@ -33,14 +34,14 @@ final class OriginClassifier
             $this->internalOrigins[(string)$o] = $o;
         }
 
-        $sysOrigin = Origin::fromString(SystemUri::homePageAbsolute($this->paths));
+        $sysOrigin = Origin::fromString($this->systemUri->homePageAbsolute());
         $this->internalOrigins[(string)$sysOrigin] = $sysOrigin;
     }
 
     public function isInternal(UriInterface $uri): bool
     {
         try {
-            $origin = Origin::fromUri($uri);
+            $origin = Origin::fromUri($uri, $this->systemUri);
         } catch (Exception $e) {
             return false;
         }

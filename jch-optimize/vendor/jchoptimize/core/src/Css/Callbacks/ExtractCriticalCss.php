@@ -28,7 +28,6 @@ use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function defined;
 use function in_array;
-use function microtime;
 use function preg_split;
 use function str_contains;
 
@@ -40,11 +39,7 @@ class ExtractCriticalCss extends AbstractCallback
 {
     private bool $correctUrlsConfigured = false;
 
-    private ?float $budgetSeconds = null;
-
-    private float $startedAt = 0.0;
-
-    private bool $budgetExceeded = false;
+    private SelectorFactoryInterface $selectorFactory;
 
     public function getDependencies(): CriticalCssDependencies
     {
@@ -57,27 +52,11 @@ class ExtractCriticalCss extends AbstractCallback
         private CriticalCssDependencies $dependencies,
         private DynamicSelectors $dynamicSelectors,
         private CorrectUrls $correctUrls,
-        private ?SelectorFactoryInterface $selectorFactory = null
+        ?SelectorFactoryInterface $selectorFactory = null
     ) {
         parent::__construct($container, $params);
 
         $this->selectorFactory = $selectorFactory ?? new SelectorFactory();
-    }
-
-    public function initBudget(?float $budgetSeconds): void
-    {
-        $this->budgetSeconds = $budgetSeconds;
-        $this->startedAt = microtime(true);
-        $this->budgetExceeded = false;
-    }
-
-    private function isOutOfBudget(): bool
-    {
-        if ($this->budgetSeconds === null) {
-            return false;
-        }
-
-        return (microtime(true) - $this->startedAt) > $this->budgetSeconds;
     }
 
     protected function internalProcessMatches(CssComponents $cssComponent): string
@@ -226,9 +205,26 @@ class ExtractCriticalCss extends AbstractCallback
         ];
     }
 
+    /**
+     * A selector list as a key to compare by: lowercased, without spaces around combinators and commas, the legacy
+     * pseudo-elements with two colons, and attribute values without quotes. A browser writes a selector the way
+     * the CSSOM serializes it (`.icon::before`, `[style*="color"]`), which needn't be how the stylesheet, minified,
+     * wrote it (`.icon:before`, `[style*=color]`): a dynamic selector the analysis service found in the browser
+     * must still match its rule (colormag, 2026-11-06).
+     */
     public static function normalizeSelectorList(string $selectorList): string
     {
-        return trim(preg_replace('#\s*([,>+~])\s*#', '\1', strtolower($selectorList)));
+        $selectorList = strtolower($selectorList);
+        $selectorList = preg_replace('#(?<!:):(before|after|first-line|first-letter)\b#', '::\1', $selectorList)
+            ?? $selectorList;
+        $selectorList = preg_replace_callback(
+            '#\[\s*([^\s~|^$*=\]]+)\s*([~|^$*]?=)\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s\]]*))\s*([is])?\s*]#',
+            fn(array $m): string => '[' . $m[1] . $m[2] . ($m[3] ?? '') . ($m[4] ?? '') . ($m[5] ?? '')
+                . (($m[6] ?? '') !== '' ? ' ' . $m[6] : '') . ']',
+            $selectorList
+        ) ?? $selectorList;
+
+        return trim(preg_replace('#\s*([,>+~])\s*#', '\1', $selectorList) ?? $selectorList);
     }
 
     private function isStaticSelectorList(string $selectorListKey): bool
@@ -263,8 +259,11 @@ class ExtractCriticalCss extends AbstractCallback
         return $this->cacheObject;
     }
 
+    /**
+     * @return list<string>
+     */
     private function getSelectorsFromList(string $selectorList): array
     {
-        return preg_split("#(?>[^,(]++|\([^)]*+\))*?\K(?:,|$)#", $selectorList, 0, PREG_SPLIT_NO_EMPTY);
+        return preg_split("#(?>[^,(]++|\([^)]*+\))*?\K(?:,|$)#", $selectorList, 0, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 }

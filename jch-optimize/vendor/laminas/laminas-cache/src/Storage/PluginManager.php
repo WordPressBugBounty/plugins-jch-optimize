@@ -11,6 +11,7 @@ use _JchOptimizeVendor\V91\Psr\Container\ContainerInterface;
 use _JchOptimizeVendor\V91\Webmozart\Assert\Assert;
 
 use function array_replace_recursive;
+use function assert;
 
 /**
  * Plugin manager implementation for cache plugins
@@ -37,6 +38,7 @@ final class PluginManager extends AbstractSingleInstancePluginManager
     {
         $options ??= [];
         $plugin = parent::build($name);
+        assert($plugin instanceof PluginInterface);
         if ($options !== []) {
             Assert::isMap($options);
             $plugin->setOptions(new PluginOptions($options));

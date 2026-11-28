@@ -21,11 +21,8 @@ defined('_JCH_EXEC') or die('Restricted access');
 
 interface PluginInterface
 {
-    public function getPluginId();
-
-    public function getPlugin();
-
-    public function saveSettings(SettingsRegistry $params);
-
-    public function getPluginParams();
+    /**
+     * Saves the whole registry as the extension's settings
+     */
+    public function saveSettings(SettingsRegistry $params): void;
 }

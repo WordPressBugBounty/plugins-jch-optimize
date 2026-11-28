@@ -20,27 +20,29 @@ use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Pattern\CaptureCache;
 use _JchOptimizeVendor\V91\Laminas\Cache\Pattern\PatternOptions;
 use _JchOptimizeVendor\V91\Laminas\Cache\Service\StorageCacheAbstractServiceFactory;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\Apcu;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\Filesystem;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\Memcached;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\Redis;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\IterableInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Plugin\ExceptionHandler;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\PluginCapableInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
-use _JchOptimizeVendor\V91\Laminas\EventManager\LazyListener;
-use _JchOptimizeVendor\V91\Laminas\EventManager\SharedEventManager;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use JchOptimize\Core\Cache\CacheAdapter;
 use JchOptimize\Core\Cache\CallbackCache;
 use JchOptimize\Core\Cache\CallbackCacheInterface;
 use JchOptimize\Core\Exception;
 use JchOptimize\Core\Helper;
-use JchOptimize\Core\Html\HtmlManager;
 use JchOptimize\Core\Laminas\CacheConfigurationContainerFactory;
-use JchOptimize\Core\Laminas\ClearExpiredByFactor;
+use JchOptimize\Core\Cache\ExpiredCacheCleaner;
+use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Laminas\RedisSocketResourceManager;
-use JchOptimize\Core\PageCache\PageCache;
+use JchOptimize\Core\PageCache\PageCacheInvalidator;
+use JchOptimize\Core\PageCache\PageCacheKeyFactory;
+use JchOptimize\Core\PageCache\PageCacheRepository;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
@@ -59,9 +61,10 @@ defined('_JCH_EXEC') or die('Restricted access');
 
 class LaminasCache implements ServiceProviderInterface
 {
+    /**
+     * @var array<string, bool> Whether each cache adapter connected, once tried
+     */
     private array $adapterStatus = [];
-
-    private bool $connectionError = false;
 
     private ?Container $laminasCacheContainer = null;
 
@@ -82,22 +85,14 @@ class LaminasCache implements ServiceProviderInterface
                   ->share(Memcached::class, [$this, 'getMemcachedService']);
 
         $container->share(TaggableInterface::class, [$this, 'getTaggableInterfaceService']);
-        $container->share(ClearExpiredByFactor::class, [$this, 'getClearExpiredByFactorService']);
-
-        $sharedEvents = $container->get(SharedEventManager::class);
-        $sharedEvents->attach(
-            HtmlManager::class,
-            'preProcessHtml',
-            new LazyListener([
-                'listener' => ClearExpiredByFactor::class,
-                'method'   => 'clearExpiredByFactor',
-            ], $container)
-        );
+        // Run by the platforms' scheduled tasks, never on page requests
+        $container->share(ExpiredCacheCleaner::class, [$this, 'getExpiredCacheCleanerService']);
     }
 
     /**
      * This will always fetch the Filesystem storage adapter
      *
+     * @return StorageInterface<AdapterOptions>
      * @throws Exception\RuntimeException
      */
     public function getFilesystemService(Container $container): StorageInterface
@@ -108,6 +103,9 @@ class LaminasCache implements ServiceProviderInterface
         return $fsCache;
     }
 
+    /**
+     * @return StorageInterface<AdapterOptions>
+     */
     private function getCacheAdapter(Container $container, CacheAdapter $adapter): StorageInterface
     {
         $adapterKey = $adapter->value;
@@ -130,7 +128,6 @@ class LaminasCache implements ServiceProviderInterface
             return $cache;
         } catch (Throwable $e) {
             $this->adapterStatus[$adapterKey] = false;
-            $this->connectionError = true;
 
             $logger = $container->get(LoggerInterface::class);
 
@@ -141,7 +138,7 @@ class LaminasCache implements ServiceProviderInterface
                 $message .= ': Using the filesystem storage instead';
             }
 
-            $logger->error($message);
+            $logger->error($message, ['adapter' => $adapterKey, 'exception' => $e]);
             $container->get(UtilityInterface::class)->publishAdminMessages($message, 'error');
 
             if ($adapter === CacheAdapter::Filesystem) {
@@ -153,6 +150,9 @@ class LaminasCache implements ServiceProviderInterface
         }
     }
 
+    /**
+     * @return StorageInterface<AdapterOptions>
+     */
     private function createAdapter(Container $container, CacheAdapter $adapter): StorageInterface
     {
         if ($adapter === CacheAdapter::Filesystem) {
@@ -162,8 +162,11 @@ class LaminasCache implements ServiceProviderInterface
         $laminasContainer = $this->laminasCacheContainer ??= CacheConfigurationContainerFactory::create($container);
         $factory = new StorageCacheAbstractServiceFactory();
 
-        /** @var StorageInterface $cache */
         $cache = $factory($laminasContainer, $adapter->value);
+
+        if (!$cache instanceof StorageInterface) {
+            throw new Exception\RuntimeException("The {$adapter->value} cache adapter isn't a cache storage");
+        }
 
         if ($cache instanceof Redis) {
             $cache->setResourceManager(new RedisSocketResourceManager($cache->getOptions()));
@@ -176,10 +179,15 @@ class LaminasCache implements ServiceProviderInterface
     }
 
     /**
+     * @param StorageInterface<AdapterOptions> $cache
      * @throws ExceptionInterface
      */
     public static function testAdapterConnection(StorageInterface $cache): void
     {
+        if (!$cache instanceof PluginCapableInterface) {
+            return;
+        }
+
         foreach ($cache->getPluginRegistry() as $plugin) {
             if ($plugin instanceof ExceptionHandler) {
                 $options = $plugin->getOptions();
@@ -198,6 +206,7 @@ class LaminasCache implements ServiceProviderInterface
     }
 
     /**
+     * @return StorageInterface<AdapterOptions>
      * @throws Exception\RuntimeException
      */
     public function getRedisService(Container $container): StorageInterface
@@ -209,6 +218,7 @@ class LaminasCache implements ServiceProviderInterface
     }
 
     /**
+     * @return StorageInterface<AdapterOptions>
      * @throws Exception\RuntimeException
      */
     public function getApcuService(Container $container): StorageInterface
@@ -220,6 +230,7 @@ class LaminasCache implements ServiceProviderInterface
     }
 
     /**
+     * @return StorageInterface<AdapterOptions>
      * @throws Exception\RuntimeException
      */
     public function getMemcachedService(Container $container): StorageInterface
@@ -233,6 +244,7 @@ class LaminasCache implements ServiceProviderInterface
     /**
      * This will get the storage adapter that is configured in the plugin parameters
      *
+     * @return StorageInterface<AdapterOptions>
      * @throws Exception\RuntimeException
      */
     public function getStorageInterfaceService(Container $container): StorageInterface
@@ -277,6 +289,10 @@ HTML;
             try {
                 File::write($publicDir . '/index.html', $html);
             } catch (\Exception $e) {
+                $container->get(LoggerInterface::class)->warning(
+                    'Couldn\'t create the capture cache folder {path}: {error}',
+                    ['path' => $publicDir, 'error' => $e->getMessage()]
+                );
             }
 
             $htaccess = <<<APACHECONFIG
@@ -291,6 +307,10 @@ APACHECONFIG;
             try {
                 File::write($publicDir . '/.htaccess', $htaccess);
             } catch (\Exception $e) {
+                $container->get(LoggerInterface::class)->warning(
+                    'Couldn\'t protect the capture cache folder {path}: {error}',
+                    ['path' => $publicDir, 'error' => $e->getMessage()]
+                );
             }
         }
 
@@ -310,8 +330,22 @@ APACHECONFIG;
     /**
      * @return StorageInterface&TaggableInterface&IterableInterface
      */
-    public function getTaggableInterfaceService(Container $container)
+    /**
+     * The taggable cache service, which is also iterable: getTaggableInterfaceService() falls back to the
+     * filesystem adapter when the configured one isn't both
+     * @return StorageInterface<AdapterOptions>&TaggableInterface&IterableInterface<array-key, string> mixed>
+     */
+    public static function getTaggableCache(Container $container): StorageInterface&TaggableInterface&IterableInterface
     {
+        return self::asTaggableCache($container->get(TaggableInterface::class));
+    }
+
+    /**
+     * @return StorageInterface<AdapterOptions>&TaggableInterface&IterableInterface<array-key, string>
+     */
+    public function getTaggableInterfaceService(
+        Container $container
+    ): StorageInterface&TaggableInterface&IterableInterface {
         $cache = $this->getCacheAdapter(
             $container,
             $container->get(SettingsRegistry::class)->getEnum(SettingsSchema::cacheAdapter())
@@ -321,7 +355,7 @@ APACHECONFIG;
             $cache = $this->getCacheAdapter($container, CacheAdapter::Filesystem);
         }
 
-        /** @var StorageInterface&TaggableInterface&IterableInterface $cache */
+        $cache = self::asTaggableCache($cache);
         $cache->getOptions()
               ->setNamespace($container->get(CacheInterface::class)->getTaggableCacheNamespace())
               ->setTtl(0);
@@ -329,6 +363,25 @@ APACHECONFIG;
         return $cache;
     }
 
+    /**
+     * @return StorageInterface<AdapterOptions>&TaggableInterface&IterableInterface<array-key, string>
+     */
+    private static function asTaggableCache(mixed $cache): StorageInterface&TaggableInterface&IterableInterface
+    {
+        if (
+            !$cache instanceof StorageInterface
+            || !$cache instanceof TaggableInterface
+            || !$cache instanceof IterableInterface
+        ) {
+            throw new Exception\RuntimeException('The taggable cache must be an iterable storage');
+        }
+
+        return $cache;
+    }
+
+    /**
+     * @return StorageInterface<AdapterOptions>
+     */
     public function getPageCacheStorageService(Container $container): StorageInterface
     {
         $cache = $this->getCacheAdapter(
@@ -343,16 +396,19 @@ APACHECONFIG;
         return $cache;
     }
 
-    public function getClearExpiredByFactorService(Container $container): ClearExpiredByFactor
+    public function getExpiredCacheCleanerService(Container $container): ExpiredCacheCleaner
     {
-        $service = new ClearExpiredByFactor(
+        $service = new ExpiredCacheCleaner(
             $container->get(SettingsRegistry::class),
             $container->get(ProfilerInterface::class),
-            $container->get(PageCache::class),
+            $container->get(PageCacheRepository::class),
+            $container->get(PageCacheKeyFactory::class),
+            $container->get(PageCacheInvalidator::class),
             $container->get(StorageInterface::class),
-            $container->get(TaggableInterface::class),
+            self::getTaggableCache($container),
             $container->get(PathsInterface::class),
             $container->get(CacheInterface::class),
+            cacheMaintainer: $container->get(CacheMaintainer::class),
         );
         $service->setLogger($container->get(LoggerInterface::class));
 

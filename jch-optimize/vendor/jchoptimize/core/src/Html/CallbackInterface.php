@@ -16,7 +16,7 @@ namespace JchOptimize\Core\Html;
 interface CallbackInterface
 {
     /**
-     * @param string[] $matches
+     * @param array<array-key, string> $matches
      */
     public function processMatches(array $matches): string;
 }

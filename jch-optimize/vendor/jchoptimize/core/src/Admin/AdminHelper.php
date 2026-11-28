@@ -18,27 +18,29 @@ use _JchOptimizeVendor\V91\GuzzleHttp\Exception\GuzzleException;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Utils as GuzzleUtils;
 use _JchOptimizeVendor\V91\GuzzleHttp\RequestOptions;
-use _JchOptimizeVendor\V91\Joomla\Filesystem\Exception\FilesystemException;
-use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
 use _JchOptimizeVendor\V91\Joomla\Filesystem\Folder;
 use _JchOptimizeVendor\V91\Composer\CaBundle\CaBundle;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
+use _JchOptimizeVendor\V91\Psr\Http\Message\StreamInterface;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use Exception;
+use JchOptimize\Core\Admin\API\ApiEndpoints;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Helper as CoreHelper;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\UriConverter;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_search;
 use function defined;
 use function dirname;
-use function file;
 use function file_exists;
 use function file_put_contents;
 use function in_array;
 use function is_dir;
 use function ltrim;
+use function parse_url;
 use function pathinfo;
 use function pow;
 use function preg_quote;
@@ -49,13 +51,21 @@ use function strtolower;
 use function substr;
 
 use const DIRECTORY_SEPARATOR;
-use const PHP_EOL;
+use const PHP_URL_HOST;
+use const PHP_URL_PORT;
+use const PHP_URL_SCHEME;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
-class AdminHelper
+class AdminHelper implements LoggerAwareInterface
 {
-    private ?array $optimizedFiles = null;
+    use LoggerAwareTrait;
+
+    /** The largest image that is copied or downloaded. */
+    private const IMAGE_MAX_BYTES = 32 * 1024 * 1024;
+
+    /** How much of an image is read at a time. */
+    private const IMAGE_READ_BYTES = 1024 * 1024;
 
     public static string $optimizeImagesFileExtRegex = '\.(?:gif|jpe?g|png|webp)$';
 
@@ -64,9 +74,10 @@ class AdminHelper
     }
 
     /**
-     * @deprecated
+     * The image a backup was made from, for a backup named the way early versions named them: after the image's URL
+     * path relative to the site's base path. Sites can still have such backups, and restoring them needs it.
      */
-    public function expandFileNameLegacy(string $sFile): string
+    public function expandFileNameLegacy(string $sFile, SystemUriResolverInterface $systemUri): string
     {
         $sSanitizedFile = str_replace('//', '/', $sFile);
         $aPathParts = pathinfo($sSanitizedFile);
@@ -77,10 +88,10 @@ class AdminHelper
         ], ['/', '_'], $aPathParts['basename']);
 
         return preg_replace(
-            '#^' . preg_quote(ltrim(SystemUri::currentBasePath(), DIRECTORY_SEPARATOR)) . '#',
+            '#^' . preg_quote(ltrim($systemUri->currentBasePath(), DIRECTORY_SEPARATOR)) . '#',
             $this->pathsUtils->rootPath() . DIRECTORY_SEPARATOR,
             $sRelFile
-        );
+        ) ?? $sRelFile;
     }
 
     public function expandFileName(string $file): string
@@ -91,6 +102,23 @@ class AdminHelper
         $expandedBasename = str_replace(['_', '//'], [DIRECTORY_SEPARATOR, '_'], $aPathParts['basename']);
 
         return $this->pathsUtils->rootPath() . DIRECTORY_SEPARATOR . ltrim($expandedBasename, DIRECTORY_SEPARATOR);
+    }
+
+    /**
+     * The image a backup was made from. contractFileName() names a backup after the image's URL path, which starts
+     * with the site's base path when the site is in a subfolder, so that part is not a folder under the site root.
+     */
+    public function expandBackupFileName(string $file): string
+    {
+        $expanded = $this->expandFileName($file);
+        $root = $this->pathsUtils->rootPath() . DIRECTORY_SEPARATOR;
+        $basePath = trim($this->pathsUtils->homeBasePath(), '/');
+
+        if ($basePath !== '' && str_starts_with($expanded, $root . $basePath . '/')) {
+            return $root . substr($expanded, strlen($root . $basePath . '/'));
+        }
+
+        return $expanded;
     }
 
     /** Resolve local paths without allowing traversal, stream wrappers or symlink escapes. */
@@ -142,8 +170,10 @@ class AdminHelper
         try {
             $uri = new Uri($url);
             $path = rawurldecode($uri->getPath());
-            return $uri->getScheme() === 'https'
-                && $uri->getHost() === 'api3.jch-optimize.net'
+            $host = $this->optimizationHost();
+            return $host !== null
+                && $uri->getScheme() === 'https'
+                && $uri->getHost() === $host
                 && ($uri->getPort() === null || $uri->getPort() === 443)
                 && $uri->getUserInfo() === '' && $uri->getQuery() === '' && $uri->getFragment() === ''
                 && str_starts_with($path, '/storage/')
@@ -154,9 +184,54 @@ class AdminHelper
         }
     }
 
+    /**
+     * The API service's host, where optimized images are downloaded from (ApiEndpoints). Null unless
+     * the service is reached over https on the default port, the only way a download is made.
+     */
+    private function optimizationHost(): ?string
+    {
+        $base = ApiEndpoints::apiBaseUrl();
+        $port = parse_url($base, PHP_URL_PORT);
+
+        if (parse_url($base, PHP_URL_SCHEME) !== 'https' || ($port !== null && $port !== 443)) {
+            return null;
+        }
+
+        $host = strtolower((string) parse_url($base, PHP_URL_HOST));
+
+        return $host !== '' ? $host : null;
+    }
+
     public function copyRemoteImage(string $url, string $dest): bool
     {
         return $this->isOptimizationUrl($url) && $this->copyImage($url, $dest);
+    }
+
+    /**
+     * The image's bytes, or null when it is larger than an image may be. Read a piece at a time: asking the stream
+     * for the whole limit at once makes PHP set aside that much memory for every image, however small, which ended a
+     * run's image step on a site with a 128 MB limit (2026-11-13: "Allowed memory size exhausted, tried to allocate
+     * 33558528 bytes", each time after the images had been paid for).
+     */
+    private static function readImage(StreamInterface $stream): ?string
+    {
+        $contents = '';
+
+        while (!$stream->eof()) {
+            $piece = $stream->read(self::IMAGE_READ_BYTES);
+
+            if ($piece === '') {
+                break;
+            }
+
+            $contents .= $piece;
+
+            if (strlen($contents) > self::IMAGE_MAX_BYTES) {
+                return null;
+            }
+        }
+
+        return $contents;
     }
 
     public function copyImage(string $src, string $dest): bool
@@ -169,7 +244,7 @@ class AdminHelper
                     return false;
                 }
                 // Pin a validated public address: redirects and a second DNS resolution are forbidden.
-                $host = 'api3.jch-optimize.net';
+                $host = (string) $this->optimizationHost();
                 $addresses = gethostbynamel($host);
                 if (!$addresses) {
                     return false;
@@ -187,7 +262,7 @@ class AdminHelper
                     RequestOptions::TIMEOUT => 60,
                     RequestOptions::PROXY => '',
                     RequestOptions::PROGRESS => static function ($total, $downloaded): void {
-                        if ($total > 32 * 1024 * 1024 || $downloaded > 32 * 1024 * 1024) {
+                        if ($total > self::IMAGE_MAX_BYTES || $downloaded > self::IMAGE_MAX_BYTES) {
                             throw new \RuntimeException('Image download exceeds size limit');
                         }
                     },
@@ -203,8 +278,8 @@ class AdminHelper
                 $srcStream = GuzzleUtils::streamFor(GuzzleUtils::tryFopen($src, 'rb'));
             }
 
-            $contents = GuzzleUtils::copyToString($srcStream, 32 * 1024 * 1024 + 1);
-            if (strlen($contents) > 32 * 1024 * 1024 || @getimagesizefromstring($contents) === false) {
+            $contents = self::readImage($srcStream);
+            if ($contents === null || @getimagesizefromstring($contents) === false) {
                 return false;
             }
             if (!is_dir(dirname($dest))) {
@@ -220,26 +295,19 @@ class AdminHelper
 
             return rename($temporary, $dest);
         } catch (Exception | GuzzleException $e) {
+            $this->logger?->warning('Couldn\'t copy the image {src} to {dest}: {error}', [
+                'src' => $src,
+                'dest' => $dest,
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+
             return false;
         } finally {
             if (is_string($temporary) && file_exists($temporary)) {
                 unlink($temporary);
             }
         }
-    }
-
-    /**
-     * @deprecated
-     */
-    public function contractFileNameLegacy(string $filePath): string
-    {
-        $difference = $this->subtractPath($filePath, CoreHelper::appendTrailingSlash($this->pathsUtils->rootPath()));
-
-        return str_replace(
-            ['_', '/'],
-            ['__', '_'],
-            $this->normalizePath($difference)
-        );
     }
 
     public function contractFileName(string $filePath): string
@@ -265,118 +333,14 @@ class AdminHelper
     {
         $sUnit = strtolower(substr($value, -1, 1));
 
-        return (int)((int)$value * pow(1024, array_search($sUnit, [1 => 'k', 'm', 'g'])));
+        $exponent = array_search($sUnit, [1 => 'k', 'm', 'g'], true);
+
+        return (int)((int)$value * pow(1024, $exponent === false ? 0 : $exponent));
     }
 
-    public function markOptimized(string $file): void
-    {
-        $metafile = $this->getMetaFile();
-        $metafileDir = dirname($metafile);
-
-        try {
-            if (
-                !file_exists($metafileDir . '/index.html')
-                || !file_exists($metafileDir . '/.htaccess')
-            ) {
-                $html = <<<HTML
-<html><head><title></title></head><body></body></html>
-HTML;
-                File::write($metafileDir . '/index.html', $html);
-                $htaccess = <<<APACHECONFIG
-order deny,allow
-deny from all
-
-<IfModule mod_autoindex.c>
-	Options -Indexes
-</IfModule>
-APACHECONFIG;
-                File::write($metafileDir . '/.htaccess', $htaccess);
-            }
-        } catch (FilesystemException $e) {
-        }
-
-        // The list holds expanded paths, so compare the file before it's masked
-        if (is_dir($metafileDir) && !$this->isAlreadyOptimized($file)) {
-            File::write($metafile, $this->maskFileName($this->normalizePath($file)) . PHP_EOL, false, true);
-            $this->optimizedFiles = null;
-        }
-    }
-
-    public function maskFileName($file): string
+    public function maskFileName(string $file): string
     {
         return '[ROOT]/' . CoreHelper::removeLeadingSlash($this->subtractPath($file, $this->pathsUtils->rootPath()));
-    }
-
-    public function getMetaFile(): string
-    {
-        return $this->pathsUtils->rootPath() . DIRECTORY_SEPARATOR . '.jch' . DIRECTORY_SEPARATOR . 'jch-api2.txt';
-    }
-
-    public function getOptimizedFiles(): array
-    {
-        if ($this->optimizedFiles === null) {
-            $this->optimizedFiles = $this->getCurrentOptimizedFiles();
-        }
-
-        return $this->optimizedFiles;
-    }
-
-    public function filterOptimizedFiles(array $images): array
-    {
-        $normalizedImages = array_map(function ($image) {
-            return $this->normalizePath($image);
-        }, $images);
-
-        return array_diff($normalizedImages, $this->getOptimizedFiles());
-    }
-
-    public function isAlreadyOptimized(string $image): bool
-    {
-        return in_array($this->normalizePath($image), $this->getOptimizedFiles());
-    }
-
-    /**
-     * @return string[]
-     */
-    protected function getCurrentOptimizedFiles(): array
-    {
-        $metafile = $this->getMetaFile();
-
-        if (!file_exists($metafile)) {
-            return [];
-        }
-
-        $optimizeds = file($metafile, FILE_IGNORE_NEW_LINES);
-
-        if ($optimizeds === false) {
-            $optimizeds = [];
-        } else {
-            $optimizeds = array_map(function (string $value) {
-                return str_replace('[ROOT]', $this->pathsUtils->rootPath(), $value);
-            }, $optimizeds);
-        }
-
-        return $optimizeds;
-    }
-
-    public function unmarkOptimized(string $file): void
-    {
-        $metafile = $this->getMetaFile();
-
-        if (!@file_exists($metafile)) {
-            return;
-        }
-
-        $aOptimizedFile = $this->getCurrentOptimizedFiles();
-
-        if (($key = array_search($file, $aOptimizedFile)) !== false) {
-            unset($aOptimizedFile[$key]);
-        }
-
-        $sContents = implode(PHP_EOL, $aOptimizedFile) . PHP_EOL;
-
-        file_put_contents($metafile, $sContents);
-        $this->optimizedFiles = null;
     }
 
     public static function proOnlyField(): string

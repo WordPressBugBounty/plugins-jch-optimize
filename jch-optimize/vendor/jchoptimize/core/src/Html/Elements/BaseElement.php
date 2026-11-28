@@ -25,6 +25,14 @@ use JchOptimize\Core\Html\HtmlElementInterface;
 use JchOptimize\Core\Html\HtmlProcessor;
 
 use function array_merge;
+use function array_values;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_bool;
+use function is_string;
+use function str_starts_with;
+use function substr;
 use function strtolower;
 
 /**
@@ -34,7 +42,7 @@ use function strtolower;
  * @method BaseElement style(string $value)
  * @method BaseElement title(string $value)
  * @method string|false getId()
- * @method array|false getClass()
+ * @method list<string>|false getClass()
  * @method string|false getHidden()
  * @method string|false getStyle()
  * @method string|false getTitle()
@@ -50,7 +58,7 @@ class BaseElement implements HtmlElementInterface
     protected string $parent = '';
 
     /**
-     * @var (HtmlElementInterface|string)[]
+     * @var list<HtmlElementInterface|string>
      */
     protected array $children = [];
 
@@ -100,6 +108,9 @@ class BaseElement implements HtmlElementInterface
         return $this;
     }
 
+    /**
+     * @param array<string, mixed> $attributes
+     */
     public function attributes(array $attributes): static
     {
         $this->attributes->setAttributes($attributes);
@@ -108,11 +119,13 @@ class BaseElement implements HtmlElementInterface
     }
 
     /**
-     * @param string $name
-     * @param array $arguments
-     * @return static|array|bool|string|UriInterface
+     * get{Name}() returns the attribute's value, {name}($value, $delimiter) sets it
+     *
+     * @param array<int, mixed> $arguments
+     *
+     * @return static|string|list<string>|UriInterface|bool
      */
-    public function __call(string $name, array $arguments)
+    public function __call(string $name, array $arguments): static|array|bool|string|UriInterface
     {
         if (str_starts_with($name, 'get')) {
             $name = strtolower(substr($name, 3));
@@ -123,9 +136,12 @@ class BaseElement implements HtmlElementInterface
         $value = $arguments[0] ?? '';
         $delimiter = $arguments[1] ?? null;
 
-        return $this->attribute($name, $value, $delimiter);
+        return $this->attribute($name, $value, is_string($delimiter) ? $delimiter : null);
     }
 
+    /**
+     * @param UriInterface|list<string>|string $value
+     */
     public function data(string $name, UriInterface|array|string $value = ''): static
     {
         $this->attribute('data-' . $name, $value);
@@ -140,6 +156,9 @@ class BaseElement implements HtmlElementInterface
         return $this;
     }
 
+    /**
+     * @param list<HtmlElementInterface|string> $children
+     */
     public function addChildren(array $children): static
     {
         $this->children = array_merge($this->children, $children);
@@ -159,9 +178,23 @@ class BaseElement implements HtmlElementInterface
         return $this->name;
     }
 
+    /**
+     * @return string|list<string>|UriInterface|bool False when the element doesn't have the attribute
+     */
     public function attributeValue(string $name): UriInterface|bool|array|string
     {
         return $this->attributes->getValue($name);
+    }
+
+    public function attributeString(string $name): string
+    {
+        $value = $this->attributes->getValue($name);
+
+        return match (true) {
+            is_bool($value) => '',
+            is_array($value) => implode(' ', $value),
+            default => (string)$value,
+        };
     }
 
     public function hasAttribute(string $name): bool
@@ -169,7 +202,10 @@ class BaseElement implements HtmlElementInterface
         return ($this->attributes->getValue($name) !== false);
     }
 
-    public function firstOfAttributes(array $attributes): UriInterface|bool|array|string
+    /**
+     * @param array<string, string|bool> $attributes Values by attribute name
+     */
+    public function firstOfAttributes(array $attributes): string|bool
     {
         foreach ($attributes as $name => $value) {
             if (($retrievedValue = $this->attributes->getValue($name)) !== false) {
@@ -184,19 +220,19 @@ class BaseElement implements HtmlElementInterface
         return false;
     }
 
+    /**
+     * @return list<HtmlElementInterface|string>
+     */
     public function getChildren(): array
     {
         return $this->children;
     }
 
-    /**
-     * @param int $index
-     * @param HtmlElementInterface|string $child
-     * @return static
-     */
-    public function replaceChild(int $index, $child): static
+    public function replaceChild(int $index, HtmlElementInterface|string $child): static
     {
-        $this->children[$index] = $child;
+        $children = $this->children;
+        $children[$index] = $child;
+        $this->children = array_values($children);
 
         return $this;
     }

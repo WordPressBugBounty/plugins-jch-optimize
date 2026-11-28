@@ -17,6 +17,7 @@ use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
+use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\CacheObject;
 use JchOptimize\Core\Css\Callbacks\CorrectUrls;
 use JchOptimize\Core\Css\Callbacks\ExtractCriticalCss;
@@ -30,15 +31,14 @@ use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Exception;
 use JchOptimize\Core\Exception\PregErrorException;
 use JchOptimize\Core\FileInfo;
+use JchOptimize\Core\Fonts\FallbackFonts;
 use JchOptimize\Core\SerializableTrait;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 use function class_exists;
 use function defined;
-use function function_exists;
-use function mb_convert_encoding;
-use function mb_detect_encoding;
 use function str_replace;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -114,7 +114,12 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
                 $oParser->processMatchesWithCallback($this->cacheObj->getContents() . '}', $this->formatCssCallback)
             );
         } catch (Exception\PregErrorException $oException) {
-            $this->logger?->error('FormatCss failed - ' . $this->debugUrl . ': ' . $oException->getMessage());
+            $this->logger?->error('FormatCss failed in {file} on {url}: {error}', [
+                'file' => $this->debugUrl,
+                'url' => $this->systemUri()->toString(),
+                'error' => $oException->getMessage(),
+                'exception' => $oException,
+            ]);
         }
     }
 
@@ -147,7 +152,12 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
 
             $this->cacheObj->merge($this->correctUrlsCallback->getCacheObject());
         } catch (Exception\PregErrorException $oException) {
-            $this->logger?->error($this->debugUrl . ': ' . $oException->getMessage());
+            $this->logger?->error('Correcting URLs failed in {file} on {url}: {error}', [
+                'file' => $this->debugUrl,
+                'url' => $this->systemUri()->toString(),
+                'error' => $oException->getMessage(),
+                'exception' => $oException,
+            ]);
         }
     }
 
@@ -170,6 +180,7 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
             $this->cacheObj->setContents(
                 $this->cleanEmptyMedias(
                     $oParser->processMatchesWithCallback($this->cacheObj->getContents(), $this->handleAtRulesCallback)
+                    . $this->handleAtRulesCallback->getAndResetFallbackFontFaces()
                 )
             );
             $this->cacheObj->setPotentialCriticalCssAtRules(
@@ -177,9 +188,12 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
             );
             $this->cacheObj->merge($this->handleAtRulesCallback->getCacheObject());
         } catch (Exception\PregErrorException $oException) {
-            $this->logger?->error(
-                'ProcessAtRules failed - ' . $this->debugUrl . ': ' . $oException->getMessage()
-            );
+            $this->logger?->error('ProcessAtRules failed in {file} on {url}: {error}', [
+                'file' => $this->debugUrl,
+                'url' => $this->systemUri()->toString(),
+                'error' => $oException->getMessage(),
+                'exception' => $oException,
+            ]);
         }
 
         $this->extractCriticalCssCallback->getDependencies()->addToPotentialCriticalCssAtRules(
@@ -203,9 +217,12 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
             );
             $this->cacheObj->merge($this->handleAtRulesCallback->getCacheObject());
         } catch (Exception\PregErrorException $e) {
-            $this->logger?->error(
-                'ProcessDynamicCss file failed - ' . $this->debugUrl . ': ' . $e->getMessage()
-            );
+            $this->logger?->error('ProcessDynamicCss failed in {file} on {url}: {error}', [
+                'file' => $this->debugUrl,
+                'url' => $this->systemUri()->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
             $this->cacheObj->setContents($css);
         }
 
@@ -229,6 +246,25 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
         $parser->setCssSearchObject($oCssEmptyMediaObject);
 
         return $parser->replaceMatches($css, '');
+    }
+
+    /**
+     * Adds the metric-matched fallback font after each web font family in the font stacks.
+     */
+    public function processFontFallbacks(): void
+    {
+        if (
+            !$this->getContainer()->get(EditionInterface::class)->isPro()
+            || !$this->params->isEnabled(Settings::OPTIMIZE_FONTS_ENABLE)
+            || !$this->params->isEnabled(Settings::FONT_FALLBACKS)
+        ) {
+            return;
+        }
+
+        /** @see FallbackFonts::rewriteFontStacks() */
+        $this->cacheObj->setContents(
+            $this->getContainer()->get(FallbackFonts::class)->rewriteFontStacks($this->cacheObj->getContents())
+        );
     }
 
     public function processConditionalAtRules(): void
@@ -271,8 +307,6 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
         $atRuleSearchObject->setCssMatch(NestingAtRule::cssNestingAtRuleWithCaptureGroupToken());
         $oParser->setCssSearchObject($atRuleSearchObject);
 
-        $callback->initBudget(null);
-
         try {
             $processed = $oParser->processMatchesWithCallback($this->cacheObj->getContents(), $callback);
 
@@ -282,7 +316,11 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
                 $this->cacheObj->setDynamicCriticalCss($callback->getAndResetTertiaryCss());
             }
         } catch (PregErrorException $e) {
-            $this->logger?->error('Extracting Critical CSS failed: ' . $e->getMessage());
+            $this->logger?->error('Extracting Critical CSS failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
         }
         $this->cacheObj->merge($callback->getMergedCacheObject());
         $callback->getDependencies()
@@ -323,10 +361,15 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
             $this->cacheObj->setBelowFoldFontsKeyFrame(
                 $this->postProcessCriticalCssCallback->getAndResetSecondaryCss()
             );
+            $this->postProcessCriticalCssCallback->addFontPreloads();
             $this->cacheObj->merge($this->postProcessCriticalCssCallback->getCacheObject());
             $criticalCssDependencies->reset();
         } catch (PregErrorException $e) {
-            $this->logger?->error('Post processing critical CSS failed: ' . $e->getMessage());
+            $this->logger?->error('Post processing critical CSS failed on {url}: {error}', [
+                'url' => $this->systemUri()->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
         }
     }
 
@@ -351,7 +394,10 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
                     );
                 }
             } catch (\Exception $ex) {
-                $this->logger?->error($ex->getMessage());
+                $this->logger?->error('Generating the sprite failed: {error}', [
+                    'error' => $ex->getMessage(),
+                    'exception' => $ex,
+                ]);
             }
         }
     }
@@ -372,67 +418,6 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
         throw new Exception\PropertyNotFoundException('Css Info not set');
     }
 
-    private function detectEncoding(string $css): string|false
-    {
-        $possibleEncodings = [
-            'UTF-8',
-            'ASCII',
-            'ISO-8859-1',
-            'Windows-1252',
-            'Windows-1251',
-            'JIS',
-            'EUC-JP',
-            'EUC-KR',
-            'GB2312',
-            'Windows-1254',
-            'UTF-16',
-            'ISO-8859-2',
-            'ISO-8859-3',
-            'ISO-8859-4',
-            'ISO-8859-5',
-            'ISO-8859-6',
-            'ISO-8859-7',
-            'ISO-8859-8',
-            'ISO-8859-9',
-            'ISO-8859-10',
-            'ISO-8859-13',
-            'ISO-8859-14',
-            'ISO-8859-15',
-            'ISO-8859-16',
-        ];
-
-        if (function_exists('mb_detect_encoding')) {
-            return mb_detect_encoding($css, $possibleEncodings, true);
-        }
-
-        return false;
-    }
-
-    private function utf8Encode(string $css): string
-    {
-        try {
-            $strEncoding = $this->detectEncoding($css);
-
-            if ($strEncoding !== false && function_exists('mb_convert_encoding')) {
-                $css = mb_convert_encoding($css, 'UTF-8', $strEncoding);
-
-                if ($css === false) {
-                    throw new Exception\RuntimeException('Character encoding conversion failed.');
-                }
-
-                $css = $this->removeZeroWidthNonBreakingSpace($css);
-            }
-        } catch (\Exception) {
-        }
-
-        return $css;
-    }
-
-    private function removeByteOrderMark(string $css): string
-    {
-        return str_replace("\xEF\xBB\xBF", '', $css);
-    }
-
     private function removeZeroWidthNonBreakingSpace(string $css): string
     {
         $cleanedCss = preg_replace('#[\x{200B}-\x{200D}\x{FEFF}]#u', '', $css);
@@ -442,5 +427,10 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
         }
 
         return $cleanedCss;
+    }
+
+    private function systemUri(): SystemUriResolverInterface
+    {
+        return $this->getContainer()->get(SystemUriResolverInterface::class);
     }
 }

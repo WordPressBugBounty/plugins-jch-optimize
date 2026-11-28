@@ -25,6 +25,7 @@ use JchOptimize\Core\Service\Provider\FeatureHelpers;
 use JchOptimize\Core\Service\Provider\LaminasCache;
 use JchOptimize\Core\Service\Provider\OptimizeImages;
 use JchOptimize\Core\Service\Provider\PageCache;
+use JchOptimize\Core\Service\Provider\Rum;
 use JchOptimize\Core\Service\Provider\SharedEvents;
 use JchOptimize\Core\Service\Provider\Spatie;
 use Joomla\DI\Container as JoomlaContainer;
@@ -74,7 +75,8 @@ abstract class AbstractContainerFactory
         if ($container->get(EditionInterface::class)->isPro()) {
             $container->registerServiceProvider(new FeatureHelpers())
                 ->registerServiceProvider(new OptimizeImages())
-                ->registerServiceProvider(new Spatie());
+                ->registerServiceProvider(new Spatie())
+                ->registerServiceProvider(new Rum());
         }
     }
 
@@ -82,7 +84,7 @@ abstract class AbstractContainerFactory
         VendoredContainer|JoomlaContainer $container
     ): VendoredContainer|JoomlaContainer {
         foreach ((clone $container)->getKeys() as $key) {
-            if ($resource = $container->getResource($key)) {
+            if (is_string($key) && $resource = $container->getResource($key)) {
                 $resource->reset();
             }
         }

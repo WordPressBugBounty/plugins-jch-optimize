@@ -223,6 +223,17 @@ class SectionCallbacks
         echo SettingsPageLayout::addSection($title, $description);
     }
 
+    public static function modeSwitcherPageCacheIntegrationSection(): void
+    {
+        $title = __('Mode Switcher Page Cache Integration', 'jch-optimize');
+        $description = __(
+            'Use this section if you want the Page Cache to be enabled/disabled when JCH Optimize is toggled between Production/Development mode respectively, with the Mode Switcher or the Optimization switch on the Dashboard. You can also enable/disable the Page Cache by itself on the Dashboard and in the Mode Switcher.',
+            'jch-optimize'
+        );
+
+        echo SettingsPageLayout::addSection($title, $description);
+    }
+
     public static function addImageAttributesSection(): void
     {
         echo SettingsPageLayout::addTab('media-tab');
@@ -258,13 +269,35 @@ class SectionCallbacks
         echo SettingsPageLayout::addSection($title, $description);
     }
 
+    public static function loadAvifWebpImagesSection(): void
+    {
+        $title = __('Load AVIF/WEBP Images', 'jch-optimize');
+        $description = __(
+            'Loads the AVIF or WEBP versions of your images in place of the originals, where they exist. The images must be generated first with Optimize Images.',
+            'jch-optimize'
+        );
+
+        echo SettingsPageLayout::addSection($title, $description);
+    }
+
+    public static function loadResponsiveImagesSection(): void
+    {
+        $title = __('Load Responsive Images', 'jch-optimize');
+        $description = __(
+            'Loads smaller versions of your images on smaller screens, where they exist. The images must be generated first with Optimize Images.',
+            'jch-optimize'
+        );
+
+        echo SettingsPageLayout::addSection($title, $description);
+    }
+
     public static function http2PushSection(): void
     {
         echo SettingsPageLayout::addTab('preloads-tab');
 
         $title = __('Http/2 Preload', 'jch-optimize');
         $description = __(
-            'Plugin will send appropriate headers to your server to push resource files before the browser requests them. Please note this only works if http/2 is enabled on the server',
+            'Preloads JavaScript modules, and the files you add below, early in the page. JCH Optimize\'s other features preload what they need on their own: LCP Images preloads the image at the top of the page, and Optimize Fonts its fonts.',
             'jch-optimize'
         );
 
@@ -275,7 +308,8 @@ class SectionCallbacks
     {
         $title = __('Largest Contentful Paint Images', 'jch-optimize');
         $description = __(
-            'Use this section to preload any image identified as the LCP element with a high priority using the new \'fetchpriority\' attribute. These are only preloaded if they appear on the page and will be automatically excluded from lazy load.'
+            'Preloads the LCP image of a page with a high priority, using the \'fetchpriority\' attribute, and keeps it from being lazy loaded. Images are only preloaded on pages where they appear. On a page with none of the images below, and with Page Experience on, the image visitors\' browsers most often reported as the LCP element of that page over the last two weeks is used, for phones and desktops separately.',
+            'jch-optimize'
         );
 
         echo SettingsPageLayout::addSection($title, $description);
@@ -285,7 +319,8 @@ class SectionCallbacks
     {
         $title = __('Optimize Fonts', 'jch-optimize');
         $description = __(
-            'Will optimize the loading of fonts by placing all @font-face content in a separate combined files and preload them. Preconnects will be added for all external domains. Google Font files will simply be preloaded since they already only contain @font-face content.'
+            'Optimizes how fonts load. The @font-face rules used above the fold stay in the critical CSS and their font files are preloaded, Google Fonts can be served from the site, and while a font loads, text can be shown in a fallback font sized like it, so the page doesn\'t shift when the font arrives.',
+            'jch-optimize'
         );
 
         echo SettingsPageLayout::addSection($title, $description);
@@ -362,6 +397,17 @@ class SectionCallbacks
         echo SettingsPageLayout::addSection($title, $description);
     }
 
+    public static function scheduledApiSection(): void
+    {
+        $title = __('Scheduled Optimization', 'jch-optimize');
+        $description = __(
+            'Optimize the images found on your pages automatically with WP-Cron. Each run continues where the last one stopped, and images already optimized are skipped.',
+            'jch-optimize'
+        );
+
+        echo SettingsPageLayout::addSection($title, $description);
+    }
+
     public static function autoApiSection(): void
     {
         $title = __('Optimize Images By URLs');
@@ -378,6 +424,30 @@ class SectionCallbacks
         $title = __('Optimize Images By Folders');
         $description = __(
             'Use the file tree to select the subfolders and files you want to optimize. Files will be optimized in subfolders recursively. If you want to rescale your images while optimizing, enter the new width and height in the respective columns beside each image on the right hand side.',
+            'jch-optimize'
+        );
+
+        echo SettingsPageLayout::addSection($title, $description);
+    }
+
+    public static function rumSection(): void
+    {
+        echo SettingsPageLayout::addTab('page-experience-tab');
+
+        $title = __('Real User Monitoring', 'jch-optimize');
+        $description = __(
+            'Measure how fast the site is for real visitors, in their browsers, and follow it over time on the Page Experience tab.',
+            'jch-optimize'
+        );
+
+        echo SettingsPageLayout::addSection($title, $description);
+    }
+
+    public static function rumAlertsSection(): void
+    {
+        $title = __('Regression Alerts', 'jch-optimize');
+        $description = __(
+            'Once a baseline is set on the Page Experience tab, the last 7 days are compared with it every day. A metric that is worse than the baseline on two consecutive days is reported as a regression.',
             'jch-optimize'
         );
 
@@ -401,7 +471,7 @@ class SectionCallbacks
     {
         $title = __('Mode Switcher Menu', 'jch-optimize');
         $description = __(
-            'The Pro version adds a menu item via a mu-plugin that gives easy access to activate/deactivate the plugin from the menu and provides a visual indicator of what mode the plugin is in. This is useful if you are doing any development work on the site and want to temporarily deactivate the plugin so you can see the changes immediately. The cache will be automatically flushed and a different cache key generated when the plugin is toggled between Production/Development mode using the Mode Switcher.'
+            'JCH Optimize adds a menu to the admin bar that switches between Production and Development mode and switches the page cache on or off, with an icon whose color shows which of the two are on. Development mode is useful if you are doing any development work on the site: your pages are served without optimization, so you can see the changes immediately. The cache will be automatically flushed and a different cache key generated when the mode is switched using the Mode Switcher.'
         );
 
         echo SettingsPageLayout::addSection($title, $description);

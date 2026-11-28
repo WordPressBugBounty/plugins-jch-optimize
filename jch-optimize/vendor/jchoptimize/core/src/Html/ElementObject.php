@@ -26,22 +26,25 @@ class ElementObject
 
     public bool $isNested = false;
     /**
-     * @var array  Name or names of element to search for
+     * @var list<string> Regexes of the names of the elements to search for
      */
-    protected array $aNames;
+    protected array $aNames = [];
     /**
-     * @var array  Array of negative criteria to test against the attributes
+     * @var list<string|array<array-key, mixed>> Criteria the attributes mustn't match; see Parser::processCriteria()
      */
     protected array $aNegAttrCriteria = [];
     /**
-     * @var array  Array of positive criteria to check against the attributes
+     * @var list<string> Criteria the attributes must match
      */
     protected array $aPosAttrCriteria = [];
     /**
-     * @var array  Array of attributes to capture values
+     * @var list<string> Regexes the content must match
      */
     protected array $posContentCriteria = [];
 
+    /**
+     * @var list<string> Regexes the content mustn't match
+     */
     protected array $negContentCriteria = [];
 
     public function __construct()
@@ -49,21 +52,33 @@ class ElementObject
         $this->aNames[] = Parser::htmlGenericElementNameToken();
     }
 
+    /**
+     * @param list<string> $aNames
+     */
     public function setNamesArray(array $aNames): void
     {
         $this->aNames = $aNames;
     }
 
+    /**
+     * @return list<string>
+     */
     public function getNamesArray(): array
     {
         return $this->aNames;
     }
 
+    /**
+     * @param string|array<array-key, mixed> $criteria See Parser::processCriteria()
+     */
     public function addNegAttrCriteriaRegex(string|array $criteria): void
     {
         $this->aNegAttrCriteria[] = $criteria;
     }
 
+    /**
+     * @return list<string|array<array-key, mixed>>
+     */
     public function getNegAttrCriteriaArray(): array
     {
         return $this->aNegAttrCriteria;
@@ -74,11 +89,17 @@ class ElementObject
         $this->aPosAttrCriteria[] = $sCriteria;
     }
 
+    /**
+     * @return list<string>
+     */
     public function getPosAttrCriteriaArray(): array
     {
         return $this->aPosAttrCriteria;
     }
 
+    /**
+     * @return list<string>
+     */
     public function getPosContentCriteriaRegex(): array
     {
         return $this->posContentCriteria;
@@ -89,6 +110,9 @@ class ElementObject
         $this->posContentCriteria[] = $posContentCriteria;
     }
 
+    /**
+     * @return list<string>
+     */
     public function getNegContentCriteriaRegex(): array
     {
         return $this->negContentCriteria;

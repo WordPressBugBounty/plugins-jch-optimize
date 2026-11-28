@@ -15,10 +15,13 @@ namespace JchOptimize\Core\Uri;
 
 final class SrcSetBuilder
 {
+    /**
+     * @param list<SrcSetCandidate> $candidates
+     */
     public static function build(array $candidates): string
     {
         return implode(', ', array_map(
-            fn($c): string => HtmlUriPrinter::print($c['uri']) . ' ' . $c['descriptor'],
+            fn(SrcSetCandidate $c): string => HtmlUriPrinter::print($c->uri) . ' ' . $c->descriptor,
             $candidates
         ));
     }

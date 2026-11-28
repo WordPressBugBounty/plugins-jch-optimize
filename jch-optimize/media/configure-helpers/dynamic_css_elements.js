@@ -66,11 +66,31 @@
     // 📐 Utilities
     // ---------------------------
 
+    // An element that isn't rendered (display: none, or inside something that is) has an empty rect at the top of
+    // the page, so it used to count as above the fold: a hidden off-canvas menu or popup form at the end of the body
+    // brought its rules (labels, inputs, buttons) into the critical CSS. Such an element is judged by its nearest
+    // rendered ancestor below the body instead: a dropdown hidden inside a navbar at the top still counts (the rule
+    // that hides it is what the critical CSS needs), an off-canvas panel whose only ancestor is the body doesn't.
+    const aboveFoldCache = new Map();
+
     const isAboveFold = (el) => {
         if (!el || el.nodeType !== 1) return false;
         if (!el.isConnected) return false;
-        const rect = el.getBoundingClientRect();
-        return rect.top < (window.innerHeight + FOLD_OFFSET);
+        if (el === document.body || el === document.documentElement) return true;
+        if (aboveFoldCache.has(el)) return aboveFoldCache.get(el);
+
+        let result = false;
+
+        for (let node = el; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+            if (node.getClientRects().length > 0) {
+                result = node.getBoundingClientRect().top < (window.innerHeight + FOLD_OFFSET);
+                break;
+            }
+        }
+
+        aboveFoldCache.set(el, result);
+
+        return result;
     };
 
     const ensureRecord = (el) => {
@@ -217,7 +237,19 @@
     // 🟡 Stylesheet Extraction
     // ---------------------------
 
-    const getAllRules = () => {
+    // A <style> a script inserted (one that isn't in the server's HTML) is never in the CSS core builds the critical
+    // CSS from, so its selectors can't be added to it: on zmagazine (run 00456e92, 2026-11-08) UIkit's navbar toggle
+    // icon is an SVG it inserts with a <style> of its own, and ".jl-navbar-toggle svg > .line-3" was found, configured
+    // and reported missing from the critical CSS on every check. Without the server's HTML every sheet is read.
+    const insertedByScript = (sheet, html) => {
+        const node = sheet.ownerNode;
+        if (typeof html !== 'string' || html === '' || !node || node.localName !== 'style') return false;
+        const start = (node.textContent || '').trim().slice(0, 120);
+
+        return start !== '' && !html.includes(start);
+    };
+
+    const getAllRules = (html = null) => {
         const rules = [];
 
         const walk = (ruleList) => {
@@ -239,6 +271,10 @@
 
         for (const sheet of document.styleSheets) {
             try {
+                if (insertedByScript(sheet, html)) {
+                    log('🧩 Skipped a <style> a script inserted:', (sheet.ownerNode.textContent || '').trim().slice(0, 60));
+                    continue;
+                }
                 if (sheet.cssRules) walk(sheet.cssRules);
             } catch {
             }
@@ -251,6 +287,52 @@
     // 🟢 Marker Elements
     // ---------------------------
 
+    // ---------------------------
+    // 📄 The page as the server sent it
+    // ---------------------------
+    //
+    // Core builds the critical CSS from the HTML the server sends, up to the fold marker, so a selector "is already
+    // in the critical CSS" when it matches that HTML - not the rendered page, where scripts have already added
+    // classes and elements. A component library (UIkit, Gantry) does that before the page has even loaded, long before
+    // this helper starts watching: on zmagazine (2026-11-07) the navbar dropdown got the class that hides it
+    // (.jl-drop), and the overlay, sticky header and icons were inserted, by 650 ms, while the helper started at about
+    // 1.5 s. None of them was found, and with only the critical CSS the navbar opened to five times its height.
+    //
+    // A headless collector passes the HTML it received as window.jchDynamicSourceHtml; run by hand, the helper fetches
+    // the page again. Without either it falls back to a copy of the rendered page, as before.
+
+    const MARKER_TAG = /<[a-z][a-z0-9-]*\b[^>]*\bid\s*=\s*["']?jchoptimize-elements-marker\b/i;
+
+    const loadSourceHtml = () => {
+        if (typeof window.jchDynamicSourceHtml === 'string' && window.jchDynamicSourceHtml !== '') {
+            return Promise.resolve(window.jchDynamicSourceHtml);
+        }
+
+        return fetch(window.location.href, {credentials: 'same-origin'})
+            .then((response) => (response.ok ? response.text() : null))
+            .catch(() => null);
+    };
+
+    /** The server's HTML up to core's fold marker (all of its body when it has none), as a document. */
+    const parseSource = (html) => {
+        if (typeof html !== 'string' || html === '') return null;
+
+        const bodyAt = html.search(/<body[\s>]/i);
+        const rest = bodyAt < 0 ? '' : html.slice(bodyAt);
+        const marker = rest.search(MARKER_TAG);
+        const cut = marker < 0 ? html : html.slice(0, bodyAt + marker);
+
+        try {
+            const doc = new DOMParser().parseFromString(cut, 'text/html');
+            log('📄 Server HTML:', marker < 0 ? 'no fold marker, the whole body is compared' : 'cut at the fold marker');
+
+            return doc;
+        } catch {
+            return null;
+        }
+    };
+
+    /** Fallback: a copy of the rendered body, up to the fold marker. */
     const createInitialBeforeMarkerRoot = () => {
         const marker = document.getElementById('jchoptimize-elements-marker');
         if (!marker || !document.body) return null;
@@ -277,11 +359,13 @@
         return root;
     };
 
-    const initialBeforeMarkerRoot = createInitialBeforeMarkerRoot();
+    // Set by process(): the server's HTML before the marker, or the rendered copy when it couldn't be had.
+    let sourceDocument = null;
+    let initialBeforeMarkerRoot = null;
     const initialBeforeMarkerSelectorCache = new Map();
 
     const selectorMatchesInitialBeforeMarker = (selector) => {
-        if (!initialBeforeMarkerRoot) return false;
+        if (!sourceDocument && !initialBeforeMarkerRoot) return false;
         if (initialBeforeMarkerSelectorCache.has(selector)) {
             return initialBeforeMarkerSelectorCache.get(selector);
         }
@@ -289,13 +373,24 @@
         let matches = false;
 
         try {
-            matches = !!initialBeforeMarkerRoot.querySelector(selector);
+            matches = sourceDocument
+                ? sourceDocument.documentElement.matches(selector) || !!sourceDocument.querySelector(selector)
+                : !!initialBeforeMarkerRoot.querySelector(selector);
         } catch {
         }
 
         initialBeforeMarkerSelectorCache.set(selector, matches);
 
         return matches;
+    };
+
+    /** The rendered elements a selector matches outside the head, or [] for one the browser can't query. */
+    const renderedMatches = (selector) => {
+        try {
+            return [...document.querySelectorAll(selector)].filter((el) => !document.head || !document.head.contains(el));
+        } catch {
+            return [];
+        }
     };
 
     const collectMarkerElements = () => {
@@ -324,12 +419,20 @@
     // 🔴 Processing (Split Pipelines)
     // ---------------------------
 
-    const process = () => {
+    const process = async () => {
         observer.disconnect();
 
         console.info('⚙️ Processing...');
 
-        const rules = getAllRules();
+        const html = await sourceHtml;
+        sourceDocument = parseSource(html);
+
+        if (!sourceDocument) {
+            log('📄 The server HTML could not be had: comparing with the rendered page instead');
+            initialBeforeMarkerRoot = createInitialBeforeMarkerRoot();
+        }
+
+        const rules = getAllRules(html);
 
         const mutationElements = [...observedElements.entries()]
             .filter(([_, record]) => hasAttributeMutation(record))
@@ -418,6 +521,28 @@
                 }
 
                 if (ruleMatched) break;
+
+                // -------------------
+                // 📄 Server HTML Pipeline
+                // -------------------
+                // A rule for something above the fold that the server's HTML before the marker doesn't have: a class,
+                // attribute or element a script added, whenever it did, so the critical CSS can't have the rule.
+
+                if (!sourceDocument || selectorMatchesInitialBeforeMarker(normalized)) continue;
+
+                for (const el of renderedMatches(normalized)) {
+                    if (!isAboveFold(el)) continue;
+
+                    if (isDebugTarget(el)) {
+                        log('🟢 Server HTML selector added:', selector, el);
+                    }
+
+                    finalSelectors.add(selector);
+                    ruleMatched = true;
+                    break;
+                }
+
+                if (ruleMatched) break;
             }
         }
 
@@ -426,6 +551,10 @@
         // -------------------
 
         const output = [...finalSelectors].sort();
+
+        // For a headless browser (the AI-assisted optimization pipeline's page collector), which reads
+        // this rather than the console the page's own scripts share.
+        window.jchDynamicCssSelectors = output;
 
         if (output.length) {
             console.table(output.map(s => ({selector: s})));
@@ -479,6 +608,8 @@
     // ---------------------------
     // ⏳ Start
     // ---------------------------
+    const sourceHtml = loadSourceHtml();
+
     setTimeout(() => {
         observer.observe(document.documentElement, {
             attributes: true,
@@ -488,7 +619,7 @@
         });
 
         console.info('🔬 Observing for mutations...');
-        setTimeout(process, SETTLE_DELAY);
+        setTimeout(() => process().catch((error) => console.error('JCH Optimize: Dynamic selector detection failed', error)), SETTLE_DELAY);
 
     }, OBSERVE_DELAY);
 })();

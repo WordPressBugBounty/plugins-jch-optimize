@@ -26,19 +26,14 @@ use JchOptimize\Core\Html\CacheManager;
 use JchOptimize\Core\Html\HtmlManager;
 use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Platform\ProfilerInterface;
-use JchOptimize\Core\Platform\UtilityInterface;
-use JchOptimize\Core\Preloads\Http2Preload;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 use function defined;
 use function ini_get;
 use function ini_set;
-use function json_encode;
 use function version_compare;
-
-use const JSON_PRETTY_PRINT;
-use const JSON_UNESCAPED_SLASHES;
 
 // No direct access
 
@@ -63,11 +58,9 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
         private HtmlProcessor $htmlProcessor,
         private CacheManager $cacheManager,
         private HtmlManager $htmlManager,
-        private Http2Preload $http2Preload,
-        private ProfilerInterface $jProfiler,
-        private UtilityInterface $utility
+        private ProfilerInterface $jProfiler
     ) {
-        $this->jit = ini_get('pcre.jit');
+        $this->jit = (string)ini_get('pcre.jit');
 
         self::setPcreLimits();
 
@@ -107,7 +100,11 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
 
             !JCH_DEBUG ?: $this->jProfiler->attachProfiler($optimizedHtml, $this->htmlProcessor->isAmpPage);
         } catch (ExceptionInterface $e) {
-            $this->logger->error((string)$e);
+            $this->logger?->error('Optimizing {url} failed, so the page was served unoptimized: {error}', [
+                'url' => $this->getContainer()->get(SystemUriResolverInterface::class)->toString(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
             // The page cache must not store the unoptimized page for everyone.
             $this->getContainer()->get(OptimizationRequestPolicy::class)->markFailed();
 
@@ -120,9 +117,10 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
             $stats = $profiler->snapshot();
 
             if ($stats) {
-                $this->logger?->debug(
-                    json_encode($stats, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)
-                );
+                $this->logger?->debug('Optimization profile for {url}', [
+                    'url' => $this->getContainer()->get(SystemUriResolverInterface::class)->toString(),
+                    'stats' => $stats,
+                ]);
             }
         }
 
@@ -165,7 +163,9 @@ class Optimize implements LoggerAwareInterface, ContainerAwareInterface
             $htmlMin = Html::optimize($html, HtmlOptions::fromArray($options));
 
             if ($htmlMin == '') {
-                $this->logger->error('Error while minifying HTML');
+                $this->logger?->error('Minifying the HTML of {url} failed, so it was left as it was', [
+                    'url' => $this->getContainer()->get(SystemUriResolverInterface::class)->toString(),
+                ]);
 
                 $htmlMin = $html;
             }

@@ -47,16 +47,19 @@ class BuildHtmlElement
     /**
      * @throws PregErrorException
      */
+    /**
+     * @param array<array-key, string> $matches A match of Parser's element regex
+     */
     public function buildFromMatch(array $matches): void
     {
         if (!isset($matches['name'])) {
-            $this->build($matches[0]);
+            $this->build($matches[0] ?? '');
 
             return;
         }
 
-        $name = strtolower($matches['name']);
-        $this->element = HtmlElementBuilder::$name();
+        $element = HtmlElementBuilder::create(strtolower($matches['name']));
+        $this->element = $element;
 
         $attrsText = $matches['attributes'] ?? '';
         if ($attrsText !== '') {
@@ -68,7 +71,7 @@ class BuildHtmlElement
         }
 
         if (empty($matches['endTag'])) {
-            $this->element->setOmitClosingTag(true);
+            $element->setOmitClosingTag(true);
         }
     }
 

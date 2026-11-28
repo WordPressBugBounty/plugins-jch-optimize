@@ -14,6 +14,7 @@
 namespace JchOptimize\Core\Cdn;
 
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\Origin;
 use JchOptimize\Core\Uri\Utils;
 
@@ -27,13 +28,17 @@ final class CdnDomain
 
     private readonly string $extensionPattern;
 
+    /**
+     * @param list<string> $extensions Patterns of the file extensions this domain serves
+     */
     public function __construct(
         string|UriInterface $url,
         private readonly array $extensions,
-        CdnScheme $scheme
+        CdnScheme $scheme,
+        SystemUriResolverInterface $systemUri
     ) {
         $this->baseUri = $this->prepareDomain($url, $scheme);
-        $this->origin = Origin::fromUri($this->baseUri);
+        $this->origin = Origin::fromUri($this->baseUri, $systemUri);
 
         $this->extensionPattern = $this->compileExtensionPattern($extensions);
     }
@@ -48,6 +53,9 @@ final class CdnDomain
         return Utils::uriFor($url)->withScheme($scheme->uriScheme());
     }
 
+    /**
+     * @param list<string> $extensions
+     */
     private function compileExtensionPattern(array $extensions): string
     {
         $extensions = array_unique(array_filter($extensions));
@@ -70,6 +78,9 @@ final class CdnDomain
         return (bool)preg_match($this->extensionPattern, $path);
     }
 
+    /**
+     * @return list<string>
+     */
     public function getExtensions(): array
     {
         return $this->extensions;

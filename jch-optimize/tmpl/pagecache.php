@@ -39,7 +39,7 @@ $recordCount = method_exists($items, 'getTotalItemCount') ? $items->getTotalItem
                     <strong><?= $adapter ?></strong>
                 </div>
                 <div>
-                    <span><?= __('HTTP request', 'jch-optimize') ?></span>
+                    <span><?= __('Static files', 'jch-optimize') ?></span>
                     <strong class="<?= $httpRequest == 'yes' ? 'is-enabled' : 'is-disabled' ?>">
                         <?= $httpRequest == 'yes' ? __('On', 'jch-optimize') : __('Off', 'jch-optimize') ?>
                     </strong>

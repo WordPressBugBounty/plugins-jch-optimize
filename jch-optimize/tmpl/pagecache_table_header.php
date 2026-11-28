@@ -34,7 +34,7 @@ defined('_JCH_EXEC') or die('Restricted Access');
         <?= __('Adapter', 'jch-optimize') ?>
     </th>
     <th scope="col" class="text-center">
-        <?= __('HTTP Request', 'jch-optimize') ?>
+        <?= __('Static File', 'jch-optimize') ?>
     </th>
     <th scope="col" class="d-none d-sm-none d-md-none d-lg-table-cell">
         <?= __('Cache ID', 'jch-optimize') ?>

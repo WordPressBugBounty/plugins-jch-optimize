@@ -25,21 +25,17 @@ use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\HtmlElementBuilder;
 use JchOptimize\Core\Html\HtmlManager;
 use JchOptimize\Core\Html\HtmlProcessor;
-use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\HooksInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
-use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\OriginClassifier;
 use JchOptimize\Core\Uri\UriConverter;
 use JchOptimize\Core\Uri\UriNormalizer;
-use JchOptimize\Core\Uri\Utils;
 use SplObjectStorage;
 
 use function defined;
-use function in_array;
 use function usort;
 
 
@@ -62,58 +58,27 @@ class Http2Preload implements ContainerAwareInterface
 
     private PreloadsCollection $otherPreloads;
 
+    /**
+     * @var SplObjectStorage<Preload, null>|null
+     */
     private ?SplObjectStorage $preloads = null;
 
-    private int $imgCounter = 0;
-
-    private int $scriptCounter = 0;
-
-    private int $styleCounter = 0;
-
-    private int $fontCounter = 0;
-
-    private bool $includesAdded = false;
-
     /**
-     * @var Preload[]
+     * @var list<Preload>
      */
     private array $sortedPreloads = [];
 
     public function __construct(
         private SettingsRegistry $params,
         private Cdn $cdn,
-        private CacheInterface $cacheUtils,
         private HooksInterface $hooks,
-        private UtilityInterface $utility,
-        private EditionInterface $edition
+        private UtilityInterface $utility
     ) {
         $this->imagePreloads = new PreloadsCollection();
         $this->fontPreloads = new PreloadsCollection();
         $this->stylePreloads = new PreloadsCollection();
         $this->scriptPreloads = new PreloadsCollection();
         $this->otherPreloads = new PreloadsCollection();
-    }
-
-    public function add(
-        UriInterface $uri,
-        string $fileType,
-        array $attributes = []
-    ): void {
-        if (!$this->enabled()) {
-            return;
-        }
-
-        if (!$this->validateUri($uri)) {
-            return;
-        }
-
-        $fileType = $this->normalizeType($fileType);
-
-        if (!$this->validateType($uri, $fileType)) {
-            return;
-        }
-
-        $this->internalAdd($uri, $fileType, $attributes);
     }
 
     public function enabled(): bool
@@ -123,22 +88,6 @@ class Http2Preload implements ContainerAwareInterface
         }
 
         return $this->enable;
-    }
-
-    private function validateUri(UriInterface $uri): bool
-    {
-        if (!$this->isUriValid($uri)) {
-            return false;
-        }
-
-        if ($this->edition->isPro()) {
-            /** @see Http2Excludes::findHttp2Excludes() */
-            if ($this->getContainer()->get(Http2Excludes::class)->findHttp2Excludes($uri)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     public function isUriValid(UriInterface $uri): bool
@@ -155,34 +104,8 @@ class Http2Preload implements ContainerAwareInterface
         };
     }
 
-    private function validateType(UriInterface $uri, $type): bool
-    {
-        if (
-            !in_array(
-                $type,
-                $this->params->get(Settings::HTTP2_FILE_TYPES, [
-                    'style',
-                    'script',
-                    'font',
-                    'image'
-                ])
-            )
-        ) {
-            return false;
-        }
-
-        if ($type == 'font') {
-            //Only push fonts of type woff/woff2
-            if (!in_array(Utils::fileExtension($uri), ['woff', 'woff2'])) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     /**
-     * @param string[] $attributes
+     * @param array<string, string> $attributes
      */
     private function internalAdd(
         UriInterface $uri,
@@ -218,15 +141,19 @@ class Http2Preload implements ContainerAwareInterface
             return $uri;
         }
 
-        $resolvedUri = UriResolver::resolve(SystemUri::documentBaseUri(), $uri);
+        $systemUri = $this->getContainer()->get(SystemUriResolverInterface::class);
+        $resolvedUri = UriResolver::resolve($systemUri->documentBaseUri(), $uri);
 
-        if ((string)UriResolver::resolve(SystemUri::currentUri(), $uri) === (string)$resolvedUri) {
+        if ((string)UriResolver::resolve($systemUri->currentUri(), $uri) === (string)$resolvedUri) {
             return $uri;
         }
 
         return $resolvedUri;
     }
 
+    /**
+     * @param array<string, string> $attributes Attributes of the preload link besides href and as
+     */
     public function preload(
         UriInterface $uri,
         string $type,
@@ -241,11 +168,7 @@ class Http2Preload implements ContainerAwareInterface
     {
         $modulePreloads = '';
 
-        if (
-            $this->edition->isPro()
-            && $this->enabled()
-            && $this->params->isEnabled(Settings::HTTP2_PRELOAD_MODULES)
-        ) {
+        if ($this->enabled() && $this->params->isEnabled(Settings::HTTP2_PRELOAD_MODULES)) {
             /** @var HtmlProcessor $htmlProcessor */
             $htmlProcessor = $this->getContainer()->get(HtmlProcessor::class);
             $modules = $htmlProcessor->processModulesForPreload();
@@ -275,6 +198,9 @@ class Http2Preload implements ContainerAwareInterface
         }
     }
 
+    /**
+     * @return array<string, string>
+     */
     public function generateLinkHeaders(): array
     {
         $preloadHeaders = [];
@@ -330,6 +256,9 @@ class Http2Preload implements ContainerAwareInterface
         }
     }
 
+    /**
+     * @return list<Preload>
+     */
     private function getSortedPreloads(): array
     {
         if (empty($this->sortedPreloads)) {
@@ -346,45 +275,49 @@ class Http2Preload implements ContainerAwareInterface
         return $this->sortedPreloads;
     }
 
+    /**
+     * @return SplObjectStorage<Preload, null>
+     */
     private function getPreloads(): SplObjectStorage
     {
         if ($this->preloads instanceof SplObjectStorage) {
             return $this->preloads;
         }
 
-        $preloads = new SplObjectStorage();
-        $imagePreloads = $this->imagePreloads;
-        $fontPreloads = $this->fontPreloads;
-        $stylePreloads = $this->stylePreloads;
-        $scriptPreloads = $this->scriptPreloads;
-        $otherPreloads = $this->otherPreloads;
+        $preloads = new PreloadsCollection();
+        $hrefs = [];
 
-        if ($this->edition->isPro()) {
-            /** @var Http2Excludes $httpIncludes */
-            $httpIncludes = $this->getContainer()->get(Http2Excludes::class);
-            $httpIncludes->addHttp2Includes();
+        /** @var Http2Excludes $httpIncludes */
+        $httpIncludes = $this->getContainer()->get(Http2Excludes::class);
+        $httpIncludes->addHttp2Includes();
 
-            if ($httpIncludes->getImagePreloads()->count() > 0) {
-                $imagePreloads = $httpIncludes->getImagePreloads();
-            }
-            if ($httpIncludes->getFontPreloads()->count() > 0) {
-                $fontPreloads = $httpIncludes->getFontPreloads();
-            }
-            if ($httpIncludes->getStylePreloads()->count() > 0) {
-                $stylePreloads = $httpIncludes->getStylePreloads();
-            }
-            if ($httpIncludes->getScriptPreloads()->count() > 0) {
-                $scriptPreloads = $httpIncludes->getScriptPreloads();
+        // Files added in Include Files are preloaded along with the ones JCH Optimize chose, such as the LCP image
+        // and the fonts, once each.
+        foreach (
+            [
+                $this->imagePreloads,
+                $this->fontPreloads,
+                $this->stylePreloads,
+                $this->scriptPreloads,
+                $this->otherPreloads,
+                $httpIncludes->getImagePreloads(),
+                $httpIncludes->getFontPreloads(),
+                $httpIncludes->getStylePreloads(),
+                $httpIncludes->getScriptPreloads(),
+            ] as $collection
+        ) {
+            foreach ($collection as $preload) {
+                $href = (string)$preload->getHref();
+
+                if (!isset($hrefs[$href])) {
+                    $hrefs[$href] = true;
+                    $preloads->offsetSet($preload);
+                }
             }
         }
 
-        $preloads->addAll($imagePreloads);
-        $preloads->addAll($fontPreloads);
-        $preloads->addAll($stylePreloads);
-        $preloads->addAll($scriptPreloads);
-        $preloads->addAll($otherPreloads);
-
-        $this->preloads = $this->hooks->onHttp2GetPreloads($preloads);
+        $filtered = $this->hooks->onHttp2GetPreloads($preloads);
+        $this->preloads = $filtered instanceof PreloadsCollection ? $filtered : $preloads;
 
         return $this->preloads;
     }

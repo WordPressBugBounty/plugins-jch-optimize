@@ -13,7 +13,11 @@
 
 namespace JchOptimize\WordPress\Admin\Settings;
 
+use JchOptimize\Core\Cdn\CdnScheme;
 use JchOptimize\Core\FeatureHelpers\ResponsiveImages;
+use JchOptimize\Core\Settings\ExpiredCacheFrequency;
+use JchOptimize\Core\Settings\Settings;
+use JchOptimize\Core\Settings\WebpBrowserPolicy;
 
 use function __;
 use function array_keys;
@@ -36,9 +40,17 @@ abstract class FieldCallbacks
         ControlRenderer::render('switch', __FUNCTION__, '0');
     }
 
-    public static function order_plugin(): void
+    public static function log_level(): void
     {
-        ControlRenderer::render('switch', __FUNCTION__, '1');
+        $aOptions = [
+            'off'     => __('Nothing', 'jch-optimize'),
+            'error'   => __('Errors', 'jch-optimize'),
+            'warning' => __('Warnings', 'jch-optimize'),
+            'info'    => __('Info', 'jch-optimize'),
+            'debug'   => __('Debug', 'jch-optimize'),
+        ];
+
+        ControlRenderer::render('select', __FUNCTION__, 'warning', $aOptions);
     }
 
     public static function disable_logged_in_users(): void
@@ -161,7 +173,14 @@ abstract class FieldCallbacks
 
     public static function delete_expiry(): void
     {
-        ControlRenderer::render('switch', __FUNCTION__, '1');
+        $options = [
+            ExpiredCacheFrequency::Disabled->value   => __('Disabled', 'jch-optimize'),
+            ExpiredCacheFrequency::Hourly->value     => __('Hourly', 'jch-optimize'),
+            ExpiredCacheFrequency::TwiceDaily->value => __('Twice Daily', 'jch-optimize'),
+            ExpiredCacheFrequency::Daily->value      => __('Daily', 'jch-optimize'),
+        ];
+
+        ControlRenderer::render('select', __FUNCTION__, ExpiredCacheFrequency::Daily->value, $options);
     }
 
     /*
@@ -247,22 +266,20 @@ abstract class FieldCallbacks
     {
         $aOptions = [
             '2' => __('Static css and js files', 'jch-optimize'),
-            '0' => __('PHP file with query', 'jch-optimize'),
-            '1' => __('PHP using url re-write', 'jch-optimize'),
-            '3' => __('PHP using url re-write (Without Options +FollowSymLinks)', 'jch-optimize'),
+            '0' => __('PHP, through WordPress', 'jch-optimize'),
         ];
 
         ControlRenderer::render('select', __FUNCTION__, '2', $aOptions);
     }
 
-    /*
-    Combine Files Automatic Section
-    */
-
     public static function gzip(): void
     {
         ControlRenderer::render('switch', __FUNCTION__, '0');
     }
+
+    /*
+    Combine Files Automatic Section
+    */
 
     public static function html_minify(): void
     {
@@ -415,7 +432,7 @@ abstract class FieldCallbacks
         ControlRenderer::render('switch', __FUNCTION__, '0');
     }
 
-    public static function loadAsynchronous(): void
+    public static function defer_js(): void
     {
         ControlRenderer::render('switch', __FUNCTION__, '0');
     }
@@ -452,6 +469,16 @@ abstract class FieldCallbacks
         ];
 
         ControlRenderer::render('multiselectjs', __FUNCTION__, [], 'js', 'script', 'script', $subfields);
+    }
+
+    public static function js_after_first_paint(): void
+    {
+        ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'js', 'file');
+    }
+
+    public static function js_async(): void
+    {
+        ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'js', 'file');
     }
 
     public static function excludeAllScripts(): void
@@ -555,6 +582,16 @@ abstract class FieldCallbacks
         ControlRenderer::render('multiselect', __FUNCTION__, [], 'url', 'class');
     }
 
+    public static function page_cache_purge_scope(): void
+    {
+        $options = [
+            'affected' => __('Affected pages', 'jch-optimize'),
+            'all'      => __('Whole cache', 'jch-optimize'),
+        ];
+
+        ControlRenderer::render('select.pro', __FUNCTION__, 'affected', $options);
+    }
+
     public static function pro_capture_cache_enable(): void
     {
         ControlRenderer::render('switch.pro', __FUNCTION__, '0');
@@ -582,6 +619,18 @@ abstract class FieldCallbacks
     public static function cf_mode_switcher_integration(): void
     {
         ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    /*
+     Mode Switcher Page Cache Integration Section
+    */
+
+    /**
+     * In both editions: the dashboard's Optimization switch is the mode in the free edition too
+     */
+    public static function pro_page_cache_integration_enable(): void
+    {
+        ControlRenderer::render('switch', __FUNCTION__, '1');
     }
 
     ## Media Tab
@@ -683,6 +732,54 @@ abstract class FieldCallbacks
         ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'lazyload', 'class');
     }
 
+    /*
+     Load AVIF/WEBP Images Section
+    */
+
+    public static function load_avif_webp_images(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '0');
+    }
+
+    public static function pro_load_webp_images(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    public static function load_avif_images(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    public static function unsupported_browsers_policy(): void
+    {
+        $options = [
+            WebpBrowserPolicy::AllBrowsers->value           => __('All browsers', 'jch-optimize'),
+            WebpBrowserPolicy::SupportedBrowsersOnly->value => __('Only supported browsers', 'jch-optimize'),
+        ];
+
+        ControlRenderer::render('select.pro', __FUNCTION__, WebpBrowserPolicy::AllBrowsers->value, $options);
+    }
+
+    /*
+     Load Responsive Images Section
+    */
+
+    public static function pro_load_responsive_images(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '0');
+    }
+
+    public static function responsive_smallest_on_phones(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    public static function replace_srcset_responsive(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
     ## Preloads Tab
 
     /*
@@ -696,19 +793,7 @@ abstract class FieldCallbacks
 
     public static function pro_http2_preload_modules(): void
     {
-        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
-    }
-
-    public static function pro_http2_file_types(): void
-    {
-        $aOptions = [
-            'style'  => 'style',
-            'script' => 'script',
-            'font'   => 'font',
-            'image'  => 'image'
-        ];
-
-        ControlRenderer::render('checkboxes', __FUNCTION__, array_keys($aOptions), $aOptions);
+        ControlRenderer::render('switch', __FUNCTION__, '1');
     }
 
     public static function pro_http2_include(): void
@@ -731,7 +816,7 @@ abstract class FieldCallbacks
         ];
 
         ControlRenderer::render(
-            'multiselectjs.pro',
+            'multiselectjs',
             __FUNCTION__,
             [],
             'http2',
@@ -744,7 +829,7 @@ abstract class FieldCallbacks
 
     public static function pro_http2_exclude(): void
     {
-        ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'http2', 'file');
+        ControlRenderer::render('multiselect', __FUNCTION__, [], 'http2', 'file');
     }
 
     /*
@@ -785,6 +870,26 @@ abstract class FieldCallbacks
         ControlRenderer::render('switch.pro', __FUNCTION__, '0');
     }
 
+    public static function pro_self_host_google_fonts(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    public static function pro_font_fallbacks(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    public static function pro_font_display(): void
+    {
+        $options = [
+            'swap'     => __('Swap: always use the web font, may shift the page', 'jch-optimize'),
+            'optional' => __('Optional: never shifts the page, may skip the web font on slow first visits', 'jch-optimize'),
+        ];
+
+        ControlRenderer::render('select.pro', __FUNCTION__, 'swap', $options);
+    }
+
     public static function pro_force_swap_policy(): void
     {
         ControlRenderer::render('switch.pro', __FUNCTION__, '1');
@@ -793,6 +898,11 @@ abstract class FieldCallbacks
     public static function pro_optimize_font_files(): void
     {
         ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'css', 'file');
+    }
+
+    public static function defer_font_files(): void
+    {
+        ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'font', 'file');
     }
 
     /*
@@ -854,12 +964,12 @@ abstract class FieldCallbacks
     public static function cdn_scheme(): void
     {
         $aOptions = [
-            '0' => __('scheme relative', 'jch-optimize'),
-            '1' => __('http', 'jch-optimize'),
-            '2' => __('https', 'jch-optimize')
+            CdnScheme::Relative->value => __('scheme relative', 'jch-optimize'),
+            CdnScheme::Http->value => __('http', 'jch-optimize'),
+            CdnScheme::Https->value => __('https', 'jch-optimize')
         ];
 
-        ControlRenderer::render('select', __FUNCTION__, '0', $aOptions);
+        ControlRenderer::render('select', __FUNCTION__, CdnScheme::Relative->value, $aOptions);
     }
 
     public static function cookielessdomain(): void
@@ -941,24 +1051,9 @@ abstract class FieldCallbacks
         ControlRenderer::render('switch.pro', __FUNCTION__, '1');
     }
 
-    public static function load_avif_webp_images(): void
-    {
-        ControlRenderer::render('switch.pro', __FUNCTION__, '0');
-    }
-
     public static function pro_web_old_browsers(): void
     {
         ControlRenderer::render('switch.pro', __FUNCTION__, '0');
-    }
-
-    public static function pro_load_webp_images(): void
-    {
-        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
-    }
-
-    public static function load_avif_images(): void
-    {
-        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
     }
 
     /*
@@ -969,9 +1064,14 @@ abstract class FieldCallbacks
         ControlRenderer::render('switch.pro', __FUNCTION__, '1');
     }
 
-    public static function pro_load_responsive_images(): void
+    public static function responsive_image_widths(): void
     {
-        ControlRenderer::render('switch.pro', __FUNCTION__, '0');
+        ControlRenderer::render(
+            'widths.pro',
+            __FUNCTION__,
+            // Not ResponsiveImages::$breakpoints: that class is left out of the free build
+            Settings::RESPONSIVE_IMAGE_WIDTHS->default()
+        );
     }
 
     public static function cropgravity(): void
@@ -1058,6 +1158,71 @@ abstract class FieldCallbacks
     }
 
     /*
+    Scheduled Optimization Section
+    */
+
+    public static function pro_image_cron_frequency(): void
+    {
+        $options = [
+            '0'          => __('Disabled', 'jch-optimize'),
+            'hourly'     => __('Hourly', 'jch-optimize'),
+            'twicedaily' => __('Twice Daily', 'jch-optimize'),
+            'daily'      => __('Daily', 'jch-optimize'),
+        ];
+
+        ControlRenderer::render('select.pro', __FUNCTION__, '0', $options);
+    }
+
+    public static function pro_image_cron_notify(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    public static function pro_image_cron_notify_email(): void
+    {
+        ControlRenderer::render('text.pro', __FUNCTION__, '');
+    }
+
+    /*
+    Page Experience Sections
+    */
+
+    public static function rum_enable(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '0');
+    }
+
+    public static function rum_sample_rate(): void
+    {
+        ControlRenderer::render('text.pro', __FUNCTION__, '10');
+    }
+
+    public static function rum_retention_days(): void
+    {
+        ControlRenderer::render('text.pro', __FUNCTION__, '90');
+    }
+
+    public static function rum_regression_threshold(): void
+    {
+        ControlRenderer::render('text.pro', __FUNCTION__, '20');
+    }
+
+    public static function rum_min_samples(): void
+    {
+        ControlRenderer::render('text.pro', __FUNCTION__, '100');
+    }
+
+    public static function rum_notify(): void
+    {
+        ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    public static function rum_notify_email(): void
+    {
+        ControlRenderer::render('text.pro', __FUNCTION__, '');
+    }
+
+    /*
     Optimize Images By Folders Section
     */
 
@@ -1112,6 +1277,6 @@ abstract class FieldCallbacks
     */
     public static function pro_disableModeSwitcher(): void
     {
-        ControlRenderer::render('switch.pro', __FUNCTION__, '0');
+        ControlRenderer::render('switch', __FUNCTION__, '0');
     }
 }

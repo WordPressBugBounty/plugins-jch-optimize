@@ -26,6 +26,7 @@ use JchOptimize\WordPress\Log\WordpressNoticeLogger;
 use JchOptimize\WordPress\Model\PageCache as PageCacheModel;
 use JchOptimize\WordPress\Model\ReCache;
 use JchOptimize\WordPress\Plugin\Admin;
+use JchOptimize\WordPress\Plugin\Capabilities;
 use JchOptimize\WordPress\View\PageCacheHtml;
 
 use function __;
@@ -61,7 +62,7 @@ class PageCache extends Controller implements WillEnqueueAssets
      */
     public function execute(): bool
     {
-        $this->authorizeAnyCapability(['manage_options', 'jch_clear_page_cache']);
+        $this->authorizeAnyCapability(['manage_options', Capabilities::CLEAR_PAGE_CACHE]);
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;
         /** @var Input $input */
@@ -124,8 +125,7 @@ class PageCache extends Controller implements WillEnqueueAssets
         $this->view->setData([
             'items'       => $paginator,
             'tab'         => 'pagecache',
-            // Passing the style avoids Paginator's ScrollingStylePluginManager, which cannot load alongside
-            // laminas-servicemanager 4 (laminas-paginator 2 declares its $aliases untyped).
+            // Passing the style avoids Paginator's ScrollingStyleFactory, which isn't scoped: only Sliding is shipped.
             'paginator'   => $paginator->getPages(new Sliding()),
             'pageLink'    => $this->redirect,
             'action'      => $this->redirect,

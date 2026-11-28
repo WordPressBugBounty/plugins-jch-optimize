@@ -15,12 +15,16 @@ namespace JchOptimize\Core\Css\Sprite\Handler;
 
 use ImagickException;
 use ImagickPixel;
+use JchOptimize\Core\Css\Sprite\SpriteImage;
 
 use function defined;
 use function in_array;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
+/**
+ * @extends AbstractHandler<\Imagick>
+ */
 class Imagick extends AbstractHandler
 {
     public function getSupportedFormats(): array
@@ -28,156 +32,119 @@ class Imagick extends AbstractHandler
         $imageTypes = [];
 
         try {
-            $oImagick = new \Imagick();
-            $imageFormats = $oImagick->queryFormats();
+            $imageFormats = (new \Imagick())->queryFormats();
         } catch (ImagickException $e) {
-            $this->logger->error($e->getMessage());
+            $this->logger?->error('Imagick couldn\'t list its image formats: {error}', [
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
 
             return [];
         }
 
-        // store supported formats for populating drop downs etc later
-        if (in_array('PNG', $imageFormats)) {
+        if (in_array('PNG', $imageFormats, true)) {
             $imageTypes[] = 'PNG';
-
-            $this->spriteFormats[] = 'PNG';
         }
-        if (in_array('GIF', $imageFormats)) {
+
+        if (in_array('GIF', $imageFormats, true)) {
             $imageTypes[] = 'GIF';
-
-            $this->spriteFormats[] = 'GIF';
         }
-        if (in_array('JPG', $imageFormats) || in_array('JPEG', $imageFormats)) {
+
+        if (in_array('JPG', $imageFormats, true) || in_array('JPEG', $imageFormats, true)) {
             $imageTypes[] = 'JPG';
         }
 
         return $imageTypes;
     }
 
-    public function createSprite($spriteWidth, $spriteHeight, $bgColour, $outputFormat): \Imagick
+    /**
+     * @throws ImagickException
+     */
+    protected function createSprite(int $width, int $height, string $bgColour, string $outputFormat): \Imagick
     {
-        $spriteObject = new \Imagick();
-        // create a new image - set background according to transparency
-        if (!empty($this->options['background'])) {
-            $spriteObject->newImage($spriteWidth, $spriteHeight, new ImagickPixel("#$bgColour"), $outputFormat);
+        $sprite = new \Imagick();
+        $hasBackground = $this->options->background !== '';
+
+        // set the background according to transparency
+        if ($hasBackground) {
+            $sprite->newImage($width, $height, new ImagickPixel("#$bgColour"), $outputFormat);
+        } elseif ($this->options->isTransparent()) {
+            $sprite->newImage($width, $height, new ImagickPixel('#000000'), $outputFormat);
         } else {
-            if ($this->options['is-transparent']) {
-                $spriteObject->newImage($spriteWidth, $spriteHeight, new ImagickPixel('#000000'), $outputFormat);
-            } else {
-                $spriteObject->newImage($spriteWidth, $spriteHeight, new ImagickPixel('#ffffff'), $outputFormat);
-            }
+            $sprite->newImage($width, $height, new ImagickPixel('#ffffff'), $outputFormat);
         }
 
-        // check for transparency option
-        if ($this->options['is-transparent']) {
-            // set background colour to transparent
-            // if no background colour use black
-            if (!empty($this->options['background'])) {
-                $spriteObject->transparentPaintImage(new ImagickPixel("#$bgColour"), 0.0, 0, false);
-            } else {
-                $spriteObject->transparentPaintImage(new ImagickPixel("#000000"), 0.0, 0, false);
-            }
+        // make the background colour, or black when there is none, transparent
+        if ($this->options->isTransparent()) {
+            $transparent = $hasBackground ? "#$bgColour" : '#000000';
+            $sprite->transparentPaintImage(new ImagickPixel($transparent), 0.0, 0, false);
         }
 
-        return $spriteObject;
+        return $sprite;
     }
 
-    public function createBlankImage($fileInfos): \Imagick
+    protected function createImage(SpriteImage $image): ?\Imagick
     {
-        $currentImage = new \Imagick();
-
-        $currentImage->newImage(
-            $fileInfos['original-width'],
-            $fileInfos['original-height'],
-            new ImagickPixel('#ffffff')
-        );
-
-        return $currentImage;
-    }
-
-    /**
-     * @param $spriteObject
-     * @param \Imagick $currentImage
-     * @param $fileInfos
-     *
-     * @return void
-     * @throws ImagickException
-     *
-     * @since version
-     *
-     */
-    public function resizeImage($spriteObject, $currentImage, $fileInfos)
-    {
-        $currentImage->thumbnailImage($fileInfos['width'], $fileInfos['height']);
-    }
-
-    /**
-     * @param \Imagick $spriteObject
-     * @param \Imagick $currentImage
-     * @param $fileInfos
-     * @param $resize
-     *
-     * @return void
-     * @throws ImagickException
-     *
-     */
-    public function copyImageToSprite($spriteObject, $currentImage, $fileInfos, $resize)
-    {
-        $spriteObject->compositeImage(
-            $currentImage,
-            $currentImage->getImageCompose(),
-            $fileInfos['x'],
-            $fileInfos['y']
-        );
-    }
-
-    /**
-     * @param \Imagick $imageObject
-     *
-     * @return void
-     * @since version
-     *
-     */
-    public function destroy($imageObject)
-    {
-        $imageObject->destroy();
-    }
-
-    public function createImage($fileInfos): \Imagick
-    {
-        // Imagick auto-detects file extension when creating object from image
-        $oImage = new \Imagick();
-        $oImage->readImage($fileInfos['path']);
-
-        return $oImage;
-    }
-
-    /**
-     * @param \Imagick $imageObject
-     * @param string $extension
-     * @param string $fileName
-     *
-     * @return void
-     * @throws ImagickException
-     *
-     */
-    public function writeImage($imageObject, $extension, $fileName)
-    {
-        // check if we want to resample image to lower number of colours (to reduce file size)
-        if (
-            in_array($extension, array(
-                'gif',
-                'png'
-            )) && $this->options['image-num-colours'] != 'true-colour'
-        ) {
-            $imageObject->quantizeImage($this->options['image-num-colours'], \Imagick::COLORSPACE_RGB, 0, false, false);
+        // Imagick detects the image format from the file
+        try {
+            $imageObject = new \Imagick();
+            $imageObject->readImage($image->path);
+        } catch (ImagickException) {
+            return null;
         }
-        // if we're creating a JEPG set image quality - 0% - 100%
-        if (in_array($extension, array('jpg', 'jpeg'))) {
+
+        return $imageObject;
+    }
+
+    /**
+     * @throws ImagickException
+     */
+    protected function createBlankImage(SpriteImage $image): \Imagick
+    {
+        $imageObject = new \Imagick();
+        $imageObject->newImage($image->originalWidth, $image->originalHeight, new ImagickPixel('#ffffff'));
+
+        return $imageObject;
+    }
+
+    /**
+     * @throws ImagickException
+     */
+    protected function resizeImage(object $sprite, object $imageObject, SpriteImage $image): void
+    {
+        $imageObject->thumbnailImage($image->width, $image->height);
+    }
+
+    /**
+     * @throws ImagickException
+     */
+    protected function copyImageToSprite(object $sprite, object $imageObject, SpriteImage $image, bool $resized): void
+    {
+        $sprite->compositeImage($imageObject, $imageObject->getImageCompose(), $image->x, $image->y);
+    }
+
+    protected function destroy(object $imageObject): void
+    {
+        $imageObject->clear();
+    }
+
+    /**
+     * @throws ImagickException
+     */
+    protected function writeImage(object $imageObject, string $extension, string $fileName): void
+    {
+        $numColours = $this->options->imageNumColours;
+
+        // resample to fewer colours to reduce the file size
+        if (in_array($extension, ['gif', 'png'], true) && $numColours !== null) {
+            $imageObject->quantizeImage($numColours, \Imagick::COLORSPACE_RGB, 0, false, false);
+        }
+
+        if (in_array($extension, ['jpg', 'jpeg'], true)) {
             $imageObject->setCompression(\Imagick::COMPRESSION_JPEG);
-            $imageObject->SetCompressionQuality($this->options['image-quality']);
+            $imageObject->setCompressionQuality($this->options->imageQuality);
         }
-        // write out image to file
+
         $imageObject->writeImage($fileName);
     }
 }

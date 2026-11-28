@@ -54,7 +54,7 @@ trait ModifyCssUrlsTrait
             $trailingComma = $matches[2] ?? '';
 
             return $modifiedCssUrl->render() . $trailingComma;
-        }, $css);
+        }, $css) ?? $css;
 
         //Remove any empty background declarations, or trailing commas from multiple URLs
         return Helper::removeEmptyBackgroundDeclarations($css);

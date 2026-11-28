@@ -17,14 +17,14 @@ use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\Uri;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriComparator as GuzzleComparator;
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 final class UriComparator
 {
-    public static function isCrossOrigin(UriInterface $modified): bool
+    public static function isCrossOrigin(UriInterface $modified, SystemUriResolverInterface $systemUri): bool
     {
-        $systemDomain = new Uri(SystemUri::currentBaseFull());
-        $modified = UriResolver::resolve(SystemUri::documentBaseUri(), $modified);
+        $systemDomain = new Uri($systemUri->currentBaseFull());
+        $modified = UriResolver::resolve($systemUri->documentBaseUri(), $modified);
 
         return GuzzleComparator::isCrossOrigin($systemDomain, $modified);
     }

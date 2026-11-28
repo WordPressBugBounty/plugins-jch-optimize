@@ -23,7 +23,7 @@ use JchOptimize\Core\FeatureHelpers\CdnDomains;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\Origin;
 use JchOptimize\Core\Uri\UriComparator;
 use JchOptimize\Core\Uri\UriConverter;
@@ -31,6 +31,7 @@ use JchOptimize\Core\Build\EditionInterface;
 
 use function array_merge;
 use function array_unique;
+use function array_values;
 use function trim;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -41,7 +42,7 @@ class Cdn implements ContainerAwareInterface
 
     private ?CdnScheme $scheme = null;
 
-    /** @var CdnDomain[] */
+    /** @var list<CdnDomain> */
     private array $cdnDomains = [];
 
     /** @var array<string, UriInterface> */
@@ -70,15 +71,13 @@ class Cdn implements ContainerAwareInterface
             return $this->scheme;
         }
 
-        return $this->scheme = CdnScheme::tryFrom(
-            $this->params->getString(Settings::CDN_SCHEME)
-        ) ?? CdnScheme::Relative;
+        return $this->scheme = CdnScheme::fromSetting($this->params->get(Settings::CDN_SCHEME));
     }
 
     public function loadCdnResource(UriInterface $uri, ?UriInterface $original = null): UriInterface
     {
         $original ??= $uri;
-        $uri = UriResolver::resolve(SystemUri::documentBaseUri(), $uri);
+        $uri = UriResolver::resolve($this->systemUri()->documentBaseUri(), $uri);
 
         if (!$this->enabled() || empty($this->cdnDomains)) {
             return $original;
@@ -89,7 +88,7 @@ class Cdn implements ContainerAwareInterface
             return $original;
         }
 
-        if (UriComparator::isCrossOrigin($uri)) {
+        if (UriComparator::isCrossOrigin($uri, $this->systemUri())) {
             return $original;
         }
 
@@ -105,15 +104,15 @@ class Cdn implements ContainerAwareInterface
 
     private function initialize(): void
     {
-        $staticFiles = $this->params->getArray(Settings::STATICFILES);
-        $customExt = $this->params->getArray(Settings::CUSTOMCDNEXTENSIONS);
+        $staticFiles = $this->params->getStringList(Settings::STATICFILES);
+        $customExt = $this->params->getStringList(Settings::CUSTOMCDNEXTENSIONS);
 
-        $extensions = array_unique(array_merge($staticFiles, $customExt));
+        $extensions = array_values(array_unique(array_merge($staticFiles, $customExt)));
 
         $domain1 = trim($this->params->getString(Settings::COOKIELESSDOMAIN));
 
         if ($domain1 !== '') {
-            $this->cdnDomains[] = new CdnDomain($domain1, $extensions, $this->getScheme());
+            $this->cdnDomains[] = new CdnDomain($domain1, $extensions, $this->getScheme(), $this->systemUri());
         }
 
         if ($this->edition->isPro()) {
@@ -162,7 +161,7 @@ class Cdn implements ContainerAwareInterface
     public function isOnCdn(UriInterface $uri): bool
     {
         try {
-            $origin = Origin::fromUri($uri);
+            $origin = Origin::fromUri($uri, $this->systemUri());
 
             foreach ($this->cdnDomains as $domain) {
                 if ($origin->equals($domain->getOrigin())) {
@@ -175,6 +174,9 @@ class Cdn implements ContainerAwareInterface
         return false;
     }
 
+    /**
+     * @return list<string> Patterns of the file extensions loaded from the CDN by default
+     */
     public static function getStaticFiles(): array
     {
         return [
@@ -202,11 +204,17 @@ class Cdn implements ContainerAwareInterface
         return false;
     }
 
+    /**
+     * @return list<CdnDomain>
+     */
     public function getCdnDomains(): array
     {
         return $this->cdnDomains;
     }
 
+    /**
+     * @return list<string>
+     */
     public function getCdnFileTypes(): array
     {
         $extensions = [];
@@ -215,6 +223,11 @@ class Cdn implements ContainerAwareInterface
             $extensions = array_merge($extensions, $cdnDomain->getExtensions());
         }
 
-        return array_unique($extensions);
+        return array_values(array_unique($extensions));
+    }
+
+    private function systemUri(): SystemUriResolverInterface
+    {
+        return $this->getContainer()->get(SystemUriResolverInterface::class);
     }
 }

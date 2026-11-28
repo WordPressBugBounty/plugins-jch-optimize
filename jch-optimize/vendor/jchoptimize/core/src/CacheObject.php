@@ -15,11 +15,14 @@ namespace JchOptimize\Core;
 
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Css\Components\CssSelectorList;
+use JchOptimize\Core\FeatureHelpers\FontStylesheet;
+use JchOptimize\Core\FeatureHelpers\LcpImage;
 
-use function array_key_exists;
 use function array_merge;
 use function get_object_vars;
 use function is_array;
+use function is_int;
+use function is_string;
 use function md5;
 use function time;
 
@@ -43,19 +46,43 @@ class CacheObject
 
     private string $belowFoldFontsKeyFrame = '';
 
+    /**
+     * @var list<string|UriInterface> The images the CSS uses
+     */
     private array $images = [];
 
+    /**
+     * @var list<FontStylesheet> Google Fonts stylesheets the CSS imports
+     */
     private array $gFonts = [];
 
+    /**
+     * @var list<UriInterface> Origins of the files the CSS uses
+     */
     private array $prefetches = [];
 
+    /**
+     * @var list<CssSelectorList> Selectors of rules with background images
+     */
     private array $bgSelectors = [];
 
+    /**
+     * @var list<LcpImage> Background images to preload as the LCP image
+     */
     private array $lcpImages = [];
 
     private string $criticalCssId = '';
 
-    private array $http2Preloads = [];
+    /**
+     * @var array<UriInterface|string> Font files the critical CSS uses, for Optimize Fonts to preload
+     */
+    private array $fontPreloads = [];
+
+    /**
+     * @var list<string> The @font-face rules of deferred font files (Settings::DEFER_FONT_FILES), for the page to add
+     *      after it loads
+     */
+    private array $deferredFontFaces = [];
 
     public function getEtag(): string
     {
@@ -88,6 +115,9 @@ class CacheObject
         return $this;
     }
 
+    /**
+     * @param list<string|UriInterface> $images
+     */
     public function setImages(array $images): static
     {
         $this->images = $images;
@@ -102,6 +132,9 @@ class CacheObject
         return $this;
     }
 
+    /**
+     * @param list<FontStylesheet> $gFonts
+     */
     public function setGFonts(array $gFonts): static
     {
         $this->gFonts = $gFonts;
@@ -109,13 +142,16 @@ class CacheObject
         return $this;
     }
 
-    public function addGFonts(array $gFont): static
+    public function addGFonts(FontStylesheet $gFont): static
     {
         $this->gFonts[] = $gFont;
 
         return $this;
     }
 
+    /**
+     * @param list<UriInterface> $prefetches
+     */
     public function setPrefetches(array $prefetches): static
     {
         $this->prefetches = $prefetches;
@@ -130,6 +166,9 @@ class CacheObject
         return $this;
     }
 
+    /**
+     * @param list<CssSelectorList> $bgSelectors
+     */
     public function setBgSelectors(array $bgSelectors): static
     {
         $this->bgSelectors = $bgSelectors;
@@ -144,6 +183,9 @@ class CacheObject
         return $this;
     }
 
+    /**
+     * @param list<LcpImage> $lcpImages
+     */
     public function setLcpImages(array $lcpImages): static
     {
         $this->lcpImages = $lcpImages;
@@ -151,33 +193,48 @@ class CacheObject
         return $this;
     }
 
-    public function addLcpImages(array $lcpImage): static
+    public function addLcpImages(LcpImage $lcpImage): static
     {
         $this->lcpImages[] = $lcpImage;
 
         return $this;
     }
 
+    /**
+     * @return list<FontStylesheet>
+     */
     public function getGFonts(): array
     {
         return $this->gFonts;
     }
 
+    /**
+     * @return list<string|UriInterface>
+     */
     public function getImages(): array
     {
         return $this->images;
     }
 
+    /**
+     * @return list<UriInterface>
+     */
     public function getPrefetches(): array
     {
         return $this->prefetches;
     }
 
+    /**
+     * @return list<CssSelectorList>
+     */
     public function getBgSelectors(): array
     {
         return $this->bgSelectors;
     }
 
+    /**
+     * @return list<LcpImage>
+     */
     public function getLcpImages(): array
     {
         return $this->lcpImages;
@@ -197,7 +254,8 @@ class CacheObject
         $this->prefetches = array_merge($this->prefetches, $object->getPrefetches());
         $this->bgSelectors = array_merge($this->bgSelectors, $object->getBgSelectors());
         $this->lcpImages = array_merge($this->lcpImages, $object->getLcpImages());
-        $this->http2Preloads = array_merge($this->http2Preloads, $object->getHttp2Preloads());
+        $this->fontPreloads = array_merge($this->fontPreloads, $object->getFontPreloads());
+        $this->deferredFontFaces = array_merge($this->deferredFontFaces, $object->getDeferredFontFaces());
 
         return $this;
     }
@@ -312,15 +370,13 @@ class CacheObject
      * Fields that are a pure function of the combined input files' bytes: two logical
      * cache entries with identical `contents` will also have identical values for these,
      * so they're stored once alongside `contents` in the content-addressed bundle instead
-     * of being duplicated in every per-key wrapper.
+     * of being duplicated in every per-key wrapper. LCP images, font preloads, deferred fonts and prefetches
+     * also depend on settings, which only the per-key wrapper's key includes, so they stay there.
      */
     private const SHARED_FIELDS = [
         'images',
         'gFonts',
-        'prefetches',
         'bgSelectors',
-        'lcpImages',
-        'http2Preloads',
     ];
 
     /**
@@ -329,14 +385,11 @@ class CacheObject
      * from per-invocation metadata.
      *
      * @param callable(string, array<string, mixed>): string $storeContent
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function toCacheRepresentation(callable $storeContent): array
     {
         $metadata = get_object_vars($this);
-        $importedContents = $metadata['importedContents'] ?? null;
-        $contents = $metadata['contents'];
-
         $sharedMeta = [];
 
         foreach (self::SHARED_FIELDS as $field) {
@@ -346,50 +399,111 @@ class CacheObject
 
         unset($metadata['contents'], $metadata['etag'], $metadata['importedContents']);
 
-        $metadata['contentId'] = $storeContent($contents, $sharedMeta);
+        $metadata['contentId'] = $storeContent($this->contents, $sharedMeta);
 
-        if ($importedContents instanceof self) {
-            $metadata['importedContents'] = $importedContents->toCacheRepresentation($storeContent);
+        if ($this->importedContents instanceof self) {
+            $metadata['importedContents'] = $this->importedContents->toCacheRepresentation($storeContent);
         }
 
         return $metadata;
     }
 
     /**
-     * Rebuild a cache object from its separated content and metadata representation.
+     * Rebuild a cache object from its separated content and metadata representation. Values of the wrong type,
+     * such as those a cache written by an earlier version holds, are left out.
      *
-     * @param array<string, mixed> $representation
-     * @param callable(string): array<string, mixed> $getContent
+     * @param array<array-key, mixed> $representation
+     * @param callable(string): array<array-key, mixed> $getContent
      */
     public static function fromCacheRepresentation(array $representation, callable $getContent): self
     {
         $object = new self();
         $contentId = $representation['contentId'] ?? '';
-        $bundle = $getContent($contentId);
-        $object->contents = (string)($bundle['contents'] ?? '');
+        $bundle = $getContent(is_string($contentId) ? $contentId : '');
+        $object->contents = self::stringOf($bundle['contents'] ?? '');
         $object->etag = md5($object->contents);
-        $object->filemtime = (int)($representation['filemtime'] ?? time());
+        $filemtime = $representation['filemtime'] ?? null;
+        $object->filemtime = is_int($filemtime) ? $filemtime : time();
 
-        foreach (self::SHARED_FIELDS as $field) {
-            if (isset($bundle[$field]) && is_array($bundle[$field])) {
-                $object->{$field} = $bundle[$field];
-            }
-        }
+        $object->images = self::urisOrStrings($bundle['images'] ?? []);
+        $object->gFonts = self::instancesOf($bundle['gFonts'] ?? [], FontStylesheet::class);
+        $object->bgSelectors = self::instancesOf($bundle['bgSelectors'] ?? [], CssSelectorList::class);
+
+        $object->prefetches = self::instancesOf($representation['prefetches'] ?? [], UriInterface::class);
+        $object->lcpImages = self::instancesOf($representation['lcpImages'] ?? [], LcpImage::class);
+        $object->fontPreloads = self::urisOrStrings($representation['fontPreloads'] ?? []);
+        $object->deferredFontFaces = self::strings($representation['deferredFontFaces'] ?? []);
+        $object->imports = self::stringOf($representation['imports'] ?? '');
+        $object->criticalCss = self::stringOf($representation['criticalCss'] ?? '');
+        $object->dynamicCriticalCss = self::stringOf($representation['dynamicCriticalCss'] ?? '');
+        $object->potentialCriticalCssAtRules = self::stringOf($representation['potentialCriticalCssAtRules'] ?? '');
+        $object->belowFoldFontsKeyFrame = self::stringOf($representation['belowFoldFontsKeyFrame'] ?? '');
+        $object->criticalCssId = self::stringOf($representation['criticalCssId'] ?? '');
 
         $importedContents = $representation['importedContents'] ?? null;
-        unset($representation['contentId'], $representation['filemtime'], $representation['importedContents']);
-
-        foreach ($representation as $property => $value) {
-            if (array_key_exists($property, get_object_vars($object))) {
-                $object->{$property} = $value;
-            }
-        }
 
         if (is_array($importedContents)) {
             $object->importedContents = self::fromCacheRepresentation($importedContents, $getContent);
         }
 
         return $object;
+    }
+
+    private static function stringOf(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function strings(mixed $values): array
+    {
+        $result = [];
+
+        foreach (is_array($values) ? $values : [] as $value) {
+            if (is_string($value)) {
+                $result[] = $value;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return list<string|UriInterface>
+     */
+    private static function urisOrStrings(mixed $values): array
+    {
+        $result = [];
+
+        foreach (is_array($values) ? $values : [] as $value) {
+            if (is_string($value) || $value instanceof UriInterface) {
+                $result[] = $value;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $class
+     *
+     * @return list<T>
+     */
+    private static function instancesOf(mixed $values, string $class): array
+    {
+        $result = [];
+
+        foreach (is_array($values) ? $values : [] as $value) {
+            if ($value instanceof $class) {
+                $result[] = $value;
+            }
+        }
+
+        return $result;
     }
 
     public function setCriticalCssId(string $id): static
@@ -404,21 +518,32 @@ class CacheObject
         return $this->criticalCssId;
     }
 
-    public function getHttp2Preloads(): array
+    /**
+     * @return array<UriInterface|string>
+     */
+    public function getFontPreloads(): array
     {
-        return $this->http2Preloads;
+        return $this->fontPreloads;
     }
 
-    public function setHttp2Preloads(array $http2Preloads): static
+    public function addFontPreload(UriInterface|string $uri): static
     {
-        $this->http2Preloads = $http2Preloads;
+        $this->fontPreloads[] = $uri;
 
         return $this;
     }
 
-    public function addHttp2Preloads(array $http2Preload): static
+    /**
+     * @return list<string>
+     */
+    public function getDeferredFontFaces(): array
     {
-        $this->http2Preloads[] = $http2Preload;
+        return $this->deferredFontFaces;
+    }
+
+    public function addDeferredFontFace(string $fontFace): static
+    {
+        $this->deferredFontFaces[] = $fontFace;
 
         return $this;
     }
@@ -426,6 +551,24 @@ class CacheObject
     public function setImportedContents(CacheObject $importedContents): CacheObject
     {
         $this->importedContents = $importedContents;
+
+        return $this;
+    }
+
+    /**
+     * Adds the contents of one more @import after those of the file's earlier ones, in the order they are imported.
+     * Setting them instead kept only the file's last @import: a theme stylesheet that imports Lora and then Cormorant
+     * Garamond lost Lora's @font-face rules from its combined file. The request that combined the file still had them
+     * in its critical CSS, which processing the imported file added as it went, but every request served from the
+     * cache had neither the rules nor their preloads (havenofhope, run f9256a05).
+     */
+    public function addImportedContents(CacheObject $importedContents): static
+    {
+        if ($this->importedContents instanceof self) {
+            $this->importedContents->merge($importedContents);
+        } else {
+            $this->importedContents = $importedContents;
+        }
 
         return $this;
     }

@@ -14,11 +14,29 @@ declare(strict_types=1);
 
 namespace JchOptimize\Core\Cdn;
 
+/**
+ * The scheme prepended to CDN domains, persisted as Settings::CDN_SCHEME. Settings saved before 2026-10 hold the
+ * digits '0', '1' and '2'; fromSetting() still reads them, and LegacySettingValues rewrites them on update.
+ */
 enum CdnScheme: string
 {
-    case Relative = '0';
-    case Http = '1';
-    case Https = '2';
+    case Relative = 'relative';
+    case Http = 'http';
+    case Https = 'https';
+
+    /** The values Settings::CDN_SCHEME had before it held the case names, mapped to the cases. */
+    public const LEGACY_VALUES = ['0' => self::Relative, '1' => self::Http, '2' => self::Https];
+
+    public static function fromSetting(mixed $value): self
+    {
+        if ($value instanceof self) {
+            return $value;
+        }
+
+        $value = is_scalar($value) ? (string)$value : '';
+
+        return self::tryFrom($value) ?? self::LEGACY_VALUES[$value] ?? self::Relative;
+    }
 
     public function uriScheme(): string
     {

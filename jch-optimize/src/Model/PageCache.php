@@ -17,8 +17,14 @@ use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use Exception;
 use JchOptimize\Core\Mvc\Model;
-use JchOptimize\Core\PageCache\CaptureCache;
-use JchOptimize\Core\PageCache\PageCache as CorePageCache;
+use JchOptimize\Core\PageCache\CaptureCacheHtaccessManager;
+use JchOptimize\Core\PageCache\CaptureCachePolicy;
+use JchOptimize\Core\PageCache\CaptureCacheStore;
+use JchOptimize\Core\PageCache\PageCacheInvalidator;
+use JchOptimize\Core\PageCache\PageCacheItem;
+use JchOptimize\Core\PageCache\PageCacheItemQuery;
+use JchOptimize\Core\PageCache\PageCacheRepository;
+use JchOptimize\WordPress\Service\Edition;
 use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
 
 use function get_transient;
@@ -28,15 +34,13 @@ use function set_transient;
 
 class PageCache extends Model
 {
-    /**
-     * name of currently used cache adapter
-     *
-     * @var string
-     */
-    private string $adapter;
-
-    public function __construct(Input $input, private CorePageCache $pageCache, Container $container)
-    {
+    public function __construct(
+        Input $input,
+        private PageCacheItemQuery $itemQuery,
+        private PageCacheInvalidator $invalidator,
+        private PageCacheRepository $repository,
+        Container $container
+    ) {
         $this->setContainer($container);
 
         try {
@@ -86,12 +90,14 @@ class PageCache extends Model
 
     public function updateHtaccess(): void
     {
-        if ((new \JchOptimize\WordPress\Service\Edition())->isPro() && $this->pageCache instanceof CaptureCache) {
-            /** @see CaptureCache::updateHtaccess() */
-            $this->getContainer()->get(CaptureCache::class)->updateHtaccess();
+        if ((new Edition())->isPro()) {
+            $this->getContainer()->get(CaptureCacheHtaccessManager::class)->update();
         }
     }
 
+    /**
+     * @return list<PageCacheItem>
+     */
     public function getItems(): array
     {
         $filters = [
@@ -108,7 +114,7 @@ class PageCache extends Model
             $filterState = $this->getState()->get("filter_{$filter}");
 
             if (! empty($filterState)) {
-                $this->pageCache->setFilter("filter_{$filter}", $filterState);
+                $this->itemQuery->setFilter("filter_{$filter}", $filterState);
             }
         }
 
@@ -116,29 +122,32 @@ class PageCache extends Model
         $fullOrderingList = $this->getState()->get('list_fullordering');
 
         if (! empty($fullOrderingList)) {
-            $this->pageCache->setList('list_fullordering', str_replace('_', ' ', $fullOrderingList));
+            $this->itemQuery->setList('list_fullordering', str_replace('_', ' ', $fullOrderingList));
         }
 
-        return $this->pageCache->getItems();
+        // The free build leaves out the capture cache
+        return $this->itemQuery->getItems(
+            (new Edition())->isPro() ? $this->getContainer()->get(CaptureCacheStore::class) : null
+        );
     }
 
     public function delete(array $ids): bool
     {
-        return $this->pageCache->deleteItemsByIds($ids);
+        return $this->invalidator->deleteItemsByIds($ids);
     }
 
     public function deleteAll(): bool
     {
-        return $this->pageCache->deleteAllItems();
+        return $this->invalidator->deleteAllItems();
     }
 
     public function getAdapterName(): string
     {
-        return $this->pageCache->getAdapterName();
+        return $this->repository->getAdapterName();
     }
 
     public function isCaptureCacheEnabled(): bool
     {
-        return $this->pageCache->isCaptureCacheEnabled();
+        return (new Edition())->isPro() && $this->getContainer()->get(CaptureCachePolicy::class)->isEnabled();
     }
 }

@@ -21,7 +21,7 @@ use FilesystemIterator;
 use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\HtmlElementInterface;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\AttributeClassifier;
 use JchOptimize\Core\Uri\Utils;
 use RecursiveDirectoryIterator;
@@ -71,15 +71,6 @@ class Helper
     }
 
 
-    /**
-     * @return string
-     * @deprecated
-     */
-    public static function getBaseFolder(): string
-    {
-        return SystemUri::currentBasePath();
-    }
-
     public static function strReplace(string $search, string $replace, string $subject): string
     {
         return (string)str_replace(self::cleanPath($search), $replace, self::cleanPath($subject));
@@ -114,6 +105,12 @@ class Helper
         return (bool)preg_match('#^<!DOCTYPE html>#i', trim($html));
     }
 
+    /**
+     * A list setting's values: an array, or a comma separated string, with the strings trimmed and the empty values
+     * left out
+     *
+     * @return array<array-key, mixed>
+     */
     public static function getArray(mixed $value): array
     {
         if (is_array($value)) {
@@ -270,7 +267,7 @@ class Helper
      *
      * @return bool
      */
-    public static function uriInvalid(UriInterface $uri): bool
+    public static function uriInvalid(UriInterface $uri, SystemUriResolverInterface $systemUri): bool
     {
         if ((string)$uri == '') {
             return true;
@@ -282,7 +279,7 @@ class Helper
             && $uri->getQuery() == ''
             && $uri->getFragment() == ''
         ) {
-            if ($uri->getPath() == '/' || $uri->getPath() == SystemUri::currentBasePath()) {
+            if ($uri->getPath() == '/' || $uri->getPath() == $systemUri->currentBasePath()) {
                 return true;
             }
         }
@@ -327,17 +324,27 @@ class Helper
         return ltrim($path, '/\\');
     }
 
-    public static function getElementWidth(HtmlElementInterface $element): int
+    /**
+     * Whether a value is one URL of an image format next-gen copies are made from (JPEG, PNG or GIF): what a
+     * data-src that a theme's script loads an image from must be before core touches it (DataSrcImages, and the
+     * images the image optimization API is sent). A lightbox's "#modal", a video, a list of URLs or markup isn't.
+     */
+    public static function isImageUrl(string $value): bool
     {
-        return (int)($element->attributeValue('width') ?: $element->attributeValue('data-width') ?: 0);
+        return preg_match('#^[^\s,"\'<>]+\.(?:jpe?g|png|gif)(?:[?\#][^\s,"\'<>]*)?$#i', $value) === 1;
     }
 
-    public static function removeEmptyBackgroundDeclarations($css): string
+    public static function getElementWidth(HtmlElementInterface $element): int
+    {
+        return (int)($element->attributeString('width') ?: $element->attributeString('data-width') ?: 0);
+    }
+
+    public static function removeEmptyBackgroundDeclarations(string $css): string
     {
         return preg_replace(
             ['#background(?:-image)?\s*+:\s*+(?:!important)?\s*+(?:;\s*+|(?=(?:}|$)))#', '#,\s*+;#'],
             ['', ';'],
             $css
-        );
+        ) ?? $css;
     }
 }

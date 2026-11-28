@@ -6,6 +6,7 @@ use ArrayObject;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
 use Throwable;
 
+/** @final */
 class ExceptionEvent extends PostEvent
 {
     /**

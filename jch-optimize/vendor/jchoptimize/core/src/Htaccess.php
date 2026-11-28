@@ -17,6 +17,7 @@ use JchOptimize\Core\Platform\PathsInterface;
 use RuntimeException;
 use Throwable;
 
+use function array_reverse;
 use function array_slice;
 use function file_exists;
 use function implode;
@@ -25,15 +26,17 @@ use function preg_match;
 use function preg_match_all;
 use function preg_quote;
 use function preg_replace;
-use function preg_replace_callback;
 use function strlen;
+use function substr_replace;
 
 use const PHP_EOL;
 use const PREG_OFFSET_CAPTURE;
+use const PREG_SET_ORDER;
 
 abstract class Htaccess
 {
     /**
+     * @param array{string, string} $lineDelimiters The lines that start and end the section
      * @throws Throwable
      */
     public static function updateHtaccess(
@@ -57,6 +60,9 @@ abstract class Htaccess
         );
     }
 
+    /**
+     * @param array{string, string} $delimiters
+     */
     private static function updateHtaccessContent(
         string $existingContents,
         array $delimiters,
@@ -101,6 +107,8 @@ abstract class Htaccess
 
     /**
      * Will remove the target section from the htaccess file
+     *
+     * @param array{string, string} $lineDelimiters The lines that start and end the section
      * @throws Throwable
      */
     public static function cleanHtaccess(PathsInterface $pathsUtils, array $lineDelimiters): void
@@ -112,6 +120,9 @@ abstract class Htaccess
         }
     }
 
+    /**
+     * @param array{string, string} $delimiters
+     */
     private static function cleanHtaccessContents(string $existingContents, array $delimiters): string
     {
         $delimiter0 = preg_quote($delimiters[0], '#');
@@ -119,34 +130,37 @@ abstract class Htaccess
         // The section with the line breaks around it, some of which updateHtaccessContent() added with it
         $regex = "#(?<before>\R*)[ \t]*{$delimiter0}.*?{$delimiter1}[ \t]*(?<after>\R*)#s";
 
-        $cleaned = preg_replace_callback(
-            $regex,
-            static function (array $match) use ($existingContents): string {
-                $before = self::lineBreaks($match['before'][0]);
-                $after = self::lineBreaks($match['after'][0]);
-                $atStart = $match[0][1] === 0;
-                $atEnd = $match[0][1] + strlen($match[0][0]) === strlen($existingContents);
+        if (!preg_match_all($regex, $existingContents, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+            return $existingContents;
+        }
 
-                // Remove the line breaks that were added with the section, so the file is left as it was before
-                return match (true) {
-                    $atStart && $atEnd => '',
-                    // Prepended: the section was followed by two line breaks
-                    $atStart => implode('', array_slice($after, 2)),
-                    // Appended: the section was preceded by two line breaks
-                    $atEnd => implode('', array_slice($before, 2)),
-                    // After a marker: the section was preceded by two line breaks and followed by one. The rules on
-                    // either side stay on lines of their own.
-                    default => implode('', array_slice($before, 2)) . implode('', array_slice($after, 1))
-                        ?: ($before[0] ?? $after[0] ?? PHP_EOL),
-                };
-            },
-            $existingContents,
-            -1,
-            $count,
-            PREG_OFFSET_CAPTURE
-        );
+        $cleaned = $existingContents;
 
-        return $cleaned ?? $existingContents;
+        // From the last section back, so the offsets of the ones before it still hold
+        foreach (array_reverse($matches) as $match) {
+            [$section, $offset] = $match[0];
+            $before = self::lineBreaks($match['before'][0]);
+            $after = self::lineBreaks($match['after'][0]);
+            $atStart = $offset === 0;
+            $atEnd = $offset + strlen($section) === strlen($existingContents);
+
+            // Remove the line breaks that were added with the section, so the file is left as it was before
+            $replacement = match (true) {
+                $atStart && $atEnd => '',
+                // Prepended: the section was followed by two line breaks
+                $atStart => implode('', array_slice($after, 2)),
+                // Appended: the section was preceded by two line breaks
+                $atEnd => implode('', array_slice($before, 2)),
+                // After a marker: the section was preceded by two line breaks and followed by one. The rules on
+                // either side stay on lines of their own.
+                default => implode('', array_slice($before, 2)) . implode('', array_slice($after, 1))
+                    ?: ($before[0] ?? $after[0] ?? PHP_EOL),
+            };
+
+            $cleaned = substr_replace($cleaned, $replacement, $offset, strlen($section));
+        }
+
+        return $cleaned;
     }
 
     /**
@@ -160,6 +174,7 @@ abstract class Htaccess
     }
 
     /**
+     * @param array{string, string} $delimiters
      * @throws Throwable
      */
     private static function withLockedHtaccess(

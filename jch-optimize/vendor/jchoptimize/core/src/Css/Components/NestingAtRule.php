@@ -15,9 +15,10 @@ namespace JchOptimize\Core\Css\Components;
 
 use CodeAlfa\RegexTokenizer\Css;
 use JchOptimize\Core\Css\CssComponents;
+use JchOptimize\Core\Css\LoadableFromMatch;
 use JchOptimize\Core\Exception\InvalidArgumentException;
 
-class NestingAtRule implements CssComponents
+class NestingAtRule implements CssComponents, LoadableFromMatch
 {
     use Css;
 
@@ -52,6 +53,9 @@ class NestingAtRule implements CssComponents
         return self::loadFromMatch($matches);
     }
 
+    /**
+     * @param array<array-key, string> $matches
+     */
     public static function loadFromMatch(array $matches): static
     {
         // If for some reason we didn't get the groups, fall back.

@@ -17,6 +17,7 @@ use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UploadedFileInterface;
 use Exception;
 use JchOptimize\Core\Mvc\Model;
+use JchOptimize\Core\Settings\LegacySettingValues;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Settings\Settings;
 
@@ -31,21 +32,36 @@ use const PATHINFO_EXTENSION;
 
 class BulkSettings extends Model
 {
-    /**
-     * Left out of exports, so an import must not erase them.
-     */
-    private const SECRETS = [Settings::CF_API_TOKEN, Settings::REDIS_SERVER_PASSWORD, Settings::PRO_DOWNLOADID];
-
     public function setDefaultSettings(): bool
     {
-        return update_option('jch-optimize_settings', []);
+        // The run panel's enrollment and keys survive a reset (Settings::siteOwned())
+        return update_option('jch-optimize_settings', $this->siteOwned());
+    }
+
+    /**
+     * The site's own run-panel settings (Settings::siteOwned()) as they are now, to keep through a reset or an import.
+     *
+     * @return array<string, mixed>
+     */
+    private function siteOwned(): array
+    {
+        $kept = [];
+
+        foreach (Settings::siteOwned() as $setting) {
+            if ($this->state->exists($setting->value)) {
+                $kept[$setting->value] = $this->state->get($setting->value);
+            }
+        }
+
+        return $kept;
     }
 
     public function exportSettings(): string
     {
         $params = new SettingsRegistry($this->state->toArray());
 
-        foreach (self::SECRETS as $secret) {
+        // Credentials (Settings::secrets()) and the run panel's settings (Settings::siteOwned()) stay on the site
+        foreach ([...Settings::secrets(), ...Settings::siteOwned()] as $secret) {
             $params->remove($secret);
         }
 
@@ -75,22 +91,31 @@ class BulkSettings extends Model
         $stream->rewind();
         $uploadedSettings = (new SettingsRegistry())->loadString($stream->getContents());
 
-        $uploadedData = $uploadedSettings->toArray();
+        // A file exported before a setting's format changed is read in the current format.
+        $uploadedData = LegacySettingValues::upgrade($uploadedSettings->toArray());
         $merge = (bool)($uploadedData['merge'] ?? false);
         unset($uploadedData['merge']);
+
+        // The run panel's enrollment and keys are this site's, whatever the file holds (Settings::siteOwned())
+        foreach (Settings::siteOwned() as $setting) {
+            unset($uploadedData[$setting->value]);
+        }
+
         $uploadedSettings = new SettingsRegistry($uploadedData);
 
         if ($merge) {
             $this->mergeSettings($uploadedSettings);
         } else {
-            foreach (self::SECRETS as $secret) {
+            // Exports leave the credentials out (Settings::secrets()), so the site keeps its own.
+            foreach (Settings::secrets() as $secret) {
                 if (!array_key_exists($secret->value, $uploadedData) && $this->state->exists($secret->value)) {
                     $uploadedSettings->set($secret, $this->state->get($secret->value));
                 }
             }
 
-            $this->setState(new Registry($uploadedSettings->toArray()));
-            update_option('jch-optimize_settings', $uploadedSettings->toArray());
+            $settings = $this->siteOwned() + $uploadedSettings->toArray();
+            $this->setState(new Registry($settings));
+            update_option('jch-optimize_settings', $settings);
         }
     }
 

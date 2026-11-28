@@ -27,6 +27,7 @@ use JchOptimize\Core\Html\Elements\Style;
 use JchOptimize\Core\Html\Elements\Template;
 
 use function class_exists;
+use function is_subclass_of;
 use function ucfirst;
 
 /**
@@ -43,6 +44,9 @@ class HtmlElementBuilder
 {
     private static ?ContainerInterface $container = null;
 
+    /**
+     * @var list<string>
+     */
     public static array $voidElements = [
         'area',
         'base',
@@ -62,11 +66,22 @@ class HtmlElementBuilder
         'wbr'
     ];
 
-    public static function __callStatic(string $name, array $arguments)
+    /**
+     * @param array<int, mixed> $arguments
+     */
+    public static function __callStatic(string $name, array $arguments): BaseElement
+    {
+        return self::create($name);
+    }
+
+    /**
+     * An element of this name, of its own class when it has one
+     */
+    public static function create(string $name): BaseElement
     {
         $class = '\JchOptimize\Core\Html\Elements\\' . ucfirst($name);
 
-        if (class_exists($class)) {
+        if (class_exists($class) && is_subclass_of($class, BaseElement::class)) {
             return new $class(self::getContainer());
         }
 
@@ -89,6 +104,9 @@ class HtmlElementBuilder
 
     /**
      * @throws PregErrorException
+     */
+    /**
+     * @param array<array-key, string> $matches A match of Parser's element regex
      */
     public static function loadFromMatch(array $matches): HtmlElementInterface
     {

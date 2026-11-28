@@ -16,6 +16,7 @@ namespace JchOptimize\WordPress\Controller;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Mvc\Controller;
+use JchOptimize\WordPress\Plugin\Capabilities;
 
 use function json_encode;
 
@@ -30,7 +31,7 @@ class GetCacheInfo extends Controller
 
     public function execute(): bool
     {
-        $this->authorizeAnyCapability(['manage_options', 'jch_clear_page_cache']);
+        $this->authorizeAnyCapability(['manage_options', Capabilities::CLEAR_PAGE_CACHE]);
 
         [$size, $numFiles] = $this->cacheMaintainer->getCacheSize();
 

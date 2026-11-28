@@ -99,7 +99,7 @@ final class JsItem
         int $ordinal,
         int $groupIndex,
         bool $isCritical,
-        ?script $node
+        ?Script $node
     ): self {
         return new self(
             ordinal: $ordinal,

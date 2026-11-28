@@ -44,7 +44,7 @@ final class OptimizeCssDeliveryCacheKeyPayload implements JsonSerializable
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function jsonSerialize(): array
     {
@@ -62,21 +62,24 @@ final class OptimizeCssDeliveryCacheKeyPayload implements JsonSerializable
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function __serialize(): array
     {
         return $this->jsonSerialize();
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function toCacheId(): string
     {
         return 'ocd_' . hash('sha256', json_encode($this, JSON_UNESCAPED_SLASHES) ?: '');
     }
 
     /**
-     * @param array<string, mixed> $value
-     * @return array<string, mixed>
+     * @param array<array-key, mixed> $value
+     * @return array<array-key, mixed>
      */
     private function normalize(array $value): array
     {

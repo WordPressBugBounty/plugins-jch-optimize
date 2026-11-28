@@ -13,9 +13,31 @@
     const DEFAULT_IGNORED_TAGS = ['SCRIPT', 'STYLE', 'TEMPLATE', 'META', 'HEAD', 'NOSCRIPT', 'LINK'];
     let foldBreakingElements = [];
 
+    // An element can't mark the fold when it is positioned out of the page's flow, inside a box fixed to
+    // the viewport (nothing in it moves when the page scrolls: an off-canvas panel's content can be taller
+    // than the viewport without a visitor ever scrolling to it), or off to the side of the viewport. A
+    // fixed box that holds most of the page's elements is the page itself (a smooth-scrolling wrapper)
+    // and doesn't count. headless.js applies the same rule.
     function isOutOfFlow(el) {
         const pos = getComputedStyle(el).position;
-        return pos === 'absolute' || pos === 'fixed';
+        return pos === 'absolute' || pos === 'fixed' || isOffToTheSide(el) || inFixedBox(el.parentElement);
+    }
+
+    function inFixedBox(el) {
+        for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+            if (getComputedStyle(node).position === 'fixed' && !holdsThePage(node)) return true;
+        }
+        return false;
+    }
+
+    function holdsThePage(el) {
+        return el.querySelectorAll('*').length * 2 > document.body.querySelectorAll('*').length;
+    }
+
+    function isOffToTheSide(el) {
+        const rect = el.getBoundingClientRect();
+        const width = document.documentElement.clientWidth || window.innerWidth;
+        return rect.left >= width || (rect.right <= 0 && rect.left < 0);
     }
 
     function isBelowFold(el) {

@@ -25,10 +25,11 @@ use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_diff;
-use function count;
+use function array_values;
 use function defined;
 use function implode;
 use function is_null;
+use function is_scalar;
 use function preg_match_all;
 use function preg_quote;
 use function preg_replace;
@@ -54,13 +55,14 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
      *
      * @param string $sCss Aggregated css file before sprite generation
      *
-     * @return array
+     * @return array{needles?: list<string>, replacements?: list<string>}
+     * @throws Exception\RuntimeException
      */
     public function getSprite(string $sCss): array
     {
         $aMatches = $this->processCssUrls($sCss);
 
-        if (empty($aMatches)) {
+        if (empty($aMatches[0])) {
             return [];
         }
 
@@ -71,17 +73,66 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
         return $this->generateSprite($aMatches);
     }
 
-
     /**
      * Uses regex to find css declarations containing background images to include in sprite
      *
      * @param string $css Aggregated css file
-     * @param bool $isBackend True if running in admin
      *
-     * @return array        Array of css declarations and image urls to replace with sprite
+     * @return array<array-key, list<string>> The declarations (0) and image URLs (1) to replace with the sprite
      * @throws Exception\RuntimeException
      */
-    public function processCssUrls(string $css, bool $isBackend = false): array
+    public function processCssUrls(string $css): array
+    {
+        $regex = $this->spriteRegex();
+
+        if (preg_match_all($regex['sprite'], $css, $aMatches) === false) {
+            throw new Exception\RuntimeException('Error occurred matching for images to sprite');
+        }
+
+        if (isset($aMatches[3])) {
+            foreach ($aMatches[1] as $i => $url) {
+                $aMatches[1][$i] = trim($url) !== '' ? $url : ($aMatches[3][$i] ?? '');
+            }
+        }
+
+        return $aMatches;
+    }
+
+    /**
+     * The background images that could go in the sprite, split by whether the settings include them, for the
+     * settings page
+     *
+     * @return array{include: list<string>, exclude: list<string>}
+     * @throws Exception\RuntimeException
+     */
+    public function getSpriteImageChoices(string $css): array
+    {
+        if (is_null($this->spriteController)) {
+            return [
+                'include' => [],
+                'exclude' => []
+            ];
+        }
+
+        $aMatches = $this->processCssUrls($css);
+
+        if (preg_match_all($this->spriteRegex()['images'], $css, $aImagesMatches) === false) {
+            throw new Exception\RuntimeException('Error occurred matching for images to include');
+        }
+
+        return [
+            'include' => $this->spriteController->createSprite(
+                array_values(array_diff($aImagesMatches[1], $aMatches[1])),
+                true
+            ) ?? [],
+            'exclude' => $this->spriteController->createSprite($aMatches[1], true) ?? [],
+        ];
+    }
+
+    /**
+     * @return array{sprite: non-empty-string, images: non-empty-string}
+     */
+    private function spriteRegex(): array
     {
         $aRegexStart = array();
         $aRegexStart[0] = '
@@ -107,94 +158,60 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
         $sIncImagesRegex = '';
 
         if (!empty($aIncludeImages[0])) {
-            foreach ($aIncludeImages as &$sImage) {
-                $sImage = preg_quote($sImage, '#');
-            }
-
             $sIncImagesRegex .= '
                                 |(?:{
                                         (?=\s*+(?>[^}\s:]++[\s:]++)*?url';
-            $sIncImagesRegex .= ' (?=[^)]* [/(](?:' . implode('|', $aIncludeImages) . ')\))';
+            $sIncImagesRegex .= ' (?=[^)]* [/(](?:' . $this->quotedAlternatives($aIncludeImages) . ')\))';
             $sIncImagesRegex .= '\(([^)]+)\)
                                         )
                                         [^{}]++ })';
         }
 
         $sExImagesRegex = '';
+
         if (!empty($aExcludeImages[0])) {
             $sExImagesRegex .= '(?=\s*+(?>[^}\s:]++[\s:]++)*?url\(
                                                         [^)]++  (?<!';
-
-            foreach ($aExcludeImages as &$sImage) {
-                $sImage = preg_quote($sImage, '#');
-            }
-
-            $sExImagesRegex .= implode('|', $aExcludeImages) . ')\)
+            $sExImagesRegex .= $this->quotedAlternatives($aExcludeImages) . ')\)
                                                         )';
         }
 
-        $sRegexStart = implode('', $aRegexStart);
-        $sRegex = $sRegexStart . $sExImagesRegex . $sRegexMiddle . $sIncImagesRegex . $sRegexEnd;
+        return [
+            'sprite' => implode('', $aRegexStart) . $sExImagesRegex . $sRegexMiddle . $sIncImagesRegex . $sRegexEnd,
+            'images' => $aRegexStart[0] . $aRegexStart[1] . $sRegexMiddle . $sRegexEnd,
+        ];
+    }
 
-        if (preg_match_all($sRegex, $css, $aMatches) === false) {
-            throw new Exception\RuntimeException('Error occurred matching for images to sprite');
+    /**
+     * @param array<array-key, mixed> $values
+     */
+    private function quotedAlternatives(array $values): string
+    {
+        $quoted = [];
+
+        foreach ($values as $value) {
+            $quoted[] = preg_quote(is_scalar($value) ? (string)$value : '', '#');
         }
 
-        if (isset($aMatches[3])) {
-            $total = count($aMatches[1]);
-
-            for ($i = 0; $i < $total; $i++) {
-                $aMatches[1][$i] = trim($aMatches[1][$i]) ? $aMatches[1][$i] : $aMatches[3][$i];
-            }
-        }
-
-        if ($isBackend) {
-            if (is_null($this->spriteController)) {
-                return [
-                    'include' => [],
-                    'exclude' => []
-                ];
-            }
-
-            $aImages = array();
-            $aImagesMatches = array();
-
-            $aImgRegex = array();
-            $aImgRegex[0] = $aRegexStart[0];
-            $aImgRegex[2] = $aRegexStart[1];
-            $aImgRegex[4] = $sRegexMiddle;
-            $aImgRegex[5] = $sRegexEnd;
-
-            $sImgRegex = implode('', $aImgRegex);
-
-            if (preg_match_all($sImgRegex, $css, $aImagesMatches) === false) {
-                throw new Exception\RuntimeException('Error occurred matching for images to include');
-            }
-
-            $aImagesMatches[0] = array_diff($aImagesMatches[0], $aMatches[0]);
-            $aImagesMatches[1] = array_diff($aImagesMatches[1], $aMatches[1]);
-
-            $aImages['include'] = $this->spriteController->createSprite($aImagesMatches[1], true);
-            $aImages['exclude'] = $this->spriteController->createSprite($aMatches[1], true);
-
-            return $aImages;
-        }
-
-        return $aMatches;
+        return implode('|', $quoted);
     }
 
     /**
      * Generates sprite image and return background positions for image replaced with sprite
      *
-     * @param array $matches Array of css declarations and image url to be included in sprite
+     * @param array<array-key, list<string>> $matches Array of css declarations and image url to be included in sprite
      *
-     * @return array
+     * @return array{needles?: list<string>, replacements?: list<string>}
      * @throws Exception\RuntimeException
      */
     public function generateSprite(array $matches): array
     {
-        $aDeclaration = $matches[0];
-        $aImages = $matches[1];
+        if ($this->spriteController === null) {
+            return [];
+        }
+
+        $aDeclaration = $matches[0] ?? [];
+        $aImages = $matches[1] ?? [];
 
         $this->spriteController->createSprite($aImages);
         $aSpriteCss = $this->spriteController->getCssBackground();
@@ -213,27 +230,29 @@ class Generator implements LoggerAwareInterface, ContainerAwareInterface
 
         $aSearch = array();
         $sRelSpritePath = $this->paths->spritePath(true) . DIRECTORY_SEPARATOR . $sSpriteName;
-        $cdn = $this->container->get(Cdn::class);
+        $cdn = $this->getContainer()->get(Cdn::class);
         $sRelSpritePath = $cdn->loadCdnResource(Utils::uriFor($sRelSpritePath));
 
-        for ($i = 0; $i < count($aSpriteCss); $i++) {
-            if (isset($aSpriteCss[$i])) {
-                $aSearch['needles'][] = $aDeclaration[$i];
-
-                $aReplacements = array();
-                $aReplacements[0] = '';
-                $aReplacements[1] = '$1$3';
-                $aReplacements[2] = '$1 url(' . $sRelSpritePath . '); background-position: ' . $aSpriteCss[$i] . ';';
-                $aReplacements[3] = '$1url(' . $sRelSpritePath . ') ' . $aSpriteCss[$i] . '$2';
-
-                $sReplacement = preg_replace($aPatterns, $aReplacements, $aDeclaration[$i]);
-
-                if (is_null($sReplacement)) {
-                    throw new Exception\RuntimeException('Error finding replacements for sprite background positions');
-                }
-
-                $aSearch['replacements'][] = $sReplacement;
+        foreach ($aSpriteCss as $i => $position) {
+            if ($position === null || !isset($aDeclaration[$i])) {
+                continue;
             }
+
+            $aSearch['needles'][] = $aDeclaration[$i];
+
+            $aReplacements = array();
+            $aReplacements[0] = '';
+            $aReplacements[1] = '$1$3';
+            $aReplacements[2] = '$1 url(' . $sRelSpritePath . '); background-position: ' . $position . ';';
+            $aReplacements[3] = '$1url(' . $sRelSpritePath . ') ' . $position . '$2';
+
+            $sReplacement = preg_replace($aPatterns, $aReplacements, $aDeclaration[$i]);
+
+            if (is_null($sReplacement)) {
+                throw new Exception\RuntimeException('Error finding replacements for sprite background positions');
+            }
+
+            $aSearch['replacements'][] = $sReplacement;
         }
 
         return $aSearch;

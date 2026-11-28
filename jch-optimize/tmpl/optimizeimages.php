@@ -13,6 +13,7 @@
 
 defined('_JCH_EXEC') or die('Restricted Access');
 
+use JchOptimize\Core\Admin\IconButton;
 use JchOptimize\Core\Admin\Icons;
 
 $url = admin_url('admin-ajax.php');
@@ -25,17 +26,15 @@ $page = wp_nonce_url(add_query_arg(
     $url
 ), 'jch_optimize_image');
 
-$aAutoOptimize = [
-        'link'    => '',
-        'icon'    => 'fa fa-crop',
-        'name'    => __('Crawl image URLs', 'jch-optimize'),
-        'details' => __('Crawler', 'jch-optimize'),
-        'script'  => 'onclick="jchOptimizeImageApi.optimizeImages(\'' . $page . '\', \'auto\'); return false;"',
-        'id'      => 'auto-optimize-images',
-        'class'   => [],
-        'proonly' => true,
-        'isPro'   => $isPro
-];
+$aAutoOptimize = new IconButton(
+    id: 'auto-optimize-images',
+    name: __('Crawl image URLs', 'jch-optimize'),
+    icon: 'fa fa-crop',
+    script: 'onclick="jchOptimizeImageApi.optimizeImages(\'' . $page . '\', \'auto\'); return false;"',
+    proOnly: true,
+    isPro: $isPro,
+    details: __('Crawler', 'jch-optimize')
+);
 
 $page = wp_nonce_url(add_query_arg(
     [
@@ -45,17 +44,49 @@ $page = wp_nonce_url(add_query_arg(
     $url
 ), 'jch_optimize_image');
 
-$aManualOptimize = [
-        'link'    => '',
-        'icon'    => 'fa fa-crop-alt',
-        'name'    => __('Optimize by folders', 'jch-optimize'),
-        'details' => __('Folders', 'jch-optimize'),
-        'script'  => 'onclick="jchOptimizeImageApi.optimizeImages(\'' . $page . '\', \'manual\'); return false;"',
-        'id'      => 'manual-optimize-images',
-        'class'   => [],
-        'proonly' => true,
-        'isPro'   => $isPro
-];
+$aManualOptimize = new IconButton(
+    id: 'manual-optimize-images',
+    name: __('Optimize by folders', 'jch-optimize'),
+    icon: 'fa fa-crop-alt',
+    script: 'onclick="jchOptimizeImageApi.optimizeImages(\'' . $page . '\', \'manual\'); return false;"',
+    proOnly: true,
+    isPro: $isPro,
+    details: __('Folders', 'jch-optimize')
+);
+
+// Both act on the images and folders checked in the file list, so they post the selection from the page.
+$selectionAction = static fn(string $task): string => wp_nonce_url(
+    add_query_arg(['action' => 'onclickicon', 'task' => $task], $url),
+    $task
+);
+
+$aRestoreSelected = new IconButton(
+    id: 'restore-selected-images',
+    name: __('Restore selected images', 'jch-optimize'),
+    icon: 'fa fa-trash-restore',
+    script: 'onclick="return jchOptimizeImageApi.restoreSelectedImages(\''
+        . $selectionAction('restoreselectedimages') . '\');"',
+    tooltip: esc_attr__(
+        'Restores the original images, from their backups, of the images and subfolders checked in the file list. Images in subfolders of the checked folders are restored too if Recurse in subfolders is enabled. This also removes any WEBP or AVIF image created from a restored file.',
+        'jch-optimize'
+    ),
+    proOnly: true,
+    isPro: $isPro
+);
+
+$aDeleteSelectedBackups = new IconButton(
+    id: 'delete-selected-backups',
+    name: __('Delete selected backups', 'jch-optimize'),
+    icon: 'fa fa-trash',
+    script: 'onclick="return jchOptimizeImageApi.deleteSelectedBackups(\''
+        . $selectionAction('deleteselectedbackups') . '\');"',
+    tooltip: esc_attr__(
+        "Permanently deletes the backups of the images and subfolders checked in the file list. Images in subfolders of the checked folders are included if Recurse in subfolders is enabled. The backups are the images' originals: once they are deleted, the images are optimized again from their optimized files, which loses a little more quality each time. There is no way to undo this.",
+        'jch-optimize'
+    ),
+    proOnly: true,
+    isPro: $isPro
+);
 
 $iconsRenderer = clone $this;
 $iconsRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
@@ -88,7 +119,10 @@ $iconsRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                     <span class="jch-dashboard-panel__icon fa fa-folder-open"></span>
                     <div>
                         <h3><?= __('Image Browser', 'jch-optimize') ?></h3>
-                        <p><?= __('Browse local folders, review detected image files, and choose what should be sent to the optimization API.', 'jch-optimize') ?></p>
+                        <p><?= __(
+                            'Browse local folders, review detected image files, and choose what should be sent to the optimization API. Enter a width and height beside an image or subfolder to resize it. Every image in a subfolder takes the subfolder\'s dimensions.',
+                            'jch-optimize'
+                        ) ?></p>
                     </div>
                 </header>
                 <script>
@@ -125,6 +159,9 @@ $iconsRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                     </section>
                 </div>
             </section>
+            <?php if (!empty($scheduledStatus)) : ?>
+                <?= $this->fetch('optimizeimages_scheduled.php', ['status' => $scheduledStatus]) ?>
+            <?php endif; ?>
         </div>
 
         <div class="jch-dashboard-column jch-dashboard-column--supporting">
@@ -139,10 +176,14 @@ $iconsRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                 <nav class="jch-dash-icons">
                     <ul class="nav d-grid flex-wrap m-0">
                         <?= $iconsRenderer->fetch('icon.php', ['displayData' => $aManualOptimize]) ?>
+                        <?= $iconsRenderer->fetch('icon.php', ['displayData' => $aRestoreSelected]) ?>
+                        <?= $iconsRenderer->fetch('icon.php', ['displayData' => $aDeleteSelectedBackups]) ?>
                     </ul>
                 </nav>
             </section>
+        </div>
 
+        <div class="jch-dashboard-column jch-dashboard-column--supporting">
             <section class="jch-dashboard-panel">
                 <header class="jch-dashboard-panel__header">
                     <span class="jch-dashboard-panel__icon fa fa-external-link-square-alt"></span>
@@ -157,9 +198,7 @@ $iconsRenderer->setTemplatePath(JCH_PLUGIN_DIR . 'layouts/dashicons');
                     </ul>
                 </nav>
             </section>
-        </div>
 
-        <div class="jch-dashboard-column jch-dashboard-column--supporting">
             <section class="jch-dashboard-panel">
                 <header class="jch-dashboard-panel__header">
                     <span class="jch-dashboard-panel__icon fa fa-tools"></span>

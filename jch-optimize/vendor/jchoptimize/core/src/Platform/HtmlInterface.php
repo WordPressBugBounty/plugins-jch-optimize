@@ -13,6 +13,8 @@
 
 namespace JchOptimize\Core\Platform;
 
+use JchOptimize\Core\Html\PageHtml;
+
 use function defined;
 
 defined('_JCH_EXEC') or die('Restricted access');
@@ -31,7 +33,7 @@ interface HtmlInterface
      *
      * @param int $iLimit
      * @param bool $bIncludeUrls
-     * @return array
+     * @return list<string>|list<PageHtml> The pages with their URLs when $bIncludeUrls is true
      */
-    public function getMainMenuItemsHtmls($iLimit = 5, $bIncludeUrls = false): array;
+    public function getMainMenuItemsHtmls(int $iLimit = 5, bool $bIncludeUrls = false): array;
 }

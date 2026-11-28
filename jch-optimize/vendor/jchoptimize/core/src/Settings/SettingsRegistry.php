@@ -18,12 +18,16 @@ namespace JchOptimize\Core\Settings;
 use _JchOptimizeVendor\V91\Joomla\Registry\Registry as JoomlaRegistry;
 use BackedEnum;
 use JchOptimize\Core\Helper;
+use JchOptimize\Core\TypeCast;
 use JchOptimize\Core\Settings\SettingDefinition;
 
 class SettingsRegistry
 {
     private JoomlaRegistry $registry;
 
+    /**
+     * @param array<array-key, mixed>|object|string|null $data
+     */
     public function __construct(array|object|string|null $data = null)
     {
         if ($data instanceof self) {
@@ -60,17 +64,30 @@ class SettingsRegistry
 
     public function getInt(Settings $setting): int
     {
-        return (int)$this->get($setting);
+        return TypeCast::toInt($this->get($setting));
     }
 
+    /**
+     * @return array<array-key, mixed>
+     */
     public function getArray(Settings $setting): array
     {
         return Helper::getArray($this->get($setting));
     }
 
+    /**
+     * The setting's values as strings, for a setting that is a list of values such as URLs or class names
+     *
+     * @return list<string>
+     */
+    public function getStringList(Settings $setting): array
+    {
+        return TypeCast::toStringList($this->getArray($setting));
+    }
+
     public function getString(Settings $setting): string
     {
-        return (string)$this->get($setting);
+        return TypeCast::toString($this->get($setting));
     }
 
     /**
@@ -115,6 +132,9 @@ class SettingsRegistry
         return $this;
     }
 
+    /**
+     * @return array<array-key, mixed>
+     */
     public function toArray(): array
     {
         return $this->registry->toArray();

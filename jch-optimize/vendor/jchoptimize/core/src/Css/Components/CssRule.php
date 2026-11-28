@@ -15,18 +15,19 @@ namespace JchOptimize\Core\Css\Components;
 
 use CodeAlfa\RegexTokenizer\Css;
 use JchOptimize\Core\Css\CssComponents;
+use JchOptimize\Core\Css\LoadableFromMatch;
 use JchOptimize\Core\Css\ModifyCssUrlsProcessor;
 use JchOptimize\Core\Css\ModifyCssUrlsTrait;
 use JchOptimize\Core\Exception\InvalidArgumentException;
 
+use function array_filter;
+use function array_values;
 use function preg_match_all;
 use function preg_replace_callback;
 use function rtrim;
 use function str_contains;
 
-use const PREG_SET_ORDER;
-
-class CssRule implements CssComponents
+class CssRule implements CssComponents, LoadableFromMatch
 {
     use Css;
     use ModifyCssUrlsTrait;
@@ -37,7 +38,12 @@ class CssRule implements CssComponents
 
     protected ?bool $criticalCss = null;
 
-    final public function __construct($selectorList = '', $declarationList = '')
+    /**
+     * CSS rendered right after the rule, at the same level of nesting, for what can't be nested in it
+     */
+    protected string $followingCss = '';
+
+    final public function __construct(string $selectorList = '', string $declarationList = '')
     {
         $this->selectorList = $selectorList;
         $this->declarationList = $declarationList;
@@ -54,6 +60,9 @@ class CssRule implements CssComponents
         return self::loadFromMatch($matches);
     }
 
+    /**
+     * @param array<array-key, string> $matches
+     */
     public static function loadFromMatch(array $matches): static
     {
         // Fallback to old behaviour if groups are missing.
@@ -70,10 +79,10 @@ class CssRule implements CssComponents
     public function render(): string
     {
         if ($this->selectorList !== '') {
-            return "{$this->selectorList}{{$this->declarationList}}";
+            return "{$this->selectorList}{{$this->declarationList}}{$this->followingCss}";
         }
 
-        return $this->declarationList;
+        return $this->declarationList . $this->followingCss;
     }
 
     public static function cssRuleWithCaptureValueToken(): string
@@ -129,6 +138,16 @@ class CssRule implements CssComponents
         return $this;
     }
 
+    /**
+     * Adds CSS rendered right after the rule, such as a rule for the same selectors that can't be nested in this one
+     */
+    public function appendFollowingCss(string $css): static
+    {
+        $this->followingCss .= $css;
+
+        return $this;
+    }
+
     private function appendSemiColon(string $declaration): string
     {
         $declaration = rtrim($declaration, " ;\n\r\t\v\x00");
@@ -154,16 +173,19 @@ class CssRule implements CssComponents
         return $this->modified;
     }
 
+    /**
+     * @return list<CssUrl>
+     */
     public function getCssUrls(): array
     {
         $regex = self::cssUrlStringToken();
 
-        preg_match_all("#{$regex}#", $this->getDeclarationList(), $matches, PREG_SET_ORDER);
+        preg_match_all("#{$regex}#", $this->getDeclarationList(), $matches);
 
-        return array_map(
-            fn($match) => !empty($match[0]) ? CssUrl::load($match[0]) : '',
-            array_filter($matches)
-        );
+        return array_values(array_map(
+            fn(string $match): CssUrl => CssUrl::load($match),
+            array_filter($matches[0], fn(string $match): bool => $match !== '')
+        ));
     }
 
     private function parseDeclarationList(ModifyCssUrlsProcessor $cssUrlsProcessor, string $declarationList): string
@@ -209,7 +231,7 @@ class CssRule implements CssComponents
                 return $matches[0];
             },
             $declarationList
-        );
+        ) ?? $declarationList;
     }
 
     private function parseAtRulesForCssUrls(ModifyCssUrlsProcessor $cssUrlsProcessor, NestingAtRule $atRule): string

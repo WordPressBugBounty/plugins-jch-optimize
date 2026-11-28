@@ -14,10 +14,11 @@
 namespace JchOptimize\WordPress\Platform;
 
 
+use JchOptimize\Core\PageCache\ResponseHeader;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use stdClass;
+use JchOptimize\Core\UserAgent;
 
 use function __;
 use function add_action;
@@ -83,33 +84,32 @@ class Utility implements UtilityInterface
         }
     }
 
-    public function userAgent($userAgent): stdClass
+    public function userAgent(string $userAgent): UserAgent
     {
         global $is_chrome, $is_IE, $is_edge, $is_safari, $is_opera, $is_gecko, $is_winIE, $is_macIE, $is_iphone;
 
-        $oUA = new stdClass();
-        $oUA->browser = 'Unknown';
-        $oUA->browserVersion = 'Unknown';
-        $oUA->os = 'Unknown';
+        $browser = 'Unknown';
+        $browserVersion = 'Unknown';
+        $os = 'Unknown';
 
         if ($is_chrome) {
-            $oUA->browser = 'Chrome';
+            $browser = 'Chrome';
         } elseif ($is_gecko) {
-            $oUA->browser = 'Firefox';
+            $browser = 'Firefox';
         } elseif ($is_safari) {
-            $oUA->browser = 'Safari';
+            $browser = 'Safari';
         } elseif ($is_edge) {
-            $oUA->browser = 'Edge';
+            $browser = 'Edge';
         } elseif ($is_IE) {
-            $oUA->browser = 'Internet Explorer';
+            $browser = 'Internet Explorer';
         } elseif ($is_opera) {
-            $oUA->browser = 'Opera';
+            $browser = 'Opera';
         }
 
 
-        if ($oUA->browser != 'Unknown') {
+        if ($browser != 'Unknown') {
             // Build the REGEX pattern to match the browser version string within the user agent string.
-            $pattern = '#(?<browser>Version|' . $oUA->browser . ')[/ :]+(?<version>[0-9.|a-zA-Z.]*)#';
+            $pattern = '#(?<browser>Version|' . $browser . ')[/ :]+(?<version>[0-9.|a-zA-Z.]*)#';
 
             // Attempt to find version strings in the user agent string.
             $matches = array();
@@ -118,51 +118,39 @@ class Utility implements UtilityInterface
                 // Do we have both a Version and browser match?
                 if (count($matches['browser']) == 2) {
                     // See whether Version or browser came first, and use the number accordingly.
-                    if (strripos($userAgent, 'Version') < strripos($userAgent, $oUA->browser)) {
-                        $oUA->browserVersion = $matches['version'][0];
+                    if (strripos($userAgent, 'Version') < strripos($userAgent, $browser)) {
+                        $browserVersion = $matches['version'][0];
                     } else {
-                        $oUA->browserVersion = $matches['version'][1];
+                        $browserVersion = $matches['version'][1];
                     }
                 } elseif (count($matches['browser']) > 2) {
                     $key = array_search('Version', $matches['browser']);
 
                     if ($key) {
-                        $oUA->browserVersion = $matches['version'][$key];
+                        $browserVersion = $matches['version'][$key];
                     }
                 } else {
                     // We only have a Version or a browser so use what we have.
-                    $oUA->browserVersion = $matches['version'][0];
+                    $browserVersion = $matches['version'][0];
                 }
             }
         }
 
         if ($is_winIE) {
-            $oUA->os = 'Windows';
+            $os = 'Windows';
         } elseif ($is_macIE) {
-            $oUA->os = 'Mac';
+            $os = 'Mac';
         } elseif ($is_iphone) {
-            $oUA->os = 'iOS';
+            $os = 'iOS';
         }
 
 
-        return $oUA;
+        return new UserAgent($browser, $browserVersion, $os);
     }
 
     public function bsTooltipContentAttribute(): string
     {
         return 'data-bs-content';
-    }
-
-    /**
-     * @param   SettingsRegistry  $params
-     * @param   bool      $nativeCache
-     *
-     * @return bool
-     * @deprecated Use Cache::isPageCacheEnabled()
-     */
-    public function isPageCacheEnabled(SettingsRegistry $params, bool $nativeCache = false): bool
-    {
-        return (bool)$params->get(Settings::CACHE_ENABLE, '0');
     }
 
     public function isMobile(): bool
@@ -180,20 +168,19 @@ class Utility implements UtilityInterface
         return true;
     }
 
-    /**
-     * @param   SettingsRegistry  $params
-     *
-     * @return string
-     * @deprecated Use Cache::getCacheStorage()
-     */
-    public function getCacheStorage(SettingsRegistry $params): string
-    {
-        return $params->get(Settings::CACHE_STORAGE_ADAPTER, 'filesystem');
-    }
-
     public function getHeaders(): array
     {
-        return headers_list();
+        $headers = [];
+
+        foreach (headers_list() as $header) {
+            $responseHeader = ResponseHeader::fromMixed($header);
+
+            if ($responseHeader !== null) {
+                $headers[] = $responseHeader;
+            }
+        }
+
+        return $headers;
     }
 
     public function publishAdminMessages(string $message, string $messageType): void
@@ -222,31 +209,6 @@ HTML;
      * @deprecated  Use Cache::outputData()
      */
     #[NoReturn]
-    public function outputData(array $data): void
-    {
-        /** @psalm-var array{headers:array<array-key, string>, body: string} $data */
-        if (!empty($data['headers'])) {
-            foreach ($data['headers'] as $header) {
-                header($header);
-            }
-        }
-
-        echo $data['body'];
-
-        exit();
-    }
-
-    /**
-     * @param   array|null  $data
-     *
-     * @return array|null
-     * @deprecated Use Cache::prepareDataFromCache()
-     */
-    public function prepareDataFromCache(?array $data): ?array
-    {
-        return $data;
-    }
-
     public function isAdmin(): bool
     {
         return is_admin();

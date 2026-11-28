@@ -18,10 +18,17 @@ use JchOptimize\Core\Uri\AttributeClassifier;
 use JchOptimize\Core\Uri\HtmlUriPrinter;
 use JchOptimize\Core\Uri\Utils;
 use SplObjectStorage;
+use Stringable;
 
+use function array_filter;
+use function array_merge;
+use function array_unique;
+use function array_values;
+use function explode;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_scalar;
 use function is_string;
 use function md5;
 use function preg_replace;
@@ -34,6 +41,9 @@ class AttributesCollection extends SplObjectStorage
 {
     protected bool $isXhtml;
 
+    /**
+     * @var list<string>
+     */
     protected array $booleanAttributes = [
         'allowfullscreen',
         'async',
@@ -99,6 +109,9 @@ class AttributesCollection extends SplObjectStorage
         $this->offsetSet($attribute);
     }
 
+    /**
+     * @return string|list<string>|UriInterface|bool False when the element doesn't have the attribute
+     */
     public function getValue(string $name): UriInterface|bool|array|string
     {
         $this->rewind();
@@ -120,9 +133,7 @@ class AttributesCollection extends SplObjectStorage
     }
 
     /**
-     * @param array<string, string|array|bool|UriInterface> $attributes
-     *
-     * @return void
+     * @param array<string, mixed> $attributes
      */
     public function setAttributes(array $attributes): void
     {
@@ -159,27 +170,38 @@ class AttributesCollection extends SplObjectStorage
         // Classification decodes entities, so only URIs use the decoded copy. Anything else keeps its HTML
         // attribute source unchanged: decoding it would turn &quot; into a quote, and escaping it would break
         // markup such as ESI tags that must reach the edge server as written.
-        $decoded = (string)$value;
+        $value = self::stringValue($value);
+        $decoded = $value;
 
         if (AttributeClassifier::isUriCandidate($decoded)) {
             return Utils::uriFor($decoded);
         }
 
-        return (string)$value;
+        return $value;
     }
 
+    private static function stringValue(mixed $value): string
+    {
+        return is_scalar($value) || $value instanceof Stringable ? (string)$value : '';
+    }
+
+    /**
+     * @param string|list<string>|UriInterface|bool|null $prevValue
+     *
+     * @return list<string>
+     */
     private function prepareClassValue(mixed $value, UriInterface|bool|array|string|null $prevValue = null): array
     {
-        if (!is_string($value) && !is_array($value)) {
+        if (is_string($value)) {
+            $value = explode(' ', $value);
+        } elseif (is_array($value)) {
+            $value = array_values(array_filter($value, is_string(...)));
+        } else {
             $value = [];
         }
 
-        if (is_string($value)) {
-            $value = explode(' ', $value);
-        }
-
         if (is_array($prevValue) && !empty($prevValue)) {
-            $value = array_unique(array_filter(array_merge($prevValue, $value)));
+            $value = array_values(array_unique(array_filter(array_merge($prevValue, $value))));
         }
 
         return $value;
@@ -206,6 +228,11 @@ class AttributesCollection extends SplObjectStorage
         return in_array(preg_replace('#^data-#', '', $name), $this->booleanAttributes);
     }
 
+    /**
+     * @param string|list<string>|UriInterface|bool|null $prevValue
+     *
+     * @return string|list<string>|UriInterface|bool
+     */
     private function prepareValue(
         string $name,
         mixed $value,
@@ -224,7 +251,7 @@ class AttributesCollection extends SplObjectStorage
         } elseif ($this->isBoolean($name)) {
             return true;
         } else {
-            return (string)$value;
+            return self::stringValue($value);
         }
     }
 

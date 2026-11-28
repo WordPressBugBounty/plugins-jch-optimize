@@ -19,7 +19,6 @@ use Exception;
 use function defined;
 use function header;
 use function json_encode;
-use function version_compare;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -86,10 +85,6 @@ class Json
     {
         @header('Content-Type: application/json; charset=utf-8');
 
-        if (version_compare(PHP_VERSION, '7.2', '>=')) {
-            return json_encode($this, JSON_INVALID_UTF8_SUBSTITUTE);
-        } else {
-            return json_encode($this);
-        }
+        return json_encode($this, JSON_INVALID_UTF8_SUBSTITUTE) ?: '';
     }
 }

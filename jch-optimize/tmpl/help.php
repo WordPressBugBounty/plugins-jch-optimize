@@ -10,9 +10,12 @@
      * If LICENSE file missing, see <http://www.gnu.org/licenses/>.
      */
 
+    use JchOptimize\Core\Admin\Documentation;
+    use JchOptimize\Core\Admin\Website;
+
     defined( '_JCH_EXEC' ) or die( 'Restricted Access' );
 
-    $subscribe_url = 'https://www.jch-optimize.net/subscribes/subscribe-wordpress/levels.html';
+    $subscribe_url = Website::pricingUrl( 'wordpress' );
 
 ?>
 
@@ -30,7 +33,7 @@
                             <?= __( 'This plugin speeds up your website by performing a number of front end optimizations to your website automatically. These optimizations reduce both your webpage size and the number of http requests required to download your webpages and results in reduced server load, lower bandwidth requirements, and faster page loading times.', 'jch-optimize' ) ?>
                         </p>
                         <?php if(!(new \JchOptimize\WordPress\Service\Edition())->isPro()): ?>
-                            <a href="https://www.jch-optimize.net/subscribes/subscribe-wordpress/levels.html"
+                            <a href="<?= esc_url( $subscribe_url ) ?>"
                                class="btn btn-success" target="_blank">Upgrade To Pro</a>
                         <?php endif; ?>
                     </div>
@@ -122,13 +125,13 @@
 			    'href'   => [],
 			    'target' => []
 		    ]
-	    ] ), esc_url( 'https://www.jch-optimize.net/documentation.html' ), esc_url( 'https://www.jch-optimize.net/documentation/getting-started.html' ), esc_url( 'https://www.jch-optimize.net/documentation/optimizing-your-site.html' ) ) ?></p>
+	    ] ), esc_url( Documentation::bookUrl() ), esc_url( Documentation::url( Documentation::GETTING_STARTED ) ), esc_url( Documentation::url( Documentation::TUTORIAL ) ) ) ?></p>
                 <p><?= sprintf( wp_kses( __( 'Read <a href="%s" target="_blank">Here</a> for some troubleshooting guides to resolve some common issues users generally encounter with using the plugin.', 'jch-optimize' ), [
 		    'a' => [
 			    'href'   => [],
 			    'target' => []
 		    ]
-	    ] ), esc_url( 'https://www.jch-optimize.net/documentation/troubleshooting.html' ) ) ?></p>
+	    ] ), esc_url( Documentation::url( Documentation::TROUBLESHOOTING ) ) ) ?></p>
                 <p><?= sprintf( wp_kses( __( 'You\'ll need a subscription to submit tickets to get premium support in configuring the plugin to resolve conflicts so <a href="%1$s" target="_blank">subscribe</a> to <em>JCH Optimize Pro for WordPress</em> and access your account to submit a ticket. Otherwise you can use the <a href="%2$s" target="_blank" >WordPress support system</a> to submit support requests.', 'jch-optimize' ), [
 		    'a'  => [
 			    'href'   => [],

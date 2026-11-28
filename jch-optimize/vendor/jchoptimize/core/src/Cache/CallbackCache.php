@@ -1,9 +1,21 @@
 <?php
 
+/**
+ * JCH Optimize - Performs several front-end optimizations for fast downloads
+ *
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2026 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
+ *
+ *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
+ */
+
 namespace JchOptimize\Core\Cache;
 
 use _JchOptimizeVendor\V91\Laminas\Cache\Pattern\CallbackCache as LaminasCallbackCache;
 use _JchOptimizeVendor\V91\Laminas\Cache\Pattern\PatternOptions;
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use JchOptimize\Core\CacheObject;
 
@@ -19,11 +31,17 @@ final class CallbackCache implements CallbackCacheInterface
 
     private LaminasCallbackCache $cache;
 
+    /**
+     * @param StorageInterface<AdapterOptions> $storage
+     */
     public function __construct(private StorageInterface $storage, ?PatternOptions $options = null)
     {
         $this->cache = new LaminasCallbackCache($storage, $options ?? new PatternOptions(['cache_output' => false]));
     }
 
+    /**
+     * @param array<array-key, mixed> $args Arguments for the callback
+     */
     public function call(callable $callback, array $args = []): mixed
     {
         $key = $this->generateKey($callback, $args);
@@ -50,11 +68,18 @@ final class CallbackCache implements CallbackCacheInterface
         return $result;
     }
 
+    /**
+     * @param array<array-key, mixed> $args Arguments for the callback
+     * @return non-empty-string
+     */
     public function generateKey(callable $callback, array $args = []): string
     {
         return $this->cache->generateKey($callback, $args);
     }
 
+    /**
+     * @return StorageInterface<AdapterOptions>
+     */
     public function getStorage(): StorageInterface
     {
         return $this->storage;
@@ -83,6 +108,11 @@ final class CallbackCache implements CallbackCacheInterface
         }
     }
 
+    /**
+     * @param array<string, mixed> $sharedMeta
+     * @param non-empty-string|null $key
+     * @return non-empty-string
+     */
     public function storeCanonicalContent(string $contents, array $sharedMeta = [], ?string $key = null): string
     {
         $canonicalKey = $key ?? self::CANONICAL_PREFIX . hash('sha256', $contents);
@@ -95,11 +125,15 @@ final class CallbackCache implements CallbackCacheInterface
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      * @throws \RuntimeException if the canonical content is missing
      */
     private function getCanonicalContent(string $canonicalKey): array
     {
+        if ($canonicalKey === '') {
+            throw new \RuntimeException('Canonical cache content is missing');
+        }
+
         $success = false;
         $content = $this->storage->getItem($canonicalKey, $success);
 
@@ -155,7 +189,7 @@ final class CallbackCache implements CallbackCacheInterface
     }
 
     /**
-     * @param array<string, mixed> $representation
+     * @param array<array-key, mixed> $representation
      * @param array<string, bool> $references
      */
     private static function collectRepresentationReferences(array $representation, array &$references): void

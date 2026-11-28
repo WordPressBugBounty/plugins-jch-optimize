@@ -14,13 +14,16 @@
 namespace JchOptimize\WordPress\Controller;
 
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
+use JchOptimize\Core\Activity\ActivityLog;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Mvc\Controller;
 use JchOptimize\WordPress\Log\WordpressNoticeLogger;
+use JchOptimize\WordPress\Plugin\Capabilities;
 
 use function __;
 use function admin_url;
 use function check_admin_referer;
+use function get_current_user_id;
 use function JchOptimize\WordPress\base64_decode_url;
 use function time;
 use function update_option;
@@ -31,14 +34,17 @@ class CleanCache extends Controller
 {
     use AuthorizesAdminRequestsTrait;
 
-    public function __construct(private CacheMaintainer $cacheMaintainer, ?Input $input)
-    {
+    public function __construct(
+        private CacheMaintainer $cacheMaintainer,
+        ?Input $input,
+        private ?ActivityLog $activity = null
+    ) {
         parent::__construct($input);
     }
 
     public function execute(): bool
     {
-        $this->authorizeAnyCapability(['manage_options', 'jch_clear_page_cache']);
+        $this->authorizeAnyCapability(['manage_options', Capabilities::CLEAR_PAGE_CACHE]);
         check_admin_referer('cleancache');
         /** @var WordpressNoticeLogger $logger */
         $logger = $this->logger;
@@ -47,6 +53,8 @@ class CleanCache extends Controller
 
         if ($this->cacheMaintainer->cleanCache()) {
             update_option('jch_optimize_cache_last_cleared', time(), false);
+            // Pages are rebuilt after the cache is cleared, which the Page Experience page should be able to show.
+            $this->activity?->record(ActivityLog::CACHE_CLEARED, 'Cache cleared', [], get_current_user_id() ?: null);
             $logger->success(__('Cache deleted successfully!', 'jch-optimize'));
 
             $result = true;

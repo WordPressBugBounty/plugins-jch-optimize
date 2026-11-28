@@ -14,6 +14,7 @@
 namespace JchOptimize\WordPress\Platform;
 
 
+use JchOptimize\Core\PageCache\CachedPage;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
@@ -29,22 +30,22 @@ class Cache implements CacheInterface
         // Not currently used on this platform.
     }
 
-    public function prepareDataFromCache(?array $data): ?array
+    public function prepareDataFromCache(?CachedPage $data): ?CachedPage
     {
         return $data;
     }
 
     #[NoReturn]
-    public function outputData(array $data): void
+    public function outputData(CachedPage $data): void
     {
-        /** @psalm-var array{headers:string[], body:string} $data */
-        if (!empty($data['headers'])) {
-            foreach ($data['headers'] as $header) {
-                header($header);
-            }
+        foreach ($data->headers as $header) {
+            header($header->toLine());
         }
 
-        echo $data['body'];
+        // As the capture cache's .htaccess says it (CaptureCacheHtaccessManager): Site Health detects the page cache by it
+        header('X-Cached-By: JCH Optimize v' . (new \JchOptimize\WordPress\Service\Version())->getRelease());
+
+        echo $data->body;
 
         exit();
     }
@@ -66,42 +67,30 @@ class Cache implements CacheInterface
         return (bool)$params->get(Settings::CACHE_ENABLE, '0');
     }
 
-    /**
-     * @param   bool  $pageCache
-     *
-     * @return string
-     * @deprecated
-     */
-    public function getCacheNamespace(bool $pageCache = false): string
-    {
-        $id = '';
-
-        if (is_multisite()) {
-            $id = get_current_blog_id();
-        }
-
-        if ($pageCache) {
-            return 'jchoptimizepagecache' . $id;
-        }
-
-        return 'jchoptimizecache' . $id;
-    }
-
     public function isCaptureCacheIncompatible(): bool
     {
         return is_multisite();
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function getPageCacheNamespace(): string
     {
         return 'jchoptimizepagecache' . $this->getCurrentSiteId();
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function getGlobalCacheNamespace(): string
     {
         return 'jchoptimizecache' . $this->getCurrentSiteId();
     }
 
+    /**
+     * @return non-empty-string
+     */
     public function getTaggableCacheNamespace(): string
     {
         return 'jchoptimizetags' . $this->getCurrentSiteId();

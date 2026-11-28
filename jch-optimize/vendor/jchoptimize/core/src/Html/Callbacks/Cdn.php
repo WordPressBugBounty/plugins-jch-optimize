@@ -32,6 +32,8 @@ use function array_walk_recursive;
 use function defined;
 use function get_class;
 use function in_array;
+use function is_array;
+use function is_string;
 use function json_decode;
 use function preg_match_all;
 use function preg_replace_callback;
@@ -83,11 +85,11 @@ class Cdn extends AbstractCallback
         }
 
         if ($element->hasAttribute('srcset')) {
-            $element->attribute('srcset', $this->handleSrcSetValues($element->attributeValue('srcset')));
+            $element->attribute('srcset', $this->handleSrcSetValues($element->attributeString('srcset')));
         }
 
         if ($element->hasAttribute('data-srcset')) {
-            $element->attribute('data-srcset', $this->handleSrcSetValues($element->attributeValue('data-srcset')));
+            $element->attribute('data-srcset', $this->handleSrcSetValues($element->attributeString('data-srcset')));
         }
 
         if (($src = $element->attributeValue('src')) instanceof UriInterface) {
@@ -98,7 +100,7 @@ class Cdn extends AbstractCallback
             $element->attribute(
                 'data-src',
                 (string)$this->srcValueToCdnValue(
-                    Utils::uriFor($element->attributeValue('data-src'))
+                    Utils::uriFor($element->attributeString('data-src'))
                 )
             );
         }
@@ -116,7 +118,7 @@ class Cdn extends AbstractCallback
         }
 
         if ($element->hasAttribute('content')) {
-            $element->attribute('content', $this->cdnInContentAttributes($element->attributeValue('content')));
+            $element->attribute('content', $this->cdnInContentAttributes($element->attributeString('content')));
         }
 
         return $element->render();
@@ -128,7 +130,7 @@ class Cdn extends AbstractCallback
 
         return preg_replace_callback(
             "#{$urlRegex}#i",
-            function ($match) {
+            function (array $match): string {
                 try {
                     $cssUrl = CssUrl::load($match[0]);
                 } catch (InvalidArgumentException) {
@@ -137,7 +139,7 @@ class Cdn extends AbstractCallback
 
                 $uri = $cssUrl->getUri();
                 if ($uri instanceof UriInterface) {
-                    $cdnUri = $this->cdn->loadCdnResource($this->resolvePathToBase($cssUrl->getUri()));
+                    $cdnUri = $this->cdn->loadCdnResource($this->resolvePathToBase($uri));
 
                     return $cssUrl->setUri($cdnUri)->render();
                 }
@@ -145,7 +147,7 @@ class Cdn extends AbstractCallback
                 return $cssUrl->render();
             },
             $css
-        );
+        ) ?? $css;
     }
 
     protected function srcValueToCdnValue(UriInterface $uri): UriInterface
@@ -228,16 +230,16 @@ class Cdn extends AbstractCallback
     {
         $decoded = json_decode($content, true);
 
-        if ($decoded === null) {
+        if (!is_array($decoded)) {
             return $content;
         }
 
-        array_walk_recursive($decoded, function (&$v, $k) {
-            if (preg_match("#{$this->searchRegex}#i", $v)) {
+        array_walk_recursive($decoded, function (mixed &$v): void {
+            if (is_string($v) && preg_match("#{$this->searchRegex}#i", $v)) {
                 $uri = Utils::uriFor($v);
 
                 if ($uri->getPath() !== '_invalidUri') {
-                    $v = $this->cdn->loadCdnResource($this->resolvePathToBase($uri));
+                    $v = (string)$this->cdn->loadCdnResource($this->resolvePathToBase($uri));
                 }
             }
         });

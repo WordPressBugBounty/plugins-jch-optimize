@@ -14,6 +14,8 @@
 namespace JchOptimize\Core\Css\Sprite\Handler;
 
 use GdImage;
+use JchOptimize\Core\Css\Sprite\SpriteImage;
+use JchOptimize\Core\Exception\RuntimeException;
 
 use function defined;
 use function gd_info;
@@ -30,171 +32,160 @@ use function imagecreatefromjpeg;
 use function imagecreatefrompng;
 use function imagecreatefromstring;
 use function imagecreatetruecolor;
-use function imagedestroy;
 use function imagefill;
 use function imagegif;
 use function imagejpeg;
 use function imagepng;
 use function imagesavealpha;
 use function imagetruecolortopalette;
+use function in_array;
+use function max;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
+/**
+ * @extends AbstractHandler<GdImage>
+ */
 class Gd extends AbstractHandler
 {
     public function getSupportedFormats(): array
     {
-        // get info about installed GD library to get image types (some versions of GD don't include GIF support)
-        $oGD = gd_info();
+        // some versions of GD don't include GIF support
+        $gdInfo = gd_info();
         $imageTypes = [];
-        // store supported formats for populating drop downs etc later
-        if (isset($oGD['PNG Support'])) {
-            $imageTypes[] = 'PNG';
 
-            $this->spriteFormats[] = 'PNG';
+        if (!empty($gdInfo['PNG Support'])) {
+            $imageTypes[] = 'PNG';
         }
 
-        if (isset($oGD['GIF Create Support'])) {
+        if (!empty($gdInfo['GIF Create Support'])) {
             $imageTypes[] = 'GIF';
         }
 
-        if (isset($oGD['JPG Support']) || isset($oGD['JPEG Support'])) {
+        if (!empty($gdInfo['JPEG Support'])) {
             $imageTypes[] = 'JPG';
         }
 
         return $imageTypes;
     }
 
-    public function createSprite($spriteWidth, $spriteHeight, $bgColour, $outputFormat): GdImage|false
+    protected function createSprite(int $width, int $height, string $bgColour, string $outputFormat): GdImage
     {
-        if ($this->options['is-transparent'] && !empty($this->options['background'])) {
-            $oSprite = imagecreate($spriteWidth, $spriteHeight);
+        $width = max(1, $width);
+        $height = max(1, $height);
+
+        if ($this->options->isTransparent() && $this->options->background !== '') {
+            $sprite = imagecreate($width, $height);
         } else {
-            $oSprite = imagecreatetruecolor($spriteWidth, $spriteHeight);
+            $sprite = imagecreatetruecolor($width, $height);
         }
 
-        // check for transparency option
-        if ($this->options['is-transparent']) {
-            if ($outputFormat == "png") {
-                imagealphablending($oSprite, false);
-                $colorTransparent = imagecolorallocatealpha($oSprite, 0, 0, 0, 127);
-                imagefill($oSprite, 0, 0, $colorTransparent);
-                imagesavealpha($oSprite, true);
-            } elseif ($outputFormat == "gif") {
-                $iBgColour = imagecolorallocate($oSprite, 0, 0, 0);
-
-                imagecolortransparent($oSprite, $iBgColour);
-            }
-        } else {
-            if (empty($bgColour)) {
-                $bgColour = 'ffffff';
-            }
-            $iBgColour = hexdec($bgColour);
-            $iBgColour = imagecolorallocate(
-                $oSprite,
-                0xFF & ($iBgColour >> 0x10),
-                0xFF & ($iBgColour >> 0x8),
-                0xFF & $iBgColour
-            );
-            imagefill($oSprite, 0, 0, $iBgColour);
+        if ($sprite === false) {
+            throw new RuntimeException('GD couldn\'t create the sprite image');
         }
 
-        return $oSprite;
+        if ($this->options->isTransparent()) {
+            if ($outputFormat == 'png') {
+                imagealphablending($sprite, false);
+                $transparent = imagecolorallocatealpha($sprite, 0, 0, 0, 127);
+
+                if ($transparent !== false) {
+                    imagefill($sprite, 0, 0, $transparent);
+                }
+
+                imagesavealpha($sprite, true);
+            } elseif ($outputFormat == 'gif') {
+                $black = imagecolorallocate($sprite, 0, 0, 0);
+
+                if ($black !== false) {
+                    imagecolortransparent($sprite, $black);
+                }
+            }
+        } else {
+            $rgb = (int)hexdec($bgColour !== '' ? $bgColour : 'ffffff');
+            $colour = imagecolorallocate($sprite, 0xFF & ($rgb >> 0x10), 0xFF & ($rgb >> 0x8), 0xFF & $rgb);
+
+            if ($colour !== false) {
+                imagefill($sprite, 0, 0, $colour);
+            }
+        }
+
+        return $sprite;
     }
 
-    public function createBlankImage($fileInfos): GdImage|false
+    protected function createImage(SpriteImage $image): ?GdImage
     {
-        $oCurrentImage = imagecreatetruecolor($fileInfos['original-width'], $fileInfos['original-height']);
-        imagecolorallocate($oCurrentImage, 255, 255, 255);
+        $imageObject = match ($image->extension) {
+            'jpg', 'jpeg' => @imagecreatefromjpeg($image->path),
+            'gif' => @imagecreatefromgif($image->path),
+            'png' => @imagecreatefrompng($image->path),
+            default => @imagecreatefromstring($image->path),
+        };
 
-        return $oCurrentImage;
+        return $imageObject !== false ? $imageObject : null;
     }
 
-    public function resizeImage($spriteObject, $currentImage, $fileInfos): void
+    protected function createBlankImage(SpriteImage $image): GdImage
+    {
+        $imageObject = imagecreatetruecolor(max(1, $image->originalWidth), max(1, $image->originalHeight));
+
+        if ($imageObject === false) {
+            throw new RuntimeException('GD couldn\'t create a blank image');
+        }
+
+        imagecolorallocate($imageObject, 255, 255, 255);
+
+        return $imageObject;
+    }
+
+    protected function resizeImage(object $sprite, object $imageObject, SpriteImage $image): void
     {
         imagecopyresampled(
-            $spriteObject,
-            $currentImage,
-            $fileInfos['x'],
-            $fileInfos['y'],
+            $sprite,
+            $imageObject,
+            $image->x,
+            $image->y,
             0,
             0,
-            $fileInfos['width'],
-            $fileInfos['height'],
-            $fileInfos['original-width'],
-            $fileInfos['original-height']
+            $image->width,
+            $image->height,
+            $image->originalWidth,
+            $image->originalHeight
         );
     }
 
-    public function copyImageToSprite($spriteObject, $currentImage, $fileInfos, $resize): void
+    protected function copyImageToSprite(object $sprite, object $imageObject, SpriteImage $image, bool $resized): void
     {
-        // if already resized the image will have been copied as part of the resize
-        if (!$resize) {
-            imagecopy(
-                $spriteObject,
-                $currentImage,
-                $fileInfos['x'],
-                $fileInfos['y'],
-                0,
-                0,
-                $fileInfos['width'],
-                $fileInfos['height']
-            );
+        if (!$resized) {
+            imagecopy($sprite, $imageObject, $image->x, $image->y, 0, 0, $image->width, $image->height);
         }
     }
 
-    public function destroy($imageObject): void
+    protected function destroy(object $imageObject): void
     {
-        imagedestroy($imageObject);
+        // GD frees an image when nothing refers to it any more
     }
 
-    public function createImage($fileInfos): GdImage|false
+    protected function writeImage(object $imageObject, string $extension, string $fileName): void
     {
-        $sFile = $fileInfos['path'];
+        $numColours = $this->options->imageNumColours;
 
-        switch ($fileInfos['ext']) {
-            case 'jpg':
-            case 'jpeg':
-                $oImage = @imagecreatefromjpeg($sFile);
-                break;
-            case 'gif':
-                $oImage = @imagecreatefromgif($sFile);
-                break;
-            case 'png':
-                $oImage = @imagecreatefrompng($sFile);
-                break;
-            default:
-                $oImage = @imagecreatefromstring($sFile);
-        }
-
-        return $oImage;
-    }
-
-    public function writeImage($imageObject, $extension, $fileName): void
-    {
-        // check if we want to resample image to lower number of colours (to reduce file size)
-        if (in_array($extension, array('gif', 'png')) && $this->options['image-num-colours'] != 'true-colour') {
-            imagetruecolortopalette($imageObject, true, $this->options['image-num-colours']);
+        // resample to fewer colours to reduce the file size
+        if (in_array($extension, ['gif', 'png'], true) && $numColours !== null) {
+            imagetruecolortopalette($imageObject, true, $numColours);
         }
 
         switch ($extension) {
             case 'jpg':
             case 'jpeg':
-                // GD takes quality setting in main creation function
-                imagejpeg($imageObject, $fileName, $this->options['image-quality']);
+                imagejpeg($imageObject, $fileName, $this->options->imageQuality);
                 break;
             case 'gif':
-                // force colour palette to 256 colours if saving sprite image as GIF
-                // this will happen anyway (as GIFs can't be more than 256 colours)
-                // but the quality will be better if pre-forcing
-                if (
-                    $this->options['is-transparent'] && (
-                        $this->options['image-num-colours'] == -1
-                        || $this->options['image-num-colours'] > 256
-                        || $this->options['image-num-colours'] == 'true-colour')
-                ) {
+                // GIFs have at most 256 colours, and reducing them first gives a better result
+                if ($this->options->isTransparent() && ($numColours === null || $numColours > 256)) {
                     imagetruecolortopalette($imageObject, true, 256);
                 }
+
                 imagegif($imageObject, $fileName);
                 break;
             case 'png':

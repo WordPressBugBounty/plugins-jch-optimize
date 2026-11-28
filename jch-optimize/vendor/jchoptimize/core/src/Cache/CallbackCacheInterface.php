@@ -1,16 +1,38 @@
 <?php
 
+/**
+ * JCH Optimize - Performs several front-end optimizations for fast downloads
+ *
+ * @package   jchoptimize/core
+ * @author    Samuel Marshall <samuel@jch-optimize.net>
+ * @copyright Copyright (c) 2026 Samuel Marshall / JCH Optimize
+ * @license   GNU/GPLv3, or later. See LICENSE file
+ *
+ *  If LICENSE file missing, see <http://www.gnu.org/licenses/>.
+ */
+
 namespace JchOptimize\Core\Cache;
 
+use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use JchOptimize\Core\CacheObject;
 
 interface CallbackCacheInterface
 {
+    /**
+     * @param array<array-key, mixed> $args Arguments for the callback
+     */
     public function call(callable $callback, array $args = []): mixed;
 
+    /**
+     * @param array<array-key, mixed> $args Arguments for the callback
+     * @return non-empty-string
+     */
     public function generateKey(callable $callback, array $args = []): string;
 
+    /**
+     * @return StorageInterface<AdapterOptions>
+     */
     public function getStorage(): StorageInterface;
 
     /**
@@ -32,6 +54,8 @@ interface CallbackCacheInterface
      * supplied explicit key) and return that key.
      *
      * @param array<string, mixed> $sharedMeta
+     * @param non-empty-string|null $key
+     * @return non-empty-string
      */
     public function storeCanonicalContent(string $contents, array $sharedMeta = [], ?string $key = null): string;
 }

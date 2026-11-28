@@ -14,8 +14,10 @@
 namespace JchOptimize\Core\Admin\Ajax;
 
 use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
+use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Admin\AdminHelper;
+use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Uri\Utils;
 
@@ -30,6 +32,15 @@ defined('_JCH_EXEC') or die('Restricted access');
 
 class FileTree extends Ajax
 {
+    protected OptimizedImages $optimizedImages;
+
+    protected function __construct(?Container $container = null)
+    {
+        parent::__construct($container);
+
+        $this->optimizedImages = $this->getContainer()->get(OptimizedImages::class);
+    }
+
     /**
      * @return string
      */
@@ -117,48 +128,7 @@ class FileTree extends Ajax
 
         $rootUri = Utils::uriFor($rootReal . '/');
 
-        $items = function (string $explorerView, array $directories, array $imageFiles, UriInterface $rootUri): string {
-            $item = '<ul class="jqueryFileTree">';
-
-            $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            foreach ($directories as $directory) {
-                $directoryPath = $escape($directory->getPath());
-                $item .= '<li class="directory collapsed">';
-
-                if ($explorerView != 'tree') {
-                    $item .= "<input type=\"checkbox\" value=\"{$directoryPath}\">";
-                }
-
-                $item .= "<a href=\"#\" data-url=\"{$directoryPath}\">"
-                    . $escape(rawurldecode(Utils::filename($directory)))
-                    . '</a>';
-                $item .= '</li>';
-            }
-
-            if ($explorerView != 'tree') {
-                foreach ($imageFiles as $image) {
-                    $imagePath = $this->adminHelper->normalizePath(UriResolver::resolve($rootUri, $image));
-
-                    $style = $this->adminHelper->isAlreadyOptimized($imagePath) ? ' class="already-optimized"' : '';
-                    $file_name = $escape(rawurldecode(Utils::filename($image)));
-                    $imageUrl = $escape($image->getPath());
-                    $ext = $escape(Utils::fileExtension($image));
-
-                    $item .= <<<HTML
-<li class="file ext_{$ext}">
-    <input type="checkbox" value="{$imageUrl}">
-    <span{$style}><a href="#" data-url="{$imageUrl}">{$file_name}.{$ext}</a> </span>
-    <span><input type="text" size="10" maxlength="5" name="width"></span>
-    <span><input type="text" size="10" maxlength="5" name="height"></span>
-</li>
-HTML;
-                }
-            }
-
-            $item .= '</ul>';
-
-            return $item;
-        };
+        $items = $this->renderItems($ExplorerView, $directories, $imageFiles, $rootUri);
 
         //generate the response
         $response = '';
@@ -185,7 +155,7 @@ HTML;
 <div class="files-content">
     <ul class="jqueryFileTree">
         <li class="directory expanded root"><a href="#" data-root="{$rootAttribute}" data-url="">&lt;root&gt;</a>
-            {$items($ExplorerView, $directories, $imageFiles, $rootUri)}
+            {$items}
         </li>
     </ul>
 </div>
@@ -193,11 +163,11 @@ HTML;
         } elseif ($ExplorerView != 'tree') {
             $response .= <<<HTML
 <div class="files-content">
-{$items($ExplorerView, $directories, $imageFiles, $rootUri)}
+{$items}
 </div>
 HTML;
         } else {
-            $response .= $items($ExplorerView, $directories, $imageFiles, $rootUri);
+            $response .= $items;
         }
 
         return $response;
@@ -207,6 +177,67 @@ HTML;
      * Securely join a user-supplied relative path to a fixed base directory.
      * Returns canonical absolute path INSIDE $base, or false on any violation.
      */
+    /**
+     * @param list<UriInterface> $directories
+     * @param list<UriInterface> $imageFiles
+     */
+    private function renderItems(
+        string $explorerView,
+        array $directories,
+        array $imageFiles,
+        UriInterface $rootUri
+    ): string {
+        $item = '<ul class="jqueryFileTree">';
+
+        $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        foreach ($directories as $directory) {
+            $directoryPath = $escape($directory->getPath());
+            $item .= '<li class="directory collapsed">';
+
+            $link = "<a href=\"#\" data-url=\"{$directoryPath}\">"
+                . $escape(rawurldecode(Utils::filename($directory)))
+                . '</a>';
+
+            if ($explorerView != 'tree') {
+                // A size entered here resizes every image optimized from this folder
+                $item .= <<<HTML
+<input type="checkbox" value="{$directoryPath}">
+    <span>{$link}</span>
+    <span><input type="text" size="10" maxlength="5" name="width"></span>
+    <span><input type="text" size="10" maxlength="5" name="height"></span>
+HTML;
+            } else {
+                $item .= $link;
+            }
+
+            $item .= '</li>';
+        }
+
+        if ($explorerView != 'tree') {
+            foreach ($imageFiles as $image) {
+                $imagePath = $this->adminHelper->normalizePath(UriResolver::resolve($rootUri, $image));
+
+                $style = $this->optimizedImages->has($imagePath) ? ' class="already-optimized"' : '';
+                $file_name = $escape(rawurldecode(Utils::filename($image)));
+                $imageUrl = $escape($image->getPath());
+                $ext = $escape(Utils::fileExtension($image));
+
+                $item .= <<<HTML
+<li class="file ext_{$ext}">
+    <input type="checkbox" value="{$imageUrl}">
+    <span{$style}><a href="#" data-url="{$imageUrl}">{$file_name}.{$ext}</a> </span>
+    <span><input type="text" size="10" maxlength="5" name="width"></span>
+    <span><input type="text" size="10" maxlength="5" name="height"></span>
+</li>
+HTML;
+            }
+        }
+
+        $item .= '</ul>';
+
+        return $item;
+    }
+
     private function secureJoin(string $baseReal, string $userRel): string|false
     {
         $baseReal = rtrim($this->adminHelper->normalizePath((string)realpath($baseReal)), '/');

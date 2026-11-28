@@ -19,6 +19,7 @@ enum Settings: string
 {
     case CACHE_RANDOM_KEY = 'cache_random_key';
     case DEBUG = 'debug';
+    case LOG_LEVEL = 'log_level';
     case DISABLE_LOGGED_IN_USERS = 'disable_logged_in_users';
     case ELEMENTS_ABOVE_FOLD_HOME = 'elements_above_fold_home';
     case ELEMENTS_ABOVE_FOLD = 'elements_above_fold';
@@ -70,12 +71,14 @@ enum Settings: string
     case JS_MINIFY = 'js_minify';
     case INLINE_SCRIPTS = 'inlineScripts';
     case BOTTOM_JS = 'bottom_js';
-    case LOAD_ASYNCHRONOUS = 'loadAsynchronous';
+    case DEFER_JS = 'defer_js';
     case EXCLUDE_JS_PEO = 'excludeJs_peo';
     case EXCLUDE_JS_COMPONENTS_PEO = 'excludeJsComponents_peo';
     case EXCLUDE_SCRIPTS_PEO = 'excludeScripts_peo';
     case EXCLUDE_ALL_SCRIPTS = 'excludeAllScripts';
     case REMOVE_JS = 'remove_js';
+    case JS_AFTER_FIRST_PAINT = 'js_after_first_paint';
+    case JS_ASYNC = 'js_async';
     case REDUCE_UNUSED_JS_ENABLE = 'pro_reduce_unused_js_enable';
     case CRITICAL_JS = 'pro_criticalJs';
     case CRITICAL_SCRIPTS = 'pro_criticalScripts';
@@ -91,6 +94,7 @@ enum Settings: string
     case CACHE_EXCLUDE_MENU = 'cache_exclude_menu';
     case CACHE_EXCLUDE_COMPONENT = 'cache_exclude_component';
     case PAGE_CACHE_IGNORE_QUERY_VALUES = 'page_cache_ignore_query_values';
+    case PAGE_CACHE_PURGE_SCOPE = 'page_cache_purge_scope';
     case CAPTURE_CACHE_ENABLE = 'pro_capture_cache_enable';
     case CF_ENABLE = 'cf_enable';
     case CF_API_TOKEN = 'cf_api_token';
@@ -116,7 +120,6 @@ enum Settings: string
     case INCLUDE_LAZY_LOAD_FOLDERS = 'includeLazyLoadFolders';
     case INCLUDE_LAZY_LOAD_CLASS = 'includeLazyLoadClass';
     case HTTP2_PUSH_ENABLE = 'http2_push_enable';
-    case HTTP2_FILE_TYPES = 'pro_http2_file_types';
     case HTTP2_PRELOAD_MODULES = 'pro_http2_preload_modules';
     case HTTP2_INCLUDE = 'pro_http2_include';
     case HTTP2_EXCLUDE = 'pro_http2_exclude';
@@ -128,6 +131,10 @@ enum Settings: string
     case OPTIMIZE_FONTS_ENABLE = 'pro_optimizeFonts_enable';
     case FORCE_SWAP_POLICY = 'pro_force_swap_policy';
     case OPTIMIZE_FONT_FILES = 'pro_optimize_font_files';
+    case FONT_DISPLAY = 'pro_font_display';
+    case SELF_HOST_GOOGLE_FONTS = 'pro_self_host_google_fonts';
+    case FONT_FALLBACKS = 'pro_font_fallbacks';
+    case DEFER_FONT_FILES = 'defer_font_files';
     case PRECONNECT_DOMAINS_ENABLE = 'pro_preconnect_domains_enable';
     case PRECONNECT_DOMAINS = 'pro_preconnect_domains';
     case DNS_PREFETCH_DOMAINS = 'dns_prefetch_domains';
@@ -151,6 +158,7 @@ enum Settings: string
     case LOAD_RESPONSIVE_IMAGES = 'pro_load_responsive_images';
     case RESPONSIVE_IMAGE_WIDTHS = 'responsive_image_widths';
     case REPLACE_SRCSET_RESPONSIVE = 'replace_srcset_responsive';
+    case RESPONSIVE_SMALLEST_ON_PHONES = 'responsive_smallest_on_phones';
     case CROPGRAVITY = 'cropgravity';
     case LOSSY = 'lossy';
     case SAVE_METADATA = 'save_metadata';
@@ -169,9 +177,16 @@ enum Settings: string
     case REDUCE_DOM_EXCLUDE_IDENTIFIERS = 'reduce_dom_exclude_identifiers';
     case REDUCE_DOM_ABOVE_FOLD_IDENTIFIERS = 'reduce_dom_above_fold_identifiers';
     case CACHE_ENABLE = 'cache_enable';
+    // Whether pages are optimized for visitors at all, on a platform where the setting is the switch (WordPress):
+    // off is Development mode, with the plugin still active, so its settings pages, the run panel and Optimize
+    // Images stay available. On Joomla the switch is the System - JCH Optimize plugin, as the page cache's is its
+    // own plugin (Platform\ModeSwitcherInterface), and this setting is never saved.
+    case OPTIMIZE_ENABLE = 'optimize_enable';
+    // The page cache is running only so that an AI-assisted optimization run's previews can be cached: visitors are
+    // neither served from it nor stored in it. Set by the run when it has to switch the page cache on (on Joomla, its
+    // plugin) before caching is applied; cleared when the run applies its settings or ends.
+    case PAGE_CACHE_PREVIEWS_ONLY = 'page_cache_previews_only';
     case CSG_FILE_OUTPUT = 'csg_file_output';
-    case DEFER_JS = 'defer_js';
-    case DELETE_EXPIRY_MODE = 'delete_expiry_mode';
     case DONTMOVE_JS = 'dontmoveJs';
     case DONTMOVE_SCRIPTS = 'dontmoveScripts';
     case EXCLUDE_JS = 'excludeJs';
@@ -181,9 +196,31 @@ enum Settings: string
     case ORDER_PLUGIN = 'order_plugin';
     case PAGE_CACHE_SELECT = 'page_cache_select';
     case PRO_DOWNLOADID = 'pro_downloadid';
+    // AI-assisted optimization run identity/credentials (see the analysis service repository's
+    // AGENTS.md, "Auth" and "BYOK key custody"). Never AI-writable, never sent to an AI provider as
+    // a setting, never logged: OPTIMIZATION_SITE_SECRET signs requests to that service and
+    // OPTIMIZATION_AI_API_KEY is the site's own AI provider key, read once per request and never
+    // persisted by that service.
+    case OPTIMIZATION_SITE_ID = 'optimization_site_id';
+    case OPTIMIZATION_SITE_SECRET = 'optimization_site_secret';
+    case OPTIMIZATION_AI_PROVIDER = 'optimization_ai_provider';
+    case OPTIMIZATION_AI_API_KEY = 'optimization_ai_api_key';
+    // The site's own PageSpeed Insights API key, sent with a run's steps for its measurements; the service keeps it
+    // only while the run goes on. Optional: without it the service measures on its own key.
+    case OPTIMIZATION_PAGESPEED_API_KEY = 'optimization_pagespeed_api_key';
     case PRO_EXCLUDE_LAZY_LOAD = 'pro_excludeLazyLoad';
     case RECACHE_DELETE_CACHE = 'recache_delete_cache';
     case RECACHE_FREQUENCY = 'recache_frequency';
+    case IMAGE_CRON_FREQUENCY = 'pro_image_cron_frequency';
+    case IMAGE_CRON_NOTIFY = 'pro_image_cron_notify';
+    case IMAGE_CRON_NOTIFY_EMAIL = 'pro_image_cron_notify_email';
+    case RUM_ENABLE = 'rum_enable';
+    case RUM_SAMPLE_RATE = 'rum_sample_rate';
+    case RUM_RETENTION_DAYS = 'rum_retention_days';
+    case RUM_REGRESSION_THRESHOLD = 'rum_regression_threshold';
+    case RUM_MIN_SAMPLES = 'rum_min_samples';
+    case RUM_NOTIFY = 'rum_notify';
+    case RUM_NOTIFY_EMAIL = 'rum_notify_email';
     case TRY_CATCH = 'try_catch';
     case TEST_RUNNING = 'test_running';
     case CRITICAL_JS_CONFIGURE_HELPER_ITEMS = 'criticalJs_configure_helper';
@@ -192,11 +229,74 @@ enum Settings: string
     case CRITICAL_MODULES_SCRIPTS_CONFIGURE_HELPER = 'criticalModulesScripts_configure_helper';
     case DEFER_CRITICAL_JS = 'pro_defer_criticalJs';
 
+    /**
+     * The settings that hold credentials. They never leave the site as settings: they are not
+     * reported to the analysis service with a run's settings, and they are left out of exports.
+     *
+     * @return list<self>
+     */
+    public static function secrets(): array
+    {
+        return [
+            self::PRO_DOWNLOADID,
+            self::OPTIMIZATION_SITE_SECRET,
+            self::OPTIMIZATION_AI_API_KEY,
+            self::OPTIMIZATION_PAGESPEED_API_KEY,
+            self::CF_API_TOKEN,
+            self::REDIS_SERVER_PASSWORD,
+        ];
+    }
+
+    /**
+     * What belongs to this site and isn't part of its configuration: the AI-assisted optimization run's enrollment
+     * and keys, set in the run panel, the mode the site is in (OPTIMIZE_ENABLE, Production or Development) and
+     * whether its page cache is on (CACHE_ENABLE, which the Mode Switcher switches with the mode), and the site's
+     * Download ID (PRO_DOWNLOADID, its subscription). Bulk Settings never touches them: an export leaves them out,
+     * an import (merged or not) keeps the site's own whatever the file holds, and resetting to the default settings
+     * keeps them. A settings page that saves only its own fields keeps them too. Where a platform keeps one of them
+     * outside its settings (Joomla's page cache is a plugin, its Download ID is in the update site), Bulk Settings
+     * leaves it alone there anyway.
+     *
+     * @return list<self>
+     */
+    public static function siteOwned(): array
+    {
+        return [
+            self::OPTIMIZATION_SITE_ID,
+            self::OPTIMIZATION_SITE_SECRET,
+            self::OPTIMIZATION_AI_PROVIDER,
+            self::OPTIMIZATION_AI_API_KEY,
+            self::OPTIMIZATION_PAGESPEED_API_KEY,
+            self::OPTIMIZE_ENABLE,
+            self::CACHE_ENABLE,
+            self::PRO_DOWNLOADID,
+        ];
+    }
+
+    /**
+     * Whether a settings save changed what the site's pages hold, so the cached pages, made with the settings before
+     * it, are out of date. The page cache's key includes the settings, so PHP stops serving them anyway, but the web
+     * server serves a capture cache file whenever it exists, so the platforms delete the cached pages when this is
+     * true. The site-owned settings don't count: the run's keys and enrollment don't change a page, a resumed run that
+     * saves its PageSpeed key mustn't empty the cache it may be measuring, and the Mode Switcher cleans the cache
+     * itself when it switches the mode or the page cache.
+     *
+     * @param array<array-key, mixed> $before The saved settings before the save, keyed by setting
+     * @param array<array-key, mixed> $after The saved settings after it
+     */
+    public static function changePages(array $before, array $after): bool
+    {
+        $siteOwned = \array_flip(\array_map(static fn(self $setting): string => $setting->value, self::siteOwned()));
+
+        return \array_diff_key($before, $siteOwned) != \array_diff_key($after, $siteOwned);
+    }
+
     public function default(): mixed
     {
         return match ($this) {
             self::CACHE_RANDOM_KEY => '',
             self::DEBUG => '0',
+            self::LOG_LEVEL => 'warning',
             self::DISABLE_LOGGED_IN_USERS => '1',
             self::ELEMENTS_ABOVE_FOLD_HOME => '',
             self::ELEMENTS_ABOVE_FOLD => '300',
@@ -215,7 +315,7 @@ enum Settings: string
             self::REDIS_SERVER_PASSWORD => '',
             self::REDIS_SERVER_DATABASE => '0',
             self::CACHE_LIFETIME => '900',
-            self::DELETE_EXPIRY => '1',
+            self::DELETE_EXPIRY => 'daily',
             self::RECACHE_BASE_URL => '',
             self::RECACHE_CRAWL_LIMIT => '100',
             self::RECACHE_CONCURRENCY => '5',
@@ -257,7 +357,7 @@ enum Settings: string
             self::JS_MINIFY => '0',
             self::INLINE_SCRIPTS => '0',
             self::BOTTOM_JS => '0',
-            self::LOAD_ASYNCHRONOUS => '0',
+            self::DEFER_JS => '0',
             self::EXCLUDE_JS_PEO => array (
             ),
             self::EXCLUDE_JS_COMPONENTS_PEO => array (
@@ -266,6 +366,10 @@ enum Settings: string
             ),
             self::EXCLUDE_ALL_SCRIPTS => '0',
             self::REMOVE_JS => array (
+            ),
+            self::JS_AFTER_FIRST_PAINT => array (
+            ),
+            self::JS_ASYNC => array (
             ),
             self::REDUCE_UNUSED_JS_ENABLE => '0',
             self::CRITICAL_JS => array (
@@ -291,6 +395,7 @@ enum Settings: string
             ),
             self::PAGE_CACHE_IGNORE_QUERY_VALUES => array (
             ),
+            self::PAGE_CACHE_PURGE_SCOPE => 'affected',
             self::CAPTURE_CACHE_ENABLE => '0',
             self::CF_ENABLE => '0',
             self::CF_API_TOKEN => '',
@@ -324,12 +429,6 @@ enum Settings: string
             self::INCLUDE_LAZY_LOAD_CLASS => array (
             ),
             self::HTTP2_PUSH_ENABLE => '0',
-            self::HTTP2_FILE_TYPES => array (
-            0 => 'style',
-            1 => 'script',
-            2 => 'font',
-            3 => 'image',
-            ),
             self::HTTP2_PRELOAD_MODULES => '1',
             self::HTTP2_INCLUDE => array (
             ),
@@ -348,13 +447,18 @@ enum Settings: string
             self::FORCE_SWAP_POLICY => '1',
             self::OPTIMIZE_FONT_FILES => array (
             ),
+            self::FONT_DISPLAY => 'swap',
+            self::SELF_HOST_GOOGLE_FONTS => '1',
+            self::FONT_FALLBACKS => '1',
+            self::DEFER_FONT_FILES => array (
+            ),
             self::PRECONNECT_DOMAINS_ENABLE => '0',
             self::PRECONNECT_DOMAINS => array (
             ),
             self::DNS_PREFETCH_DOMAINS => array (
             ),
             self::COOKIELESSDOMAIN_ENABLE => '0',
-            self::CDN_SCHEME => '0',
+            self::CDN_SCHEME => 'relative',
             self::COOKIELESSDOMAIN => '',
             self::STATICFILES => array (
             0 => 'css',
@@ -409,7 +513,8 @@ enum Settings: string
             'mobile' => '480',
             'tablet' => '768',
             ),
-            self::REPLACE_SRCSET_RESPONSIVE => '0',
+            self::REPLACE_SRCSET_RESPONSIVE => '1',
+            self::RESPONSIVE_SMALLEST_ON_PHONES => '1',
             self::CROPGRAVITY => array (
             ),
             self::LOSSY => '1',
@@ -440,9 +545,9 @@ enum Settings: string
             self::REDUCE_DOM_ABOVE_FOLD_IDENTIFIERS => array (
             ),
             self::CACHE_ENABLE => '0',
+            self::OPTIMIZE_ENABLE => '1',
+            self::PAGE_CACHE_PREVIEWS_ONLY => '0',
             self::CSG_FILE_OUTPUT => 'png',
-            self::DEFER_JS => '0',
-            self::DELETE_EXPIRY_MODE => '0',
             self::DONTMOVE_JS => array (
             ),
             self::DONTMOVE_SCRIPTS => array (
@@ -457,10 +562,25 @@ enum Settings: string
             self::ORDER_PLUGIN => '1',
             self::PAGE_CACHE_SELECT => 'jchpagecache',
             self::PRO_DOWNLOADID => '',
+            self::OPTIMIZATION_SITE_ID => '',
+            self::OPTIMIZATION_SITE_SECRET => '',
+            self::OPTIMIZATION_AI_PROVIDER => '',
+            self::OPTIMIZATION_AI_API_KEY => '',
+            self::OPTIMIZATION_PAGESPEED_API_KEY => '',
             self::PRO_EXCLUDE_LAZY_LOAD => array (
             ),
             self::RECACHE_DELETE_CACHE => '1',
             self::RECACHE_FREQUENCY => '1',
+            self::IMAGE_CRON_FREQUENCY => '0',
+            self::IMAGE_CRON_NOTIFY => '1',
+            self::IMAGE_CRON_NOTIFY_EMAIL => '',
+            self::RUM_ENABLE => '0',
+            self::RUM_SAMPLE_RATE => '10',
+            self::RUM_RETENTION_DAYS => '90',
+            self::RUM_REGRESSION_THRESHOLD => '20',
+            self::RUM_MIN_SAMPLES => '100',
+            self::RUM_NOTIFY => '1',
+            self::RUM_NOTIFY_EMAIL => '',
             self::TRY_CATCH => '0',
             self::TEST_RUNNING => '0',
             self::CRITICAL_JS_CONFIGURE_HELPER_ITEMS => [],

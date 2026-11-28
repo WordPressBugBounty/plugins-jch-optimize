@@ -14,22 +14,35 @@
 namespace JchOptimize\Core\PageCache;
 
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
+use JchOptimize\Core\Preview\PreviewOverlay;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_slice;
+use function count;
 use function defined;
 use function explode;
+use function is_string;
+use function parse_str;
+use function parse_url;
 use function str_contains;
 use function str_starts_with;
 use function time;
 use function usort;
 
+use const PHP_URL_QUERY;
+
 defined('_JCH_EXEC') or die('Restricted access');
 
 class PageCacheItemQuery
 {
+    /**
+     * @var array<string, string> Values keyed by filter_ and the field
+     */
     private array $filters = [];
 
+    /**
+     * @var array<string, string> List options: list_fullordering, such as 'mtime ASC', and list_limit
+     */
     private array $lists = ['list_fullordering' => 'mtime ASC'];
 
     public function __construct(private PageCacheRepository $repository)
@@ -47,7 +60,7 @@ class PageCacheItemQuery
     }
 
     /**
-     * @return list<array{id:string, url:string, device:string, adapter:string, http-request:string, mtime:int}>
+     * @return list<PageCacheItem>
      * @throws ExceptionInterface
      */
     public function getItems(?CaptureCacheStore $captureCacheStore = null): array
@@ -58,12 +71,17 @@ class PageCacheItemQuery
             $tags = $this->repository->getTags($cacheItem);
             $metaData = $this->repository->getMetadata($cacheItem);
 
-            if (empty($tags) || $tags[0] != 'pagecache') {
+            if (count($tags) < 4 || $tags[0] != 'pagecache') {
                 continue;
             }
 
             $url = $tags[1];
-            $mtime = (int)$metaData['mtime'];
+
+            if (self::isPreview($url)) {
+                continue;
+            }
+
+            $mtime = $metaData['mtime'] ?? 0;
 
             if (!empty($this->filters['filter_time-1']) && time() < $mtime + (int)$this->filters['filter_time-1']) {
                 continue;
@@ -85,14 +103,7 @@ class PageCacheItemQuery
                 continue;
             }
 
-            $items[] = [
-                'id' => $cacheItem,
-                'url' => $tags[1],
-                'device' => $tags[2],
-                'adapter' => $tags[3],
-                'http-request' => 'no',
-                'mtime' => $mtime
-            ];
+            $items[] = new PageCacheItem($cacheItem, $tags[1], $tags[2], $tags[3], 'no', $mtime);
         }
 
         $this->sortItems($items, $this->lists['list_fullordering']);
@@ -107,14 +118,14 @@ class PageCacheItemQuery
 
         $filteredItems = [];
         foreach ($items as $item) {
-            $item['http-request'] = $captureCacheStore->has(
-                Utils::uriFor($item['url']),
-                $item['device'] === 'Mobile'
-            ) ? 'yes' : 'no';
+            $item = $item->withHttpRequest($captureCacheStore->has(
+                Utils::uriFor($item->url),
+                $item->device === 'Mobile'
+            ) ? 'yes' : 'no');
 
             if (
                 !empty($this->filters['filter_http-request'])
-                && $item['http-request'] != $this->filters['filter_http-request']
+                && $item->httpRequest != $this->filters['filter_http-request']
             ) {
                 continue;
             }
@@ -130,18 +141,36 @@ class PageCacheItemQuery
     }
 
     /**
-     * @param list<array{id:string, url:string, device:string, adapter:string, http-request:string, mtime:int}> $items
+     * An optimization run caches its previews (PreviewOverlay::QUERY_PARAM) like any page, so it measures them as
+     * visitors would get them. They are the run's, not the site's pages, so the list leaves them out; they expire
+     * with the cache, and deleting all the cache deletes them too.
+     */
+    private static function isPreview(string $url): bool
+    {
+        $query = parse_url($url, PHP_URL_QUERY);
+
+        if (!is_string($query) || $query === '') {
+            return false;
+        }
+
+        parse_str($query, $params);
+
+        return isset($params[PreviewOverlay::QUERY_PARAM]);
+    }
+
+    /**
+     * @param list<PageCacheItem> $items
      */
     private function sortItems(array &$items, string $fullOrdering): void
     {
-        [$orderBy, $dir] = explode(' ', $fullOrdering);
+        [$orderBy, $dir] = explode(' ', $fullOrdering) + [1 => 'ASC'];
 
-        usort($items, function ($a, $b) use ($orderBy, $dir) {
+        usort($items, function (PageCacheItem $a, PageCacheItem $b) use ($orderBy, $dir): int {
             if ($dir == 'ASC') {
-                return $a[$orderBy] <=> $b[$orderBy];
+                return $a->orderingValue($orderBy) <=> $b->orderingValue($orderBy);
             }
 
-            return $b[$orderBy] <=> $a[$orderBy];
+            return $b->orderingValue($orderBy) <=> $a->orderingValue($orderBy);
         });
     }
 }

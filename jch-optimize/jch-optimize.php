@@ -4,12 +4,12 @@
  * Plugin Name: JCH Optimize
  * Plugin URI: https://www.jch-optimize.net/
  * Description: Boost your WordPress site's performance with JCH Optimize as measured on PageSpeed
- * Version: 6.1.1
+ * Version: 7.0.0
  * Author: Samuel Marshall
  * License: GNU/GPLv3
  * Text Domain: jch-optimize
  * Domain Path: /languages
- * Requires PHP: 8.1
+ * Requires PHP: 8.2
  * Requires at least: 6.7.0
  */
 
@@ -24,15 +24,17 @@
  * If LICENSE file missing, see <http://www.gnu.org/licenses/>.
  */
 
+use JchOptimize\Core\Preview\PreviewMarker;
+use JchOptimize\Core\Preview\PreviewOverlay;
 use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Plugin\Loader;
 
-if (version_compare(PHP_VERSION, '8.1', 'lt')) {
+if (version_compare(PHP_VERSION, '8.2', 'lt')) {
     function jchoptimize_update_php_message(): void
     {
         $message = sprintf(
             __(
-                'JCH Optimize requires at least PHP 8.1.'
+                'JCH Optimize requires at least PHP 8.2.'
                 . ' Your current version is %s. Please update your PHP version or deactivate the plugin.',
                 'jch-optimize'
             ),
@@ -72,6 +74,19 @@ require_once(JCH_PLUGIN_DIR . 'autoload.php');
 
 try {
     $container = ContainerFactory::getInstance();
+
+    // AI-assisted optimization run preview (see the core repository's AGENTS.md, "Preview
+    // Overlay"): a valid, unexpired token swaps this request's settings for an experimental
+    // overlay without touching the site's persisted settings. Must run before anything below
+    // resolves SettingsRegistry::class, which Loader::class (and everything it boots) does.
+    $previewToken = isset($_GET[PreviewOverlay::QUERY_PARAM])
+        ? sanitize_text_field(wp_unslash($_GET[PreviewOverlay::QUERY_PARAM]))
+        : '';
+
+    if (PreviewOverlay::install($container, $previewToken) && !headers_sent()) {
+        header('X-Jch-Preview: '.PreviewMarker::forToken($previewToken));
+    }
+
     $loader = $container->get(Loader::class);
     /**
      * Upgrade settings from versions less than 3.0.0

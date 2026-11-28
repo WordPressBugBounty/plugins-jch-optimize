@@ -15,9 +15,8 @@ namespace JchOptimize\Core\PageCache;
 
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
-use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
-use Exception;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
+use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use JchOptimize\Core\Platform\UtilityInterface;
 
 use function date;
@@ -30,74 +29,54 @@ defined('_JCH_EXEC') or die('Restricted Access');
 
 // phpcs:enable PSR1.Files.SideEffects
 
-class PageCache
+class PageCache implements LoggerAwareInterface
 {
-    protected string $cacheId = '';
+    use LoggerAwareTrait;
+
+    /**
+     * @var non-empty-string|null
+     */
+    private ?string $cacheId = null;
 
     public function __construct(
-        protected Input $input,
-        protected UtilityInterface $utility,
-        protected string $adapter,
+        private Input $input,
+        private UtilityInterface $utility,
+        private string $adapter,
         private CurrentPageResolver $currentPageResolver,
         private PageCacheKeyFactory $keyFactory,
         private PageCachePolicy $policy,
-        protected PageCacheRepository $repository,
-        private PageCacheItemQuery $itemQuery,
+        private PageCacheRepository $repository,
         private CachedResponseEmitter $responseEmitter,
-        private PageCacheInvalidator $invalidator,
         private ?CaptureCacheStore $captureCacheStore = null,
         private ?CaptureCachePolicy $captureCachePolicy = null
     ) {
-        if ($this->captureCacheStore !== null) {
-            $this->invalidator->setCaptureCacheStore($this->captureCacheStore);
-        }
-    }
-
-    /**
-     * @deprecated Use PageCacheItemQuery::setFilter() instead.
-     */
-    public function setFilter(string $key, string $filter): void
-    {
-        $this->itemQuery->setFilter($key, $filter);
-    }
-
-    /**
-     * @deprecated Use PageCacheItemQuery::setList() instead.
-     */
-    public function setList(string $key, string $list): void
-    {
-        $this->itemQuery->setList($key, $list);
-    }
-
-    /**
-     * @deprecated Use PageCacheItemQuery::getItems() instead.
-     * @return list<array{id:string, url:string, device:string, adapter:string, http-request:string, mtime:int}>
-     * @throws ExceptionInterface
-     */
-    public function getItems(): array
-    {
-        return $this->itemQuery->getItems($this->captureCacheStore);
     }
 
     public function store(string $html): string
     {
-        if ($this->utility->isGuest() && $this->policy->getCachingEnabled()) {
+        // A measurement sample is served from the cache but never stored (CurrentPageResolver::SAMPLE_QUERY)
+        if ($this->currentPageResolver->isSample()) {
+            $this->captureCachePolicy?->disable();
+
+            return $html;
+        }
+
+        if ($this->policy->getCachingEnabled()) {
             $html = $this->tagHtml($html);
 
             try {
-                if (
-                    $this->repository->save(
-                        $this->cacheId,
-                        [
-                            'body' => $html,
-                            'headers' => $this->utility->getHeaders()
-                        ],
-                        $this->getPageCacheTags()
-                    )
-                ) {
-                    $this->setCaptureCache($html);
+                $page = new CachedPage($html, $this->utility->getHeaders());
+
+                if ($this->repository->save($this->cacheId(), $page, $this->getPageCacheTags())) {
+                    $this->setCaptureCache($page);
                 }
-            } catch (ExceptionInterface) {
+            } catch (ExceptionInterface $e) {
+                $this->logger?->warning('Couldn\'t save {url} in the page cache: {error}', [
+                    'url' => (string)$this->currentPageResolver->resolve(),
+                    'error' => $e->getMessage(),
+                    'adapter' => $this->adapter,
+                    'exception' => $e,
+                ]);
             }
         } else {
             $this->captureCachePolicy?->disable();
@@ -106,47 +85,9 @@ class PageCache
         return $html;
     }
 
-    /**
-     * @deprecated Use PageCachePolicy::getCachingEnabled() instead.
-     * @throws ExceptionInterface
-     */
-    public function getCachingEnabled(): bool
-    {
-        return $this->utility->isGuest() && $this->policy->getCachingEnabled();
-    }
-
-    public function shouldDisableBrowserCaching(): bool
-    {
-        return $this->policy->shouldDisableBrowserCaching();
-    }
-
     public function hasCachedPage(): bool
     {
-        return $this->repository->has($this->cacheId);
-    }
-
-    /**
-     * @deprecated Use PageCachePolicy::setCaching() instead.
-     */
-    public function setCaching(): void
-    {
-        $this->policy->setCaching();
-    }
-
-    /**
-     * @deprecated Use PageCachePolicy::disable() instead.
-     */
-    public function disableCaching(): void
-    {
-        $this->policy->disable();
-    }
-
-    /**
-     * @deprecated Use CurrentPageResolver::resolve() instead.
-     */
-    public function getCurrentPage(): UriInterface
-    {
-        return $this->currentPageResolver->resolve();
+        return $this->repository->has($this->cacheId());
     }
 
     public function tagHtml(string $html): string
@@ -160,45 +101,14 @@ class PageCache
         return $html;
     }
 
-    protected function getPageCacheTags(): array
+    /**
+     * @return list<string>
+     */
+    private function getPageCacheTags(): array
     {
         $device = $this->utility->isMobile() ? 'Mobile' : 'Desktop';
 
-        return ['pagecache', (string)$this->getCurrentPage(), $device, $this->adapter];
-    }
-
-    /**
-     * @deprecated Use CurrentPageResolver::resolve() and PageCacheInvalidator::deleteItemsByUrls() instead.
-     * @throws Exception
-     */
-    public function deleteCurrentPage(): void
-    {
-        $this->invalidator->deleteItemsByUrls([$this->currentPageResolver->resolve()]);
-    }
-
-    /**
-     * @deprecated Use PageCacheInvalidator::deleteItemsByUrls() instead.
-     * @throws Exception
-     */
-    public function deleteItemsByUrls(array $urls): void
-    {
-        $this->invalidator->deleteItemsByUrls($urls);
-    }
-
-    /**
-     * @deprecated Use PageCacheInvalidator::deleteItemsByIds() instead.
-     */
-    public function deleteItemsByIds(array $ids): bool
-    {
-        return $this->invalidator->deleteItemsByIds($ids);
-    }
-
-    /**
-     * @deprecated Use PageCacheInvalidator::deleteItemById() instead.
-     */
-    public function deleteItemById(string $id): bool
-    {
-        return $this->invalidator->deleteItemById($id);
+        return ['pagecache', (string)$this->currentPageResolver->resolve(), $device, $this->adapter];
     }
 
     public function removeHtmlTag(string $html): ?string
@@ -221,21 +131,21 @@ class PageCache
      */
     public function outputPageCache(): void
     {
-        if (!$this->utility->isGuest() || !$this->policy->getCachingEnabled()) {
+        if (!$this->policy->getCachingEnabled()) {
             return;
         }
 
-        $data = $this->repository->get($this->cacheId);
-        if (is_array($data)) {
+        $data = $this->repository->get($this->cacheId());
+        if ($data !== null) {
             $data = $this->responseEmitter->prepare($data);
         }
 
         if (
-            is_array($data)
-            && $this->input->cookie->get('jch_optimize_no_cache_user_activity') != 'user_posted_form'
+            $data !== null
+            && $this->input->cookie->get(UserSessionCookies::USER_ACTIVITY) != 'user_posted_form'
         ) {
-            if (!empty($data['body'])) {
-                $this->setCaptureCache($data['body']);
+            if ($data->body !== '') {
+                $this->setCaptureCache($data);
             }
 
             $this->policy->disable();
@@ -244,88 +154,28 @@ class PageCache
     }
 
     /**
-     * @deprecated Use PageCacheKeyFactory::create() instead.
+     * @return non-empty-string
      */
-    public function getPageCacheId(?UriInterface $currentUri = null): string
+    private function cacheId(): string
     {
-        return $this->keyFactory->create($currentUri ?? $this->currentPageResolver->resolve());
+        return $this->cacheId ??= $this->keyFactory->create($this->currentPageResolver->resolve());
     }
 
-    protected function setCaptureCache(string $html): void
+    /**
+     * The page and the headers it was sent with: the captured page is served with those that describe it
+     * (CaptureCacheStore::REPLAYED_HEADERS)
+     */
+    private function setCaptureCache(CachedPage $page): void
     {
         if (
             $this->captureCacheStore === null
             || $this->captureCachePolicy === null
             || !$this->captureCachePolicy->isEnabled()
-            || empty($this->repository->getTags($this->cacheId))
+            || empty($this->repository->getTags($this->cacheId()))
         ) {
             return;
         }
 
-        $this->captureCacheStore->write($html, $this->getCurrentPage());
-    }
-
-    /**
-     * @deprecated Use the page cache adapter name from the PageCache service provider instead.
-     */
-    public function getAdapterName(): string
-    {
-        return $this->adapter;
-    }
-
-    /**
-     * @deprecated Use PageCacheInvalidator::deleteAllItems() instead.
-     */
-    public function deleteAllItems(): bool
-    {
-        return $this->invalidator->deleteAllItems();
-    }
-
-    /**
-     * @deprecated Use CaptureCachePolicy::isEnabled() instead.
-     */
-    public function isCaptureCacheEnabled(): bool
-    {
-        return $this->captureCachePolicy?->isEnabled() ?? false;
-    }
-
-    /**
-     * @deprecated Use CaptureCachePolicy::disable() instead.
-     */
-    public function disableCaptureCache(): void
-    {
-        $this->captureCachePolicy?->disable();
-    }
-
-    /**
-     * @deprecated Use PageCacheRepository::getStorage() instead.
-     */
-    public function getStorage(): StorageInterface
-    {
-        return $this->repository->getStorage();
-    }
-
-    /**
-     * @deprecated Use PageCacheKeyFactory::create() and PageCacheRepository::has() instead.
-     */
-    public function hasPageCache(UriInterface $uri): bool
-    {
-        return $this->repository->has($this->keyFactory->create($uri));
-    }
-
-    /**
-     * @deprecated Use CaptureCacheStore::has() instead.
-     */
-    public function hasCaptureCache(UriInterface $uri): bool
-    {
-        return $this->captureCacheStore?->has($uri) ?? false;
-    }
-
-    /**
-     * @deprecated Use PageCacheRepository::getUrlFromId() instead.
-     */
-    public function getUrlFromId(string $id): string
-    {
-        return $this->repository->getUrlFromId($id);
+        $this->captureCacheStore->write($page->body, $this->currentPageResolver->resolve(), $page->headers);
     }
 }

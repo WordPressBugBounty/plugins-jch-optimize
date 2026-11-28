@@ -14,10 +14,12 @@
 namespace JchOptimize\WordPress\Controller;
 
 use JchOptimize\Core\Mvc\Controller;
+use JchOptimize\Core\Settings\SettingsExportFilename;
 use JchOptimize\WordPress\Model\BulkSettings;
 
 use function check_admin_referer;
 use function header;
+use function home_url;
 use function nocache_headers;
 use function ob_end_clean;
 use function ob_get_level;
@@ -45,7 +47,7 @@ class ExportSettings extends Controller
 
         nocache_headers();
         header('Content-Type: application/json');
-        header('Content-Disposition: attachment; filename="jchoptimize_settings.json"');
+        header('Content-Disposition: attachment; filename="' . SettingsExportFilename::for(home_url('/')) . '"');
         header('X-Content-Type-Options: nosniff');
         header('Content-Length: ' . strlen($json));
 

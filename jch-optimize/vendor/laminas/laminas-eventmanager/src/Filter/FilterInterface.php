@@ -18,6 +18,8 @@ interface FilterInterface
     public function run($context, array $params = []);
     /**
      * Attach an intercepting filter
+     *
+     * @return callable
      */
     public function attach(callable $callback);
     /**

@@ -14,7 +14,6 @@
 namespace JchOptimize\Core\PageCache;
 
 use JchOptimize\Core\Platform\CookieOptionsInterface;
-use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 use function defined;
@@ -29,7 +28,7 @@ defined('_JCH_EXEC') or die('Restricted access');
  */
 final class DefaultCookieOptions implements CookieOptionsInterface
 {
-    public function __construct(private SystemUriResolverInterface $uriResolver, private PathsInterface $paths)
+    public function __construct(private SystemUriResolverInterface $uriResolver)
     {
     }
 
@@ -37,7 +36,7 @@ final class DefaultCookieOptions implements CookieOptionsInterface
     {
         return [
             'expires' => $expires,
-            'path' => $this->uriResolver->homePagePathReference($this->paths),
+            'path' => $this->uriResolver->homePagePathReference(),
             'domain' => '',
             'secure' => $this->uriResolver->currentUri()->getScheme() === 'https',
             'httponly' => true,

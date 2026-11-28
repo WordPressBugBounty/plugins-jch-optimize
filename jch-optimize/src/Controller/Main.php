@@ -15,11 +15,11 @@ namespace JchOptimize\WordPress\Controller;
 
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use FilesystemIterator;
-use JchOptimize\Core\Admin\AdminHelper;
+use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Admin\Icons;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Mvc\Controller;
-use JchOptimize\Core\PageCache\CaptureCache;
+use JchOptimize\Core\PageCache\CaptureCacheHtaccessManager;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Settings\Settings;
@@ -32,7 +32,6 @@ use RecursiveIteratorIterator;
 use UnexpectedValueException;
 
 use function admin_url;
-use function array_filter;
 use function count;
 use function get_option;
 use function in_array;
@@ -59,16 +58,15 @@ class Main extends Controller implements WillEnqueueAssets
     {
         $this->authorizeManageOptions();
         if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
-            $this->getContainer()->get(CaptureCache::class)->updateHtaccess();
+            $this->getContainer()->get(CaptureCacheHtaccessManager::class)->update();
         }
 
         [$cacheSize, $cacheFiles] = $this->getContainer()->get(CacheMaintainer::class)->getCacheSize();
         $lastCleared = (int)get_option('jch_optimize_cache_last_cleared', 0);
         $pageCacheItems = $this->getContainer()->get(PageCacheModel::class)->getItems();
-        $adminHelper = $this->getContainer()->get(AdminHelper::class);
         $paths = $this->getContainer()->get(PathsInterface::class);
         $params = $this->getContainer()->get(SettingsRegistry::class);
-        $optimizedImages = count(array_filter($adminHelper->getOptimizedFiles()));
+        $optimizedImages = $this->getContainer()->get(OptimizedImages::class)->count();
         $webpImages = $this->countFilesByExtension($paths->nextGenImagesPath(), ['webp']);
         $avifImages = $this->countFilesByExtension($paths->nextGenImagesPath(), ['avif']);
 

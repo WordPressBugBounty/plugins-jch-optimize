@@ -19,6 +19,7 @@ use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use JchOptimize\Core\CacheObject;
 use JchOptimize\Core\Css\Components\NestingAtRule;
 use JchOptimize\Core\Css\CssComponents;
+use JchOptimize\Core\Css\LoadableFromMatch;
 use JchOptimize\Core\Css\Parser;
 use JchOptimize\Core\Debug\JchProfilerInterface;
 use JchOptimize\Core\Exception\InvalidArgumentException;
@@ -28,6 +29,7 @@ use JchOptimize\Core\FileInfo;
 use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function defined;
+use function is_a;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -35,6 +37,9 @@ abstract class AbstractCallback implements ContainerAwareInterface
 {
     use ContainerAwareTrait;
 
+    /**
+     * @var list<string>
+     */
     protected array $conditionalAtRules = [
         'media',
         'supports',
@@ -48,8 +53,14 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
     protected int $recursionLevel = 0;
 
+    /**
+     * @var array<int, string> CSS moved out of the file, such as critical CSS, at each level of nesting at-rules
+     */
     protected array $secondaryCssByLevels = [0 => ''];
 
+    /**
+     * @var array<int, string>
+     */
     protected array $tertiaryCssByLevels = [0 => ''];
 
     protected CacheObject $cacheObject;
@@ -58,6 +69,9 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
     private FileInfo|null $cssInfo = null;
 
+    /**
+     * @var list<class-string<CssComponents>>
+     */
     private array $supportedComponents;
 
     private string $conditionalAtRulesRegex;
@@ -88,12 +102,14 @@ abstract class AbstractCallback implements ContainerAwareInterface
     }
 
     /**
+     * @param array<array-key, string> $matches
+     *
      * @throws PregErrorException
      */
     public function processMatches(array $matches): string
     {
         if (empty($matches[0])) {
-            return $matches[0];
+            return $matches[0] ?? '';
         }
 
         if (preg_match("#{$this->conditionalAtRulesRegex}#", $matches[0])) {
@@ -111,7 +127,7 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
         foreach ($this->supportedComponents as $component) {
             try {
-                if (method_exists($component, 'loadFromMatch')) {
+                if (is_a($component, LoadableFromMatch::class, true)) {
                     $cssComponent = $component::loadFromMatch($matches);
                 } else {
                     $cssComponent = $component::load($matches[0]);
@@ -130,6 +146,11 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
     abstract protected function internalProcessMatches(CssComponents $cssComponent): string;
 
+    /**
+     * The CSS components the callback processes, the first one a match loads as being used
+     *
+     * @return list<class-string<CssComponents>>
+     */
     abstract protected function supportedCssComponents(): array;
 
     public function setParser(Parser $parser): void
@@ -148,7 +169,7 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
     public function getAndResetSecondaryCss(): string
     {
-        $css = $this->secondaryCssByLevels[$this->recursionLevel];
+        $css = $this->secondaryCssByLevels[$this->recursionLevel] ?? '';
         $this->secondaryCssByLevels[$this->recursionLevel] = '';
 
         return $css;
@@ -156,7 +177,7 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
     public function getAndResetTertiaryCss(): string
     {
-        $css = $this->tertiaryCssByLevels[$this->recursionLevel];
+        $css = $this->tertiaryCssByLevels[$this->recursionLevel] ?? '';
         $this->tertiaryCssByLevels[$this->recursionLevel] = '';
 
         return $css;
@@ -169,12 +190,14 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
     protected function addToSecondaryCss(CssComponents $cssComponent): void
     {
-        $this->secondaryCssByLevels[$this->recursionLevel] .= $cssComponent->render();
+        $this->secondaryCssByLevels[$this->recursionLevel] = ($this->secondaryCssByLevels[$this->recursionLevel] ?? '')
+            . $cssComponent->render();
     }
 
     protected function addToTertiaryCss(CssComponents $cssComponent): void
     {
-        $this->tertiaryCssByLevels[$this->recursionLevel] .= $cssComponent->render();
+        $this->tertiaryCssByLevels[$this->recursionLevel] = ($this->tertiaryCssByLevels[$this->recursionLevel] ?? '')
+            . $cssComponent->render();
     }
 
     private function incrementRecursion(): void
@@ -186,20 +209,22 @@ abstract class AbstractCallback implements ContainerAwareInterface
 
     private function decrementRecursion(NestingAtRule $nestingAtRule): void
     {
-        if ($this->secondaryCssByLevels[$this->recursionLevel] !== '') {
-            $this->secondaryCssByLevels[$this->recursionLevel - 1] .= $nestingAtRule
-                ->setCssRuleList($this->secondaryCssByLevels[$this->recursionLevel])
-                ->render();
+        $level = $this->recursionLevel;
+        $secondaryCss = $this->secondaryCssByLevels[$level] ?? '';
+        $tertiaryCss = $this->tertiaryCssByLevels[$level] ?? '';
+
+        if ($secondaryCss !== '') {
+            $this->secondaryCssByLevels[$level - 1] = ($this->secondaryCssByLevels[$level - 1] ?? '')
+                . $nestingAtRule->setCssRuleList($secondaryCss)->render();
         }
 
-        if ($this->tertiaryCssByLevels[$this->recursionLevel] !== '') {
-            $this->tertiaryCssByLevels[$this->recursionLevel - 1] .= $nestingAtRule
-                ->setCssRuleList($this->tertiaryCssByLevels[$this->recursionLevel])
-                ->render();
+        if ($tertiaryCss !== '') {
+            $this->tertiaryCssByLevels[$level - 1] = ($this->tertiaryCssByLevels[$level - 1] ?? '')
+                . $nestingAtRule->setCssRuleList($tertiaryCss)->render();
         }
 
-        unset($this->secondaryCssByLevels[$this->recursionLevel]);
-        unset($this->tertiaryCssByLevels[$this->recursionLevel]);
+        unset($this->secondaryCssByLevels[$level]);
+        unset($this->tertiaryCssByLevels[$level]);
 
         $this->recursionLevel--;
     }

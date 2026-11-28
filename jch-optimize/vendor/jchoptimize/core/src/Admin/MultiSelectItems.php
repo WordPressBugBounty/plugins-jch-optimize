@@ -28,7 +28,6 @@ use JchOptimize\Core\Exception;
 use JchOptimize\Core\FeatureHelpers\LazyLoadExtended;
 use JchOptimize\Core\FileInfo;
 use JchOptimize\Core\FileUtils;
-use JchOptimize\Core\Helper;
 use JchOptimize\Core\Html\ElementObject;
 use JchOptimize\Core\Html\Elements\Iframe;
 use JchOptimize\Core\Html\Elements\Img;
@@ -46,22 +45,26 @@ use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\SerializableTrait;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_diff;
+use function array_values;
 use function array_filter;
 use function array_merge;
 use function array_unique;
 use function defined;
 use function explode;
+use function is_array;
+use function is_int;
+use function is_string;
 use function preg_match;
 use function preg_replace;
 use function preg_split;
 use function trim;
-use function ucfirst;
 
 use const PREG_SET_ORDER;
+use const PREG_SPLIT_NO_EMPTY;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -70,7 +73,7 @@ class MultiSelectItems implements ContainerAwareInterface
     use SerializableTrait;
     use ContainerAwareTrait;
 
-    protected array $links = [];
+    private ?AdminLinks $links = null;
 
     public function __construct(
         private SettingsRegistry $params,
@@ -96,38 +99,38 @@ class MultiSelectItems implements ContainerAwareInterface
         return $image;
     }
 
-    public function prepareFolderValues($folder): string
+    public function prepareFolderValues(string $folder): string
     {
-        return FileUtils::prepareFileForDisplay(Utils::uriFor($folder));
+        return FileUtils::prepareFileForDisplay(Utils::uriFor($folder), $this->systemUri());
     }
 
-    public function prepareFileValues($file): string
+    public function prepareFileValues(string $file): string
     {
-        return FileUtils::prepareFileForDisplay(Utils::uriFor($file));
+        return FileUtils::prepareFileForDisplay(Utils::uriFor($file), $this->systemUri());
     }
 
-    public function prepareClassValues($class): string
+    public function prepareClassValues(string $class): string
     {
         return FileUtils::prepareContentForDisplay($class, false);
     }
 
-    public function prepareOriginValues($origin): string
+    public function prepareOriginValues(string $origin): string
     {
         return FileUtils::prepareOriginValue(Utils::uriFor($origin));
     }
 
-    public function getAdminLinks(string $html = '', string $css = '', bool $bCssJsOnly = false): array
+    public function getAdminLinks(string $html = '', string $css = '', bool $bCssJsOnly = false): AdminLinks
     {
-        if (empty($this->links)) {
-            $aFunction = [$this, 'generateAdminLinks'];
-            $aArgs = [$html, $css, $bCssJsOnly];
-            $this->links = $this->callbackCache->call($aFunction, $aArgs);
+        if ($this->links === null) {
+            $links = $this->callbackCache->call([$this, 'generateAdminLinks'], [$html, $css, $bCssJsOnly]);
+            // A cache written by an earlier version may hold something else
+            $this->links = $links instanceof AdminLinks ? $links : $this->generateAdminLinks($html, $css, $bCssJsOnly);
         }
 
         return $this->links;
     }
 
-    public function generateAdminLinks(string $html, string $css, bool $bCssJsOnly): array
+    public function generateAdminLinks(string $html, string $css, bool $bCssJsOnly): AdminLinks
     {
         !JCH_DEBUG ?: $this->profiler->start('GenerateAdminLinks');
 
@@ -135,7 +138,7 @@ class MultiSelectItems implements ContainerAwareInterface
         // and we don't want to mess things up
         $container = ContainerFactory::resetContainer($this->getContainer());
 
-        $params = $container->get('params');
+        $params = $container->get(SettingsRegistry::class);
         $params->set(Settings::COMBINE_FILES_ENABLE, '1');
         $params->set(Settings::COMBINE_FILES, '0');
         $params->set(Settings::SMART_COMBINE, '0');
@@ -165,7 +168,6 @@ class MultiSelectItems implements ContainerAwareInterface
         $params->set(Settings::INLINE_SCRIPTS, '1');
         $params->set(Settings::INLINE_STYLE, '1');
         $params->set(Settings::REPLACE_IMPORTS, '0');
-        $params->set(Settings::LOAD_ASYNCHRONOUS, '0');
         $params->set(Settings::COOKIELESSDOMAIN_ENABLE, '0');
         $params->set(Settings::LAZYLOAD_ENABLE, '0');
         $params->set(Settings::OPTIMIZE_CSS_DELIVERY_ENABLE, '0');
@@ -180,38 +182,30 @@ class MultiSelectItems implements ContainerAwareInterface
             //If we're doing multiselect it's better to fetch the HTML here than send it as an args
             //to prevent different cache keys generating when passed through callback cache
             if ($html == '') {
-                /** @var HtmlInterface $oHtml */
-                $oHtml = $container->get(HtmlInterface::class);
-                $html = $oHtml->getHomePageHtml();
+                $html = $container->get(HtmlInterface::class)->getHomePageHtml();
             }
-            /** @var HtmlProcessor $oHtmlProcessor */
+
             $oHtmlProcessor = $container->get(HtmlProcessor::class);
             $oHtmlProcessor->setHtml($html);
             $oHtmlProcessor->processCombineJsCss();
 
-            /** @var FilesManager $oFilesManager */
             $oFilesManager = $container->get(FilesManager::class);
-            $aLinks = [
-                'css' => [array_merge(...$oFilesManager->aCss)],
-                'js' => [array_merge(...$oFilesManager->aJs)]
-            ];
-            $jsPlanner = $container->get(JsLayoutPlanner::class);
-            $plan = $jsPlanner->plan($oFilesManager->jsTimeLine);
+            $cssFiles = array_values(array_merge(...$oFilesManager->aCss));
+            $jsFiles = array_values(array_merge(...$oFilesManager->aJs));
 
             //Only need css and js links if we're doing smart combine
             if ($bCssJsOnly) {
-                return $aLinks;
+                return new AdminLinks($cssFiles, $jsFiles);
             }
 
-            if ($css == '' && !empty($aLinks['css'][0])) {
-                $oCombiner = $container->get(Combiner::class);
+            $plan = $container->get(JsLayoutPlanner::class)->plan($oFilesManager->jsTimeLine);
 
-                $resultObj = $oCombiner->combineFiles($aLinks['css'][0]);
-                $css = $resultObj->getContents();
+            if ($css == '' && !empty($cssFiles)) {
+                $css = $container->get(Combiner::class)->combineFiles($cssFiles)->getContents();
             }
 
-            $aLinks['modules'] = [];
-            $aLinks['moduleScripts'] = [];
+            $modules = [];
+            $moduleScripts = [];
 
             foreach ($plan->bottom as $placement) {
                 $node = $placement->item->node;
@@ -223,22 +217,19 @@ class MultiSelectItems implements ContainerAwareInterface
                         && $node->getType() !== 'module'
                         && $node->getSrc() instanceof UriInterface
                     ) {
-                        $aLinks['js'][0][] = new FileInfo($node);
+                        $jsFiles[] = new FileInfo($node);
                     }
                     if ($node->getType() === 'module') {
                         if ($node->getSrc() instanceof UriInterface) {
-                            $aLinks['modules'][0][] = new FileInfo($node);
+                            $modules[] = new FileInfo($node);
                         } elseif ($node->hasChildren()) {
-                            $aLinks['modulesScripts'][0][] = new FileInfo($node);
+                            $moduleScripts[] = new FileInfo($node);
                         }
                     }
                 }
             }
 
-            $aLinks['criticaljs'] = $aLinks['js'];
-            /** @var Generator $oSpriteGenerator */
-            $oSpriteGenerator = $container->get(Generator::class);
-            $aLinks['images'] = $oSpriteGenerator->processCssUrls($css, true);
+            $spriteImages = $container->get(Generator::class)->getSpriteImageChoices($css);
 
             $oHtmlParser = new Parser();
             $oHtmlParser->addExcludes(['script', 'noscript', 'textarea']);
@@ -252,36 +243,50 @@ class MultiSelectItems implements ContainerAwareInterface
             $oHtmlParser->addElementObject($oElement);
 
             $aMatches = $oHtmlParser->findMatches($oHtmlProcessor->getBodyHtml(), PREG_SET_ORDER);
-            $aLinks['lazyloadclass'] = [];
-            $aLinks['lazyload'] = [];
+            $lazyLoadClasses = [];
+            $lazyLoadImages = [];
 
             foreach ($aMatches as $match) {
                 $element = HtmlElementBuilder::load($match[0]);
 
-
                 if ($element instanceof Img || $element instanceof Iframe || $element instanceof Input) {
                     if ($this->edition->isPro()) {
-                        $aLinks['lazyloadclass'] = array_merge(
-                            $aLinks['lazyloadclass'],
+                        $lazyLoadClasses = array_merge(
+                            $lazyLoadClasses,
                             LazyLoadExtended::getLazyLoadClassOrId($element)
                         );
                     }
 
                     if ($element->hasAttribute('src') && ($src = $element->getSrc()) instanceof UriInterface) {
-                        $aLinks['lazyload'][] = $src;
+                        $lazyLoadImages[] = $src;
                     }
                 }
             }
+
+            $links = new AdminLinks(
+                css: $cssFiles,
+                js: $jsFiles,
+                criticalJs: $jsFiles,
+                modules: $modules,
+                moduleScripts: $moduleScripts,
+                spriteImagesIncluded: $spriteImages['include'],
+                spriteImagesExcluded: $spriteImages['exclude'],
+                lazyLoadClasses: array_values($lazyLoadClasses),
+                lazyLoadImages: $lazyLoadImages
+            );
         } catch (Exception\ExceptionInterface $e) {
             Debugger::printr((string)$e, 'error');
-            $aLinks = [];
+            $links = new AdminLinks();
         }
 
         !JCH_DEBUG ?: $this->profiler->stop('GenerateAdminLinks', true);
 
-        return $aLinks;
+        return $links;
     }
 
+    /**
+     * @return array<string, string> The options' labels by value
+     */
     public function prepareFieldOptions(
         string $type,
         string $excludeParams,
@@ -300,17 +305,17 @@ class MultiSelectItems implements ContainerAwareInterface
         }
 
         $options = [];
-        $excludes = Helper::getArray($this->params->get(Settings::from($excludeParams)));
+        $excludes = $this->params->getArray(Settings::from($excludeParams));
 
         foreach ($excludes as $exclude) {
             if (is_array($exclude)) {
-                foreach ($exclude as $key => $value) {
-                    if ($key == 'url' && is_string($value)) {
-                        $options[$value] = $this->prepareGroupValues($group, $value);
-                    }
+                $url = $exclude['url'] ?? null;
+
+                if (is_string($url)) {
+                    $options[$url] = $this->prepareGroupValues($group, $url);
                 }
-            } else {
-                $options[$exclude] = $this->prepareGroupValues($group, $exclude);
+            } elseif (is_string($exclude) || is_int($exclude)) {
+                $options[(string)$exclude] = $this->prepareGroupValues($group, (string)$exclude);
             }
         }
 
@@ -322,55 +327,64 @@ class MultiSelectItems implements ContainerAwareInterface
         }
     }
 
-    private function prepareGroupValues(string $group, string $value)
+    private function prepareGroupValues(string $group, string $value): string
     {
-        return $this->{'prepare' . ucfirst($group) . 'Values'}($value);
+        return match ($group) {
+            'style' => $this->prepareStyleValues($value),
+            'script' => $this->prepareScriptValues($value),
+            'images' => $this->prepareImagesValues($value),
+            'folder' => $this->prepareFolderValues($value),
+            'file' => $this->prepareFileValues($value),
+            'class' => $this->prepareClassValues($value),
+            'origin' => $this->prepareOriginValues($value),
+            default => $this->prepareExtensionValues($value),
+        };
     }
 
+    /**
+     * @return array<string, string>
+     */
     public function getLazyLoad(string $group): array
     {
-        $aLinks = $this->links;
+        $links = $this->links ?? new AdminLinks();
 
         $aFieldOptions = [];
 
         if ($group == 'file' || $group == 'folder') {
-            if (!empty($aLinks['lazyload'])) {
-                foreach ($aLinks['lazyload'] as $imageUri) {
-                    if ($group == 'folder') {
-                        $regex = '#(?<!/)/[^/
+            foreach ($links->lazyLoadImages as $imageUri) {
+                if ($group == 'folder') {
+                    $regex = '#(?<!/)/[^/
 ]++$|(?<=^)[^/.
 ]++$#';
-                        $i = 0;
+                    $i = 0;
 
-                        $imageUrl = FileUtils::prepareFileForDisplay($imageUri, false);
-                        $folder = preg_replace($regex, '', $imageUrl);
+                    $imageUrl = FileUtils::prepareFileForDisplay($imageUri, $this->systemUri(), false);
+                    $folder = (string)preg_replace($regex, '', $imageUrl);
 
-                        while (preg_match($regex, $folder)) {
-                            $aFieldOptions[$folder] = FileUtils::prepareFileForDisplay(Utils::uriFor($folder));
+                    while (preg_match($regex, $folder)) {
+                        $aFieldOptions[$folder] = FileUtils::prepareFileForDisplay(
+                            Utils::uriFor($folder),
+                            $this->systemUri()
+                        );
 
-                            $folder = preg_replace($regex, '', $folder);
+                        $folder = (string)preg_replace($regex, '', $folder);
 
-                            $i++;
+                        $i++;
 
-                            if ($i == 12) {
-                                break;
-                            }
+                        if ($i == 12) {
+                            break;
                         }
-                    } else {
-                        $imageUrl = FileUtils::prepareFileForDisplay($imageUri, false);
-
-                        $aFieldOptions[$imageUrl] = FileUtils::prepareFileForDisplay($imageUri);
                     }
+                } else {
+                    $imageUrl = FileUtils::prepareFileForDisplay($imageUri, $this->systemUri(), false);
+
+                    $aFieldOptions[$imageUrl] = FileUtils::prepareFileForDisplay($imageUri, $this->systemUri());
                 }
             }
         } elseif ($group == 'class') {
-            if (!empty($aLinks['lazyloadclass'])) {
-                foreach ($aLinks['lazyloadclass'] as $sClasses) {
-                    $aClass = preg_split('# #', $sClasses, -1, PREG_SPLIT_NO_EMPTY);
-
-                    foreach ($aClass as $sClass) {
-                        $aFieldOptions[$sClass] = $sClass;
-                    }
+            foreach ($links->lazyLoadClasses as $sClasses) {
+                foreach (preg_split('# #', $sClasses, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $sClass) {
+                    $aFieldOptions[$sClass] = $sClass;
                 }
             }
         }
@@ -378,63 +392,60 @@ class MultiSelectItems implements ContainerAwareInterface
         return array_filter($aFieldOptions);
     }
 
+    /**
+     * @param string $action include or exclude
+     *
+     * @return array<string, string>
+     */
     protected function getImages(string $action = 'exclude'): array
     {
-        $aLinks = $this->links;
-
+        $links = $this->links ?? new AdminLinks();
+        $images = $action == 'include' ? $links->spriteImagesIncluded : $links->spriteImagesExcluded;
         $aOptions = [];
 
-        if (!empty($aLinks['images'][$action])) {
-            foreach ($aLinks['images'][$action] as $sImage) {
-                //$aImage = explode('/', $sImage);
-                //$sImage = array_pop($aImage);
-
-                $imageUri = Utils::uriFor($sImage);
-                $aOptions = array_merge($aOptions, [
-                    FileUtils::prepareUrlValue($imageUri) => FileUtils::prepareFileForDisplay($imageUri)
-                ]);
-            }
+        foreach ($images as $sImage) {
+            $imageUri = Utils::uriFor($sImage);
+            $aOptions[FileUtils::prepareUrlValue($imageUri, $this->systemUri())]
+                = FileUtils::prepareFileForDisplay($imageUri, $this->systemUri());
         }
 
         return array_unique($aOptions);
     }
 
+    /**
+     * @return array<string, string>
+     */
     protected function getOptions(string $type, string $group = 'files'): array
     {
-        $aLinks = $this->links;
+        $links = $this->links ?? new AdminLinks();
 
         $aOptions = [];
 
-        if (!empty($aLinks[$type][0])) {
-            /** @var FileInfo $fileInfo */
-            foreach ($aLinks[$type][0] as $fileInfo) {
-                if ($fileInfo->hasUri()) {
-                    $uri = $fileInfo->getUri();
+        foreach ($links->files($type) as $fileInfo) {
+            if ($fileInfo->hasUri()) {
+                $uri = $fileInfo->getUri();
 
-                    if ($group == 'files') {
-                        $file = FileUtils::prepareUrlValue($uri);
-                        $aOptions[$file] = FileUtils::prepareFileForDisplay($uri);
-                    } elseif ($group == 'extensions') {
-                        $extension = $this->prepareExtensionValues((string)$uri, false);
+                if ($group == 'files') {
+                    $file = FileUtils::prepareUrlValue($uri, $this->systemUri());
+                    $aOptions[$file] = FileUtils::prepareFileForDisplay($uri, $this->systemUri());
+                } elseif ($group == 'extensions') {
+                    $extension = $this->extensionOf((string)$uri);
 
-                        if ($extension === false) {
-                            continue;
-                        }
-
-                        $aOptions[$extension] = $extension;
-                    }
-                } elseif (($content = $fileInfo->getContent()) != '') {
-                    if ($group == 'scripts') {
-                        $script = trim(Js::optimize($content));
-                    } elseif ($group == 'styles') {
-                        $script = Html::cleanScript($content, 'css');
-                        $script = trim(Css::optimize($script));
+                    if ($extension === null) {
+                        continue;
                     }
 
-                    if (isset($script)) {
-                        $aOptions[FileUtils::prepareContentValue($script)]
-                            = FileUtils::prepareContentForDisplay($script);
-                    }
+                    $aOptions[$extension] = $extension;
+                }
+            } elseif (($content = $fileInfo->getContent()) != '') {
+                $script = match ($group) {
+                    'scripts' => trim(Js::optimize($content)),
+                    'styles' => trim(Css::optimize(Html::cleanScript($content, 'css'))),
+                    default => null,
+                };
+
+                if ($script !== null) {
+                    $aOptions[FileUtils::prepareContentValue($script)] = FileUtils::prepareContentForDisplay($script);
                 }
             }
         }
@@ -442,30 +453,36 @@ class MultiSelectItems implements ContainerAwareInterface
         return $aOptions;
     }
 
-    public function prepareExtensionValues(string $url, bool $return = true): bool|string
+    public function prepareExtensionValues(string $url): string
     {
-        if ($return) {
-            return $url;
-        }
+        return $url;
+    }
 
+    /**
+     * The extension a file belongs to: the host of a file on another site, or the folder in the site's
+     * extensions folder
+     */
+    private function extensionOf(string $url): ?string
+    {
         static $host = '';
 
-        $oUri = SystemUri::currentUri();
-        $host = $host == '' ? $oUri->getHost() : $host;
-
+        $host = $host == '' ? $this->systemUri()->currentUri()->getHost() : $host;
         $result = preg_match('#^(?:https?:)?//([^/]+)#', $url, $m1);
         $extension = $m1[1] ?? '';
 
         if ($result === 0 || $extension == $host) {
-            $result2 = preg_match('#' . $this->excludes->extensions() . '([^/]+)#', $url, $m);
-
-            if ($result2 === 0) {
-                return false;
-            } else {
-                $extension = $m[1];
+            if (!preg_match('#' . $this->excludes->extensions() . '([^/]+)#', $url, $m)) {
+                return null;
             }
+
+            $extension = $m[1];
         }
 
         return $extension;
+    }
+
+    private function systemUri(): SystemUriResolverInterface
+    {
+        return $this->getContainer()->get(SystemUriResolverInterface::class);
     }
 }

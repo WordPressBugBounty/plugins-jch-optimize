@@ -36,7 +36,7 @@ use JchOptimize\Core\Platform\ExcludesInterface;
 use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\Core\Uri\OriginClassifier;
 
 use function defined;
@@ -58,12 +58,12 @@ class FilesManager implements ContainerAwareInterface
     use ContainerAwareTrait;
 
     /**
-     * @var array $aCss Multidimensional array of css files to combine
+     * @var array<int, list<FileInfo>> The CSS files to combine, by group
      */
     public array $aCss = [[]];
 
     /**
-     * @var array $aJs Multidimensional array of js files to combine
+     * @var array<int, list<FileInfo>> The JavaScript files to combine, by group
      */
     public array $aJs = [[]];
 
@@ -82,12 +82,12 @@ class FilesManager implements ContainerAwareInterface
     public ?SectionExcludes $sectionExcludes = null;
 
     /**
-     * @var array $cssReplacements Array of CSS matches to be removed
+     * @var array<int, list<Link|Style>> The CSS elements that are replaced by the combined file, by group
      */
     public array $cssReplacements = [[]];
 
     /**
-     * @var array $jsReplacements Array of JavaScript matched to be removed
+     * @var array<int, list<Script>> The scripts that are replaced by the combined file, by group
      */
     public array $jsReplacements = [[]];
 
@@ -97,7 +97,7 @@ class FilesManager implements ContainerAwareInterface
     protected string|HtmlElementInterface $replacement = '';
 
     /**
-     * @var array  Array to hold files to check for duplicates
+     * @var list<string> The URLs of the files found, to check for duplicates
      */
     protected array $aUrls = [];
 
@@ -107,8 +107,14 @@ class FilesManager implements ContainerAwareInterface
     /** @var JsItem[] */
     public array $jsTimeLine = [];
 
+    /**
+     * @var array<int, true> The groups whose combined CSS file is already in the timeline
+     */
     private array $emittedCssGroups = [];
 
+    /**
+     * @var array<int, true> The groups whose combined JavaScript file is already in the timeline
+     */
     private array $emittedJsGroups = [];
 
     private int $currentJsBundleSize = 0;
@@ -209,40 +215,58 @@ class FilesManager implements ContainerAwareInterface
                 $this->edition->isPro()
                 && $this->params->isEnabled(Settings::OPTIMIZE_FONTS_ENABLE)
                 && ($isGoogleFont
-                    || Helper::findExcludes($this->params->getArray(Settings::OPTIMIZE_FONT_FILES), (string)$uri))
+                    || Helper::findExcludes($this->params->getStringList(Settings::OPTIMIZE_FONT_FILES), (string)$uri))
             ) {
-                /** @see Fonts::pushFileToStylesheetPreloads() */
-                $this->container->get(Fonts::class)->pushFileToStylesheetPreloads($uri, $media);
-                $this->replacement = '';
+                /** @see Fonts::selfHostedGoogleFonts() */
+                $localUri = $isGoogleFont ? $this->container->get(Fonts::class)->selfHostedGoogleFonts($uri) : null;
 
-                return;
-            }
+                if ($localUri === null) {
+                    /** @see Fonts::pushFileToStylesheetPreloads() */
+                    $this->container->get(Fonts::class)->pushFileToStylesheetPreloads($uri, $media);
+                    $this->replacement = '';
 
-            // Google serves a different version for different browsers, which creates problems when we cache it,
-            // so it's left as it is. Other files listed to be optimized are combined as usual.
-            if ($isGoogleFont) {
+                    return;
+                }
+
+                // The copy saved on the site is combined like the site's own CSS, in place of the original.
+                $source = (clone $cssEl)->href($localUri);
+            } elseif ($isGoogleFont) {
+                // Google serves a different version for different browsers, which creates problems when we cache
+                // it, so it's left as it is. Other files listed to be optimized are combined as usual.
                 return;
             }
         } elseif (!$cssEl->hasChildren()) {
             return;
         }
 
-        $decision = $this->analyzeCss($cssEl);
-        $this->applyCssDecision($cssEl, $decision);
+        $decision = $this->analyzeCss($source ?? $cssEl, isset($source));
+        $source ??= $cssEl;
+        $this->applyCssDecision($cssEl, $decision, $source);
     }
 
-    private function analyzeCss(Link|Style $cssEl): CssDecision
+    /**
+     * @param bool $isSelfHostedCopy A copy of a third-party file JCH Optimize saved in its own folder, which the
+     *                               exclusions for files in extension folders don't apply to
+     */
+    private function analyzeCss(Link|Style $cssEl, bool $isSelfHostedCopy = false): CssDecision
     {
         $decision = new CssDecision();
 
         if ($cssEl instanceof Link) {
             $uri = $cssEl->getHref();
 
+            // A link whose href isn't a URL is left as it is
+            if (!$uri instanceof UriInterface) {
+                $decision->isExcluded = true;
+
+                return $decision;
+            }
+
             $decision->isSensitive = $this->isSensitiveExternal($cssEl, $uri);
 
             //process excludes for css urls
             if (
-                $this->excludeGenericUrls($uri)
+                (!$isSelfHostedCopy && $this->excludeGenericUrls($uri))
                 || (
                     $this->sectionExcludes !== null
                     && Helper::findExcludes($this->sectionExcludes->peo->cssUrls, (string)$uri)
@@ -276,7 +300,7 @@ class FilesManager implements ContainerAwareInterface
 
     private function getMediaAttribute(): string
     {
-        return (string)($this->getElement()->attributeValue('media') ?: '');
+        return $this->getElement()->attributeString('media');
     }
 
     private function excludeGenericUrls(UriInterface $uri): bool
@@ -286,7 +310,7 @@ class FilesManager implements ContainerAwareInterface
             return true;
         }
 
-        $resolvedUri = UriResolver::resolve(SystemUri::documentBaseUri(), $uri);
+        $resolvedUri = UriResolver::resolve($this->systemUri()->documentBaseUri(), $uri);
 
         //Exclude files from external extensions if parameter not set (PEO)
         if (!$this->params->isEnabled(Settings::INCLUDE_ALL_EXTENSIONS)) {
@@ -419,7 +443,47 @@ class FilesManager implements ContainerAwareInterface
 
         if ($script->hasAttribute('src')) {
             $uri = $script->getSrc();
+
+            // A script whose src isn't a URL is left as it is
+            if (!$uri instanceof UriInterface) {
+                $decision->isExcluded = true;
+
+                return $decision;
+            }
+
             $decision->isSensitive = $this->isSensitiveExternal($script, $uri);
+
+            // A file loaded after the first paint (Settings::JS_AFTER_FIRST_PAINT) is left out of the bundles in its
+            // own place, as if excluded ignoring execution order, so Reduce Unused JavaScript doesn't hold it until an
+            // interaction; FeatureHelpers\ScriptsAfterFirstPaint makes it inert and loads it after the paint.
+            if (
+                $this->edition->isPro()
+                && Helper::findExcludes($this->params->getStringList(Settings::JS_AFTER_FIRST_PAINT), (string)$uri)
+            ) {
+                $decision->isExcluded = true;
+                $decision->isIeo = true;
+
+                return $decision;
+            }
+
+            // A file loaded asynchronously (Settings::JS_ASYNC) is excluded ignoring execution order and left where it
+            // is, so its download still starts early, with async added, so it no longer blocks rendering. One already
+            // deferred or async is not render-blocking, and keeps its attributes: async would undo a defer's order.
+            if (
+                $this->edition->isPro()
+                && Helper::findExcludes($this->params->getStringList(Settings::JS_ASYNC), (string)$uri)
+            ) {
+                if (!$decision->isDeferred) {
+                    $script->async();
+                    $decision->isDeferred = true;
+                }
+
+                $decision->isExcluded = true;
+                $decision->isIeo = true;
+                $decision->isGate = true;
+
+                return $decision;
+            }
 
             if ($this->sectionExcludes !== null) {
                 $url = (string)$uri;
@@ -448,7 +512,7 @@ class FilesManager implements ContainerAwareInterface
                 return $decision;
             }
         } else {
-            $content = implode('', $script->getChildren());
+            $content = implode('', array_map('strval', $script->getChildren()));
 
             if ($this->sectionExcludes !== null) {
                 $content = Js::optimize($content);
@@ -490,7 +554,7 @@ class FilesManager implements ContainerAwareInterface
 
     private function mediaValueWillChangeOnLoad(Link $link): bool
     {
-        return str_contains((string)($link->attributeValue('onload') ?: ''), 'media');
+        return str_contains($link->attributeString('onload'), 'media');
     }
 
     private function hasSensitiveAttributes(HtmlElementInterface $element): bool
@@ -502,7 +566,7 @@ class FilesManager implements ContainerAwareInterface
 
     private function isExternal(UriInterface $uri): bool
     {
-        $resolvedUri = UriResolver::resolve(SystemUri::documentBaseUri(), $uri);
+        $resolvedUri = UriResolver::resolve($this->systemUri()->documentBaseUri(), $uri);
 
         return !$this->classifier->isInternal($resolvedUri);
     }
@@ -587,7 +651,11 @@ class FilesManager implements ContainerAwareInterface
         }
     }
 
-    private function applyCssDecision(Link|Style $cssEl, CssDecision $decision): void
+    /**
+     * @param Link|Style $source The element whose file is combined: $cssEl, or a copy of it that links to a
+     *                           copy of its file saved on the site
+     */
+    private function applyCssDecision(Link|Style $cssEl, CssDecision $decision, Link|Style $source): void
     {
         $ordinal = count($this->cssTimeLine);
         $decision->isMarker = $ordinal === 0;
@@ -623,11 +691,11 @@ class FilesManager implements ContainerAwareInterface
             && $this->params->isEnabled(Settings::COMBINE_FILES)
             && $this->params->isEnabled(Settings::SMART_COMBINE)
         ) {
-            $this->currentSize = $this->fileSizeResolver->resolve($cssEl);
+            $this->currentSize = $this->fileSizeResolver->resolve($source);
         }
 
         $this->updateIndex($decision);
-        $this->aCss[$this->iIndex_css][] = new FileInfo(clone $cssEl);
+        $this->aCss[$this->iIndex_css][] = new FileInfo(clone $source);
         $this->cssReplacements[$this->iIndex_css][] = $cssEl;
         $groupIndex = $this->iIndex_css;
 
@@ -638,7 +706,7 @@ class FilesManager implements ContainerAwareInterface
                 isInline: $decision->isInline,
                 isMarker: $decision->isMarker,
                 media: $media,
-                node: !$this->params->isEnabled(Settings::COMBINE_FILES) ? clone $cssEl : null
+                node: !$this->params->isEnabled(Settings::COMBINE_FILES) ? clone $source : null
             );
 
             $this->emittedCssGroups[$groupIndex] = true;
@@ -652,5 +720,10 @@ class FilesManager implements ContainerAwareInterface
         ) {
             $this->currentCssBundleSize += $this->currentSize;
         }
+    }
+
+    private function systemUri(): SystemUriResolverInterface
+    {
+        return $this->getContainer()->get(SystemUriResolverInterface::class);
     }
 }

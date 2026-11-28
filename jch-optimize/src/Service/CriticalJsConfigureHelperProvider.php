@@ -17,9 +17,9 @@ use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
-use _JchOptimizeVendor\V91\Joomla\Renderer\RendererInterface;
 use JchOptimize\Core\Admin\HtmlCrawler;
 use JchOptimize\Core\Html\HtmlProcessor;
+use JchOptimize\Core\Mvc\Renderer;
 use JchOptimize\Core\Mvc\View;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Controller\CriticalJsAutoSave;
@@ -81,7 +81,7 @@ class CriticalJsConfigureHelperProvider implements ServiceProviderInterface
 
     public function getViewConfigureJsService(Container $container): View
     {
-        $renderer = clone $container->getNewInstance(RendererInterface::class);
+        $renderer = clone $container->getNewInstance(Renderer::class);
         $renderer->getRenderer()->setLayout('');
 
         return new View($renderer);

@@ -19,5 +19,5 @@ interface ModifyCssUrlsProcessor
 {
     public function processCssUrls(CssUrl $cssUrl): ?CssUrl;
 
-    public function postProcessModifiedCssComponent(CssComponents $cssComponent);
+    public function postProcessModifiedCssComponent(CssComponents $cssComponent): void;
 }

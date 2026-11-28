@@ -14,18 +14,17 @@
 namespace JchOptimize\WordPress\Platform;
 
 use JchOptimize\Core\Platform\ExcludesInterface;
-use JchOptimize\Core\Platform\PathsInterface;
+use JchOptimize\Core\Uri\Utils;
 
+use function plugins_url;
 use function preg_match;
+use function preg_quote;
+use function trailingslashit;
 
 defined('_WP_EXEC') or die('Restricted access');
 
 class Excludes implements ExcludesInterface
 {
-    public function __construct(private PathsInterface $paths)
-    {
-    }
-
     /**
      * @param   string  $type
      * @param   string  $section
@@ -50,12 +49,18 @@ class Excludes implements ExcludesInterface
     }
 
     /**
-     *
-     * @return string
+     * Where other extensions' files are: the plugins folder's URL path (for example /wp-content/plugins/), as part
+     * of a regex delimited by #
      */
     public function extensions(): string
     {
-        return $this->paths->rewriteBaseFolder();
+        static $pluginsPath;
+
+        if (!isset($pluginsPath)) {
+            $pluginsPath = preg_quote(trailingslashit(Utils::uriFor(plugins_url())->getPath()), '#');
+        }
+
+        return $pluginsPath;
     }
 
     /**

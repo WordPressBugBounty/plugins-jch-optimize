@@ -68,7 +68,7 @@ abstract class AbstractCallback implements ContainerAwareInterface, CallbackInte
         return $this->internalProcessMatches($element);
     }
 
-    abstract protected function internalProcessMatches(HtmlElementInterface $element);
+    abstract protected function internalProcessMatches(HtmlElementInterface $element): string;
 
     public function setProfiler(JchProfilerInterface $profiler): AbstractCallback
     {

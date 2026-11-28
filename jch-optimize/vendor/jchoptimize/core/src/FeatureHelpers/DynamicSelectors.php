@@ -32,16 +32,19 @@ class DynamicSelectors extends AbstractFeatureHelper
 {
     protected string $dynamicSelectorRegex;
 
-    protected array $dynamicCssSelectors;
+    /**
+     * @var array<string, string> The selectors keyed by their normalized form
+     */
+    protected array $dynamicCssSelectors = [];
 
     public function __construct(Container $container, SettingsRegistry $params)
     {
         parent::__construct($container, $params);
 
         //Add all CSS containing any specified dynamic CSS to the critical CSS
-        $dynamicSelectors = $this->params->getArray(Settings::DYNAMIC_SELECTORS);
+        $dynamicSelectors = $this->params->getStringList(Settings::DYNAMIC_SELECTORS);
         $dynamicSelectors = array_map(
-            fn($a) => preg_quote($a, '#'),
+            fn(string $a) => preg_quote($a, '#'),
             array_unique(
                 array_merge(
                     $dynamicSelectors,
@@ -51,7 +54,7 @@ class DynamicSelectors extends AbstractFeatureHelper
         );
 
         $this->dynamicSelectorRegex = implode('|', $dynamicSelectors);
-        $dynamicCssSelectors = $this->params->getArray(Settings::DYNAMIC_CSS_SELECTORS);
+        $dynamicCssSelectors = $this->params->getStringList(Settings::DYNAMIC_CSS_SELECTORS);
 
         foreach ($dynamicCssSelectors as $dynamicCssSelector) {
             $this->dynamicCssSelectors[ExtractCriticalCss::normalizeSelectorList(

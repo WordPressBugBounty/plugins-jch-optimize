@@ -20,7 +20,7 @@ final class CssPlacementItem
         public bool $isMarker,
         public ?int $groupIndex,     // group index in aCss
         public bool $isSensitive,
-        public ?CssItem $item     // original element (for inline/excluded cases)
+        public CssItem $item     // original element (for inline/excluded cases)
     ) {
     }
 }

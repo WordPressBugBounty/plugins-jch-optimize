@@ -29,6 +29,12 @@ defined('_JCH_EXEC') or die('Restricted access');
  */
 final class OptimizationRequestPolicy
 {
+    /**
+     * Logged at debug, with the page's url and the reason, whenever a page isn't optimized, so the Logs page explains
+     * it. The platforms log their own reasons with it, such as an excluded page or a logged-in user.
+     */
+    public const NOT_OPTIMIZED_MESSAGE = '{url} isn\'t optimized: {reason}';
+
     private bool $failed = false;
 
     public function __construct(private Input $input)
@@ -40,6 +46,19 @@ final class OptimizationRequestPolicy
         return $this->isNoOptimizeRequested()
             || $this->isEmbedded()
             || $this->failed;
+    }
+
+    /**
+     * Why this request's page is left unoptimized, or null when it isn't
+     */
+    public function bypassReason(): ?string
+    {
+        return match (true) {
+            $this->isNoOptimizeRequested() => 'jchnooptimize is in the request',
+            $this->isEmbedded() => 'the page is loaded in an iframe',
+            $this->failed => 'optimizing the page failed',
+            default => null,
+        };
     }
 
     /**

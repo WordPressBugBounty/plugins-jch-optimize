@@ -26,18 +26,24 @@ interface ExcludesInterface
     public function extensions(): string;
 
     /**
-     * @param string $type
-     * @param string $section
+     * Files or inline content the platform always leaves where they are in the head
      *
-     * @return array
+     * @param string $type js or css
+     * @param string $section file or script
+     *
+     * @return list<array{url?: string, script?: string, ieo?: string, dontmove?: string}|string>
+     *     For js, rows with a url or script pattern; for css, patterns
      */
     public function head(string $type, string $section = 'file'): array;
 
     /**
-     * @param string $type
-     * @param string $section
+     * Files or inline content the platform always leaves where they are in the body
      *
-     * @return array
+     * @param string $type js or css
+     * @param string $section file or script
+     *
+     * @return list<array{url?: string, script?: string, ieo?: string, dontmove?: string}|string>
+     *     For js, rows with a url or script pattern; for css, patterns
      */
     public function body(string $type, string $section = 'file'): array;
 
@@ -48,5 +54,8 @@ interface ExcludesInterface
      */
     public function editors(string $url): bool;
 
-    public function smartCombine();
+    /**
+     * @return list<string> Patterns of the files Smart Combine groups, in order
+     */
+    public function smartCombine(): array;
 }

@@ -15,7 +15,7 @@ namespace JchOptimize\WordPress\Model;
 
 use JchOptimize\Core\Admin\Icons;
 use JchOptimize\Core\Mvc\Model;
-use JchOptimize\Core\PageCache\CaptureCache;
+use JchOptimize\Core\PageCache\CaptureCacheHtaccessManager;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
 
@@ -86,8 +86,7 @@ class Configure extends Model
             $this->state->set('cache_enable', $newSetting);
 
             if ((new \JchOptimize\WordPress\Service\Edition())->isPro()) {
-                /** @see CaptureCache::updateHtaccess() */
-                $this->getContainer()->get(CaptureCache::class)->updateHtaccess();
+                $this->getContainer()->get(CaptureCacheHtaccessManager::class)->update();
             }
         }
 

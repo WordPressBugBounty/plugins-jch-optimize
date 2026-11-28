@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Platform;
 
+use JchOptimize\Core\Preloads\Preload;
 use SplObjectStorage;
 
 use function defined;
@@ -37,14 +38,17 @@ interface HooksInterface
     public function onPageCacheGetKey(array $parts): array;
 
     /**
-     * Set a cookie when a user posts a form to prevent caching for user
+     * A user posted a form, so their pages are kept out of the page cache for a while. Listeners set the cookie
+     * through UserSessionCookies::userPostedForm().
      *
      * @return void
      */
     public function onUserPostForm(): void;
 
     /**
-     * Deletes the user_posted_form cookie if the setting is disabled
+     * The user's pages can be served from the page cache again. Triggered when Exclude form users is disabled, and
+     * by other extensions when what the user posted no longer shows on their pages. Listeners delete the cookie
+     * through UserSessionCookies::deleteUserPostedFormCookie().
      *
      * @return void
      */
@@ -53,7 +57,7 @@ interface HooksInterface
     /**
      * Allows filtering of the HTTP2 $preloads array
      *
-     * @param  SplObjectStorage  $preloads  Storage of Preload objects
+     * @param SplObjectStorage<Preload, null> $preloads Storage of Preload objects
      *
      * @return mixed
      */

@@ -19,7 +19,7 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri\SystemUri;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 
 use function in_array;
 use function preg_split;
@@ -28,13 +28,16 @@ use function str_replace;
 
 final class UriConverter
 {
-    public static function uriToFilePath(UriInterface $uri, PathsInterface $paths): string
-    {
-        $resolvedUri = UriResolver::resolve(SystemUri::documentBaseUri(), $uri);
+    public static function uriToFilePath(
+        UriInterface $uri,
+        PathsInterface $paths,
+        SystemUriResolverInterface $systemUri
+    ): string {
+        $resolvedUri = UriResolver::resolve($systemUri->documentBaseUri(), $uri);
         $normalizedUri = UriNormalizer::systemUriNormalize($resolvedUri);
         $root = Helper::appendTrailingSlash($paths->rootPath());
 
-        $basePath = Helper::removeTrailingSlash(SystemUri::homePagePathReference($paths));
+        $basePath = Helper::removeTrailingSlash($systemUri->homePagePathReference());
         $uriPath = $normalizedUri->getPath();
 
         if ($basePath !== '' && str_starts_with($uriPath, $basePath)) {
@@ -60,7 +63,7 @@ final class UriConverter
             return true;
         }
 
-        return in_array('..', preg_split('#[/\\\\]#', $path), true);
+        return in_array('..', preg_split('#[/\\\\]#', $path) ?: [], true);
     }
 
     public static function absToNetworkPathReference(UriInterface $uri): UriInterface
@@ -85,7 +88,10 @@ final class UriConverter
         $rootUri = Utils::uriFor(Helper::appendTrailingSlash($pathsUtils->rootPath()));
         $relPath = str_replace((string)$rootUri, '', (string)$uri);
 
-        $uri = UriResolver::resolve(Utils::uriFor(SystemUri::homePageAbsolute($pathsUtils)), Utils::uriFor($relPath));
+        $uri = UriResolver::resolve(
+            Utils::uriFor(Helper::appendTrailingSlash($pathsUtils->homeBaseFullPath())),
+            Utils::uriFor($relPath)
+        );
 
         if ($cdn) {
             return $cdn->loadCdnResource($uri);

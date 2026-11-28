@@ -19,6 +19,7 @@ use JchOptimize\Core\Cache\CacheAdapter;
 use JchOptimize\Core\Cdn\CdnScheme;
 use JchOptimize\Core\Css\Sprite\SpriteDirection;
 use JchOptimize\Core\Settings\Settings as SettingKey;
+use JchOptimize\Core\TypeCast;
 
 final class SettingsSchema
 {
@@ -30,7 +31,7 @@ final class SettingsSchema
             default: CacheAdapter::Filesystem,
             decode: static fn(mixed $value): CacheAdapter => $value instanceof CacheAdapter
                 ? $value
-                : CacheAdapter::tryFrom((string)$value) ?? CacheAdapter::Filesystem,
+                : CacheAdapter::tryFrom(TypeCast::toString($value)) ?? CacheAdapter::Filesystem,
             encode: static fn(CacheAdapter $value): string => $value->value,
         );
     }
@@ -41,9 +42,7 @@ final class SettingsSchema
         return new SettingDefinition(
             key: SettingKey::CDN_SCHEME,
             default: CdnScheme::Relative,
-            decode: static fn(mixed $value): CdnScheme => $value instanceof CdnScheme
-                ? $value
-                : CdnScheme::tryFrom((string)$value) ?? CdnScheme::Relative,
+            decode: static fn(mixed $value): CdnScheme => CdnScheme::fromSetting($value),
             encode: static fn(CdnScheme $value): string => $value->value,
         );
     }
@@ -56,7 +55,7 @@ final class SettingsSchema
             default: SpriteDirection::Vertical,
             decode: static fn(mixed $value): SpriteDirection => $value instanceof SpriteDirection
                 ? $value
-                : SpriteDirection::tryFrom((string)$value) ?? SpriteDirection::Vertical,
+                : SpriteDirection::tryFrom(TypeCast::toString($value)) ?? SpriteDirection::Vertical,
             encode: static fn(SpriteDirection $value): string => $value->value,
         );
     }
@@ -69,21 +68,8 @@ final class SettingsSchema
             default: HtaccessMode::StaticFiles,
             decode: static fn(mixed $value): HtaccessMode => $value instanceof HtaccessMode
                 ? $value
-                : HtaccessMode::tryFrom((string)$value) ?? HtaccessMode::StaticFiles,
+                : HtaccessMode::tryFrom(TypeCast::toString($value)) ?? HtaccessMode::StaticFiles,
             encode: static fn(HtaccessMode $value): string => $value->value,
-        );
-    }
-
-    /** @return SettingDefinition<DeleteExpiryMode> */
-    public static function deleteExpiryMode(): SettingDefinition
-    {
-        return new SettingDefinition(
-            key: SettingKey::DELETE_EXPIRY_MODE,
-            default: DeleteExpiryMode::Conservative,
-            decode: static fn(mixed $value): DeleteExpiryMode => $value instanceof DeleteExpiryMode
-                ? $value
-                : DeleteExpiryMode::tryFrom((string)$value) ?? DeleteExpiryMode::Conservative,
-            encode: static fn(DeleteExpiryMode $value): string => $value->value,
         );
     }
 
@@ -93,8 +79,38 @@ final class SettingsSchema
         return new SettingDefinition( key: SettingKey::UNSUPPORTED_BROWSERS_POLICY, default: WebpBrowserPolicy::AllBrowsers,
             decode: static fn(mixed $value): WebpBrowserPolicy => $value instanceof WebpBrowserPolicy
                 ? $value
-                : WebpBrowserPolicy::tryFrom((string)$value) ?? WebpBrowserPolicy::AllBrowsers,
+                : WebpBrowserPolicy::tryFrom(TypeCast::toString($value)) ?? WebpBrowserPolicy::AllBrowsers,
             encode: static fn(WebpBrowserPolicy $value): string => $value->value,
+        );
+    }
+
+    /**
+     * Delete expired cache was a yes/no setting before it became a frequency: yes ('1') is daily, as it ran once a day
+     *
+     * @return SettingDefinition<ExpiredCacheFrequency>
+     */
+    public static function expiredCacheFrequency(): SettingDefinition
+    {
+        return new SettingDefinition(
+            key: SettingKey::DELETE_EXPIRY,
+            default: ExpiredCacheFrequency::Daily,
+            decode: static fn(mixed $value): ExpiredCacheFrequency => $value instanceof ExpiredCacheFrequency
+                ? $value
+                : ExpiredCacheFrequency::tryFrom(TypeCast::toString($value)) ?? ExpiredCacheFrequency::Daily,
+            encode: static fn(ExpiredCacheFrequency $value): string => $value->value,
+        );
+    }
+
+    /** @return SettingDefinition<FontDisplay> */
+    public static function fontDisplay(): SettingDefinition
+    {
+        return new SettingDefinition(
+            key: SettingKey::FONT_DISPLAY,
+            default: FontDisplay::Swap,
+            decode: static fn(mixed $value): FontDisplay => $value instanceof FontDisplay
+                ? $value
+                : FontDisplay::tryFrom(TypeCast::toString($value)) ?? FontDisplay::Swap,
+            encode: static fn(FontDisplay $value): string => $value->value,
         );
     }
 
@@ -106,7 +122,7 @@ final class SettingsSchema
             default: ImageResizeMode::Manual,
             decode: static fn(mixed $value): ImageResizeMode => $value instanceof ImageResizeMode
                 ? $value
-                : ImageResizeMode::tryFrom((string)$value) ?? ImageResizeMode::Manual,
+                : ImageResizeMode::tryFrom(TypeCast::toString($value)) ?? ImageResizeMode::Manual,
             encode: static fn(ImageResizeMode $value): string => $value->value,
         );
     }

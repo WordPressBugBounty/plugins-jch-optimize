@@ -23,6 +23,8 @@ use JchOptimize\Core\Html\Elements\Style;
 use JchOptimize\Core\Html\HtmlElementInterface;
 use JchOptimize\Core\Uri\Utils;
 
+use function is_string;
+
 class FileInfo
 {
     protected ?UriInterface $uri = null;
@@ -76,7 +78,8 @@ class FileInfo
         }
 
         if ($element instanceof ImportAtRule) {
-            $this->uri = $element->getUri();
+            $uri = $element->getUri();
+            $this->uri = is_string($uri) ? Utils::uriFor($uri) : $uri;
             $this->media = $element->getMediaQueriesList();
             $this->layer = $element->getLayer();
             $this->supports = $element->getSupports();
@@ -148,6 +151,9 @@ class FileInfo
         $this->alreadyProcessed = $alreadyProcessed;
     }
 
+    /**
+     * @return array<string, string>
+     */
     public function __serialize(): array
     {
         return [
@@ -159,13 +165,16 @@ class FileInfo
         ];
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function __unserialize(array $data): void
     {
-        $this->uri = !empty($data['uri']) ? Utils::uriFor($data['uri']) : null;
-        $this->content = $data['content'] ?? '';
-        $this->media = $data['media'] ?? '';
-        $this->layer = $data['layer'] ?? '';
-        $this->supports = $data['supports'] ?? '';
+        $this->uri = !empty($data['uri']) && is_string($data['uri']) ? Utils::uriFor($data['uri']) : null;
+        $this->content = TypeCast::toString($data['content'] ?? '');
+        $this->media = TypeCast::toString($data['media'] ?? '');
+        $this->layer = TypeCast::toString($data['layer'] ?? '');
+        $this->supports = TypeCast::toString($data['supports'] ?? '');
     }
 
     public function isAboveFold(): ?bool

@@ -66,10 +66,10 @@ abstract class ConfigurationSchema
                         'jch-optimize'
                     )
                 ],
-                'order_plugin'            => [
-                    __('Order plugin', 'jch-optimize'),
+                'log_level'               => [
+                    __('Log level', 'jch-optimize'),
                     __(
-                        'If enabled, the plugin will ensure that the correct execution order of plugins to maintain compatibility with popular caching plugins are restored whenever a plugin is activated or deactivated.',
+                        'What JCH Optimize writes to its logs, which you can read on the Logs tab: each level includes the ones above it in this list. Use Info to see what image optimization and Recache runs did, and Debug only while troubleshooting, as it writes a lot. Each log keeps up to 4 MB.',
                         'jch-optimize'
                     )
                 ],
@@ -185,7 +185,8 @@ abstract class ConfigurationSchema
                 'delete_expiry'             => [
                     __('Delete expired cache', 'jch-optimize'),
                     __(
-                        'JCH Optimize will delete cached files when they\'re expired to prevent an excess build-up of cache files on the server. <p> If you\'re using another page cache plugin, you may want to disable this to avoid having orphaned links to CSS or JavaScript files cached on the pages.'
+                        'How often JCH Optimize deletes expired cache files using WP CRON, to prevent an excess build-up of cache files on the server. <p> If you\'re using another page cache plugin, you may want to disable this to avoid having orphaned links to CSS or JavaScript files cached on the pages.',
+                        'jch-optimize'
                     )
                 ],
             ],
@@ -266,7 +267,14 @@ abstract class ConfigurationSchema
                 'htaccess'             => [
                     __('Combined files delivery', 'jch-optimize'),
                     __(
-                        'By default, the generated files will be loaded as static CSS and JavaScript files. You would need to include directives in your .htaccess file to gzip these files. <p>You can use PHP files instead that will be gzipped if that option is set. PHP files can be loaded with a query attached with the information to find the optimized files, or you can use url rewrite if it\'s available on the server so the files can be masked as static files. If your server prohibits the use of the Options +FollowSymLinks directive in .htaccess files use the respective option.',
+                        'By default, the optimized files are saved as static CSS and JavaScript files that your web server sends itself. Use Optimize .htaccess on the dashboard to have them compressed and cached by browsers. <p>Choose PHP only if static files can\'t be served on your site: the plugin then sends each file as soon as it loads, at an address that follows your permalink settings, and compresses it if \'GZip JavaScript and CSS\' is on.',
+                        'jch-optimize'
+                    )
+                ],
+                'gzip'                 => [
+                    __('GZip JavaScript and CSS', 'jch-optimize'),
+                    __(
+                        'The plugin will compress the optimized JavaScript and CSS files with gzip when \'Combined files delivery\' is set to PHP. This can decrease file size dramatically. Leave it off if your server already compresses them.',
                         'jch-optimize'
                     )
                 ],
@@ -276,13 +284,6 @@ abstract class ConfigurationSchema
              *Combine Css Js Auto Settings
              */
             'combineCssJsAutoSection' => [
-                'gzip'                 => [
-                    __('GZip JavaScript and CSS', 'jch-optimize'),
-                    __(
-                        'The plugin will compress the optimized JavaScript and CSS file respectively using gzip, if you\'ve selected one of the PHP options for \'Combined files delivery\'. This can decrease file size dramatically.',
-                        'jch-optimize'
-                    )
-                ],
                 'html_minify'          => [
                     __('Minify HTML', 'jch-optimize'),
                     __(
@@ -506,7 +507,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                         '&lt;body&gt;'
                     )
                 ],
-                'loadAsynchronous' => [
+                'defer_js' => [
                     __('Defer or load JavaScript asychronously', 'jch-optimize'),
                     __(
                         'The \'defer\' attribute is added to the generated JavaScript file to avoid render blocking and speed up download of the web page. <p> If other files/scripts are excluded while preserving execution order, the \'defer\' attribute is only added to the generated file(s) following the last excluded file/script. <p>This option only works when the combined JavaScript file is placed at the bottom of the page.',
@@ -541,6 +542,20 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                     ),
                     false,
                     'jch-has-multiselect-with-options'
+                ],
+                'js_after_first_paint'    => [
+                    __('Load these files after the first paint', 'jch-optimize'),
+                    __(
+                        'Analytics and ad pixel script files to start only after the page has painted, so PageSpeed doesn\'t count them in the time to the largest paint. They still load on every page view, without waiting for an interaction, a moment later. Only the file waits: its snippet in the page stays where it is, so consent defaults and the tag\'s commands keep their order. Don\'t list a consent manager or a script the page needs to display. Enter part of each file\'s address, for example googletagmanager.com/gtag/js. A listed file is excluded as with Ignore execution order, so it needs no entry above.',
+                        'jch-optimize'
+                    )
+                ],
+                'js_async'                => [
+                    __('Load these files asynchronously', 'jch-optimize'),
+                    __(
+                        'Script files that must run unchanged but nothing else depends on, such as a consent manager, to load without blocking the page from rendering. A listed file stays where it is, so its download still starts early, and is given the async attribute, so the page renders while it loads and it runs as soon as it arrives. Don\'t list a file another script needs to have run first, or a consent manager when a tracker is written into the page itself or its banner is the largest thing on the first screen. Enter part of each file\'s address. A listed file is excluded as with Ignore execution order, so it needs no entry above.',
+                        'jch-optimize'
+                    )
                 ],
                 'excludeAllScripts'       => [
                     __('Exclude all internal &lt;script&gt; declarations', 'jch-optimize'),
@@ -654,10 +669,17 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                         'jch-optimize'
                     )
                 ],
-                'pro_capture_cache_enable'       => [
-                    __('Use Http Requests', 'jch-optimize'),
+                'page_cache_purge_scope'         => [
+                    __('Pages to purge on post changes', 'jch-optimize'),
                     __(
-                        '<p>Will generate static resources to return via HTTP request so pages are shipped without calling PHP again and significantly reduce server response time. Apache configuration is updated automatically. Nginx users must enable equivalent platform-specific routing manually.<p>Currently not compatible with multi-sites.',
+                        'When a post or page is published, updated, unpublished, trashed or deleted, either remove only the pages it affects - the post, the home page and the archives that list it, including their paginated pages - or the whole cache. Choose the whole cache if widgets or blocks that list posts, such as Latest Posts, appear on other pages. Changes to menus, widgets, categories, tags and the theme always remove the whole cache. The cached pages are also removed from the Http Requests cache and Cloudflare.',
+                        'jch-optimize'
+                    )
+                ],
+                'pro_capture_cache_enable'       => [
+                    __('Serve Cached Pages as Static Files', 'jch-optimize'),
+                    __(
+                        '<p>Saves cached pages as plain HTML files that your web server sends directly, without starting WordPress, so pages are served much faster. Apache configuration is updated automatically. Nginx users must enable equivalent platform-specific routing manually.<p>Currently not compatible with multi-sites.',
                         'jch-optimize'
                     )
                 ],
@@ -679,6 +701,18 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                         'When switching JCH Optimize between Production and Development, automatically enable or disable Cloudflare Development Mode. Note: Cloudflare Development Mode automatically expires after 3 hours.'
                     )
                 ]
+            ],
+            /**
+             * Mode Switcher Page Cache Integration, a section of its own as on Joomla
+             */
+            'modeSwitcherPageCacheIntegrationSection' => [
+                'pro_page_cache_integration_enable' => [
+                    __('Integrate mode switcher', 'jch-optimize'),
+                    __(
+                        'Switch the page cache off when JCH Optimize is switched to Development mode, and on when it is switched to Production mode. Disable this to switch the page cache and the mode separately.',
+                        'jch-optimize'
+                    )
+                ]
             ]
         ];
     }
@@ -694,7 +728,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
             /**
              * Add image Attributes
              */
-            'addImageAttributesSection' => [
+            'addImageAttributesSection'   => [
                 'img_attributes_enable' => [
                     __('Enable', 'jch-optimize')
                 ]
@@ -702,7 +736,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
             /**
              * Sprite Generator
              */
-            'spriteGeneratorSection'    => [
+            'spriteGeneratorSection'      => [
                 'csg_enable'         => [
                     __('Enable', 'jch-optimize')
                 ],
@@ -738,7 +772,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
             /**
              * Lazy-Load Images
              */
-            'lazyLoadSection'           => [
+            'lazyLoadSection'             => [
                 'lazyload_enable'            => [
                     __('Enable', 'jch-optimize'),
                 ],
@@ -800,6 +834,62 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                         'jch-optimize'
                     )
                 ]
+            ],
+            /**
+             * Load AVIF/WEBP Images
+             */
+            'loadAvifWebpImagesSection'   => [
+                'load_avif_webp_images'       => [
+                    __('Loads AVIF/WEBP images', 'jch-optimize'),
+                    __(
+                        'Load AVIF or WEBP images in place of the original formats if they were generated. If both exists, priority is given to the AVIF image.',
+                        'jch-optimize'
+                    )
+                ],
+                'pro_load_webp_images'        => [
+                    __('Load WEBP images', 'jch-optimize'),
+                    __('Loads available WEBP images, if \'Loads AVIF/WEBP images\' is enabled.', 'jch-optimize')
+                ],
+                'load_avif_images'            => [
+                    __('Load AVIF images', 'jch-optimize'),
+                    __('Loads available AVIF images, if \'Loads AVIF/WEBP images\' is enabled.', 'jch-optimize'),
+                ],
+                'unsupported_browsers_policy' => [
+                    __('WEBP load policy', 'jch-optimize'),
+                    __(
+                        'All browsers: the plugin will not check browser support and will load WEBP for all browsers; nearly all browsers support it (default). Only supported browsers: the plugin will only load WEBP for browsers that have support detected using the User Agent string.',
+                        'jch-optimize'
+                    )
+                ]
+            ],
+            /**
+             * Load Responsive Images
+             */
+            'loadResponsiveImagesSection' => [
+                'pro_load_responsive_images'    => [
+                    __('Load responsive images', 'jch-optimize'),
+                    __(
+                        'Use responsive images where available by adding srcset attributes on image elements and creating CSS breakpoints for background images.',
+                        'jch-optimize'
+                    )
+                ],
+                'responsive_smallest_on_phones' => [
+                    __('Smallest image on phones', 'jch-optimize'),
+                    __(
+                        'On screens up to 576 pixels wide, always loads the smallest version of an image, whatever the screen\'s pixel density. Pages load faster on phones, which helps the LCP, but images can look soft on high-resolution screens. Disable to let the browser choose the version that suits the screen\'s pixel density: images are sharper on phones and take longer to load. Background images in CSS follow this setting too.',
+                        'jch-optimize'
+                    )
+                ],
+                'replace_srcset_responsive'     => [
+                    __('Replace existing srcset', 'jch-optimize'),
+                    sprintf(
+                        __(
+                            'Will replace any existing srcset attributes in %s elements with the ones generated by JCH Optimize.',
+                            'jch-optimize'
+                        ),
+                        '&lt;img&gt;'
+                    )
+                ]
             ]
         ];
     }
@@ -826,10 +916,6 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                         'jch-optimize'
                     )
                 ],
-                'pro_http2_file_types'      => [
-                    __('File types', 'jch-optimize'),
-                    __('Select the file types you want pushed by http/2', 'jch-optimize')
-                ],
                 'pro_http2_include'         => [
                     __('Include files', 'jch-optimize'),
                     __(
@@ -842,7 +928,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                 'pro_http2_exclude'         => [
                     __('Exclude files', 'jch-optimize'),
                     __(
-                        'If you see any warnings in the browser console that the preloaded files weren\'t used within a few seconds you can exclude these files here',
+                        'Files not to preload, for example when the browser console warns that a preloaded file wasn\'t used within a few seconds. Applies to the fonts Optimize Fonts preloads too.',
                         'jch-optimize'
                     )
                 ]
@@ -881,20 +967,48 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
              * Optimize Fonts
              */
             'optimizeFontsSection'          => [
-                'pro_optimizeFonts_enable' => [
+                'pro_optimizeFonts_enable'   => [
                     __('Enable', 'jch-optimize')
                 ],
-                'pro_force_swap_policy'    => [
-                    __('Force swap policy', 'jch-optimize'),
+                'pro_self_host_google_fonts' => [
+                    __('Serve Google Fonts from the site', 'jch-optimize'),
                     __(
-                        'If font-display is already set in your @font-face content, the policy will be set to \'swap\'. This ensures your text are visible while the sites load and improve your PageSpeed scores.',
+                        'Saves Google Fonts stylesheets and their font files in JCH Optimize\'s cache folder and combines them with your CSS. Pages no longer connect to fonts.googleapis.com and fonts.gstatic.com, which saves two connections before text can be shown in the web font, and visitors\' IP addresses aren\'t sent to Google. Works when CSS files are combined. A stylesheet that can\'t be downloaded is loaded from Google without blocking the page, and tried again an hour later.',
                         'jch-optimize'
                     )
                 ],
-                'pro_optimize_font_files'  => [
+                'pro_font_fallbacks'         => [
+                    __('Size-matched fallback fonts', 'jch-optimize'),
+                    __(
+                        'Until a web font loads, shows its text in Arial or Times New Roman, resized to take up the same space, so the page doesn\'t shift when the web font swaps in, which lowers Cumulative Layout Shift (CLS). Each font is measured once, from its file on the site, or from Google for Google Fonts served from the site. WOFF2 files can only be measured when PHP has the brotli extension; otherwise a WOFF or TrueType file with the same name next to it is used.',
+                        'jch-optimize'
+                    )
+                ],
+                'pro_font_display'           => [
+                    __('Font display', 'jch-optimize'),
+                    __(
+                        'How text is shown while its web font loads.<br><strong>Swap</strong> shows text in a fallback font right away and switches to the web font when it arrives. Text is always visible and the web font is always used, but the page can shift when it swaps in, unless Size-matched fallback fonts are on.<br><strong>Optional</strong> gives the web font a very short time to load, and otherwise keeps the fallback font for that page view. Fonts never shift the page or delay the Largest Contentful Paint (LCP), but visitors on a slow first visit may see the fallback font until the next page, when the web font is cached. It works best with the preloaded fonts and Size-matched fallback fonts of Optimize Fonts.',
+                        'jch-optimize'
+                    )
+                ],
+                'pro_force_swap_policy'      => [
+                    __('Override font-display in the CSS', 'jch-optimize'),
+                    __(
+                        'When an @font-face rule already sets font-display, replace it with the Font display setting. Rules that don\'t set font-display always get it.',
+                        'jch-optimize'
+                    )
+                ],
+                'pro_optimize_font_files'    => [
                     __('Optimize these files', 'jch-optimize'),
                     __(
-                        'For font stylesheets on other sites whose licenses don\'t allow copying the fonts, such as Adobe Fonts: they\'re loaded without blocking the page, like Google Fonts. Leave out stylesheets on your own site and fonts you may copy, which are better combined with the rest of your CSS. You may need to enter their domain below to have them preconnected.',
+                        'For font stylesheets on other sites whose licenses don\'t allow copying the fonts, such as Adobe Fonts: they\'re loaded without blocking the page. Leave out stylesheets on your own site and fonts you may copy: combined with the rest of your CSS, their @font-face rules go in the critical CSS, their font files are preloaded and they get size-matched fallback fonts. Google Fonts don\'t need to be listed. You may need to enter their domain below to have them preconnected.',
+                        'jch-optimize'
+                    )
+                ],
+                'defer_font_files'           => [
+                    __('Defer these font files', 'jch-optimize'),
+                    __(
+                        'Font files to load only after the page has loaded, so they don\'t compete with what visitors see first for bandwidth. Meant for icon fonts such as Font Awesome: until they load, their icons are blank spaces rather than boxes, and they may change width slightly when they appear. A text font listed here shows its text in a fallback font until then. Enter part of each file\'s name, for example fa-solid-900.',
                         'jch-optimize'
                     )
                 ],
@@ -1005,7 +1119,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                 'ignore_optimized' => [
                     __('Ignore optimized images', 'jch-optimize'),
                     __(
-                        'Will not attempt to optimize any images in subfolders that have already been marked as optimized.',
+                        'Skips images in folders that are already optimized with the current image settings. An image whose WebP, AVIF or responsive copies are missing, or that was optimized with other settings, is optimized again from its original.',
                         'jch-optimize'
                     )
                 ],
@@ -1014,58 +1128,44 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
              * Next Generation Images Section
              */
             'nextGenImages'              => [
-                'pro_next_gen_images'   => [
+                'pro_next_gen_images' => [
                     __('Generate WEBP images', 'jch-optimize'),
                     __(
                         'While optimizing images, the WEBP formats will also be generated if they are smaller.',
                         'jch-optimize'
                     )
                 ],
-                'gen_avif_images'       => [
+                'gen_avif_images'     => [
                     __('Generate AVIF images', 'jch-optimize'),
                     __(
                         'While optimizing images, the AVIF formats will also be generated if they are smaller.',
                         'jch-optimize'
                     ),
                 ],
-                'load_avif_webp_images' => [
-                    __('Loads AVIF/WEBP images', 'jch-optimize'),
-                    __(
-                        'Load AVIF or WEBP images in place of the original formats if they were generated. If both exists, priority is given to the AVIF image.'
-                    )
-                ],
-                'pro_load_webp_images'  => [
-                    __('Load WEBP images', 'jch-optimize'),
-                    __('Loads available WEBP images, if \'Loads AVIF/WEBP images\' is enabled.', 'jch-optimize')
-                ],
-                'load_avif_images'      => [
-                    __('Load AVIF images', 'jch-optimize'),
-                    __('Loads available AVIF images, if \'Loads AVIF/WEBP images\' is enabled.', 'jch-optimize'),
-                ]
             ],
 
             /**
              * Responsive Images Section
              */
             'responsiveImages'           => [
-                'pro_gen_responsive_images'  => [
+                'pro_gen_responsive_images' => [
                     __('Generate responsive images', 'jch-optimize'),
                     __(
                         'While optimizing images, will also create different sized images to be used at different CSS breakpoints',
                         'jch-optimize'
                     )
                 ],
-                'pro_load_responsive_images' => [
-                    __('Load responsive images', 'jch-optimize'),
+                'responsive_image_widths'   => [
+                    __('Responsive image widths', 'jch-optimize'),
                     __(
-                        'Use responsive images where available by adding srcset attributes on image elements and creating CSS breakpoints for background images.',
+                        'Widths, in pixels, used when generating the mobile and tablet responsive image files. These do not change the CSS viewport breakpoints used when loading responsive images.',
                         'jch-optimize'
                     )
                 ],
-                'cropgravity'                => [
+                'cropgravity'               => [
                     __('Crop these images', 'jch-optimize'),
                     __(
-                        'By default, the component will resize the mobile images preserving aspect ratio. In some cases, you may want to crop the image vertically instead. Add the names of the images you want cropped and set the crop position and width.',
+                        'By default, the component will resize the mobile images preserving aspect ratio. In some cases, you may want to crop an image instead. Add the names of the images you want cropped, the crop position and the width of the original image to keep, in pixels: the mobile image is made from that part of the image, at its full height, resized to the mobile width.',
                         'jch-optimize'
                     ),
                     false,
@@ -1134,6 +1234,29 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                 ]
             ],
             /**
+             * Scheduled (WP-Cron) optimization Section
+             */
+            'scheduledApiSection'        => [
+                'pro_image_cron_frequency'    => [
+                    __('Optimize images automatically', 'jch-optimize'),
+                    __(
+                        'Select how often WP-Cron should optimize the images found on your site\'s pages, continuing where the last run stopped. If your plan\'s image credits run out, optimization pauses and continues at the first run after they refill.',
+                        'jch-optimize'
+                    ),
+                ],
+                'pro_image_cron_notify'       => [
+                    __('Email when paused', 'jch-optimize'),
+                    __(
+                        'Send an email (at most once a day) when scheduled optimization pauses because your plan\'s image credits are used up, or stops because of an error, so you can decide whether a plan with a higher rate suits your site.',
+                        'jch-optimize'
+                    ),
+                ],
+                'pro_image_cron_notify_email' => [
+                    __('Notification email', 'jch-optimize'),
+                    __('Comma-separated addresses to notify. Leave blank to use the site\'s administration email address.', 'jch-optimize'),
+                ],
+            ],
+            /**
              * Manually optimize Section
              */
             'manualApiSection'           => [
@@ -1153,6 +1276,65 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
      *
      * @return array
      */
+    public static function pageExperience(): array
+    {
+        return [
+            /**
+             * Real user monitoring Section
+             */
+            'rumSection'       => [
+                'rum_enable'         => [
+                    __('Measure page experience', 'jch-optimize'),
+                    __(
+                        'Collect Core Web Vitals (LCP, INP, CLS) and FCP and TTFB from visitors\' browsers and show them on the Page Experience tab. Measured page views load a small script after the page, at low priority, and send one request when the visitor leaves the page; the other page views load nothing extra. JCH Optimize\'s page cache picks up the change by itself; pages cached by a CDN or another caching plugin keep their previous state until that cache is cleared.',
+                        'jch-optimize'
+                    ),
+                ],
+                'rum_sample_rate'    => [
+                    __('Share of page views measured (%)', 'jch-optimize'),
+                    __(
+                        'The percentage of page views that are measured, from 1 to 100. 10% is enough for most sites; use more on sites with little traffic so there are enough page views to compare.',
+                        'jch-optimize'
+                    ),
+                ],
+                'rum_retention_days' => [
+                    __('Keep measurements for (days)', 'jch-optimize'),
+                    __('Daily measurements older than this are deleted. Baselines are kept.', 'jch-optimize'),
+                ],
+            ],
+            /**
+             * Regression alerts Section
+             */
+            'rumAlertsSection' => [
+                'rum_regression_threshold' => [
+                    __('Regression threshold (%)', 'jch-optimize'),
+                    __(
+                        'How much worse than the baseline the 75th percentile of a metric must be to count as a regression.',
+                        'jch-optimize'
+                    ),
+                ],
+                'rum_min_samples'          => [
+                    __('Minimum page views', 'jch-optimize'),
+                    __(
+                        'Metrics with fewer measured page views than this, in the baseline or the last 7 days, are not checked, so a few slow visits do not raise alerts.',
+                        'jch-optimize'
+                    ),
+                ],
+                'rum_notify'               => [
+                    __('Email regressions', 'jch-optimize'),
+                    __('Email when a regression is found and when it recovers.', 'jch-optimize'),
+                ],
+                'rum_notify_email'         => [
+                    __('Notification email', 'jch-optimize'),
+                    __(
+                        'Comma-separated addresses to notify. Leave blank to use the site\'s administration email address.',
+                        'jch-optimize'
+                    ),
+                ],
+            ],
+        ];
+    }
+
     public static function miscellaneous(): array
     {
         return [

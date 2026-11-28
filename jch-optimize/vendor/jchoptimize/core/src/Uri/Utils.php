@@ -19,8 +19,8 @@ use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use InvalidArgumentException;
 use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Cdn\CdnDomain;
+use JchOptimize\Core\Helper;
 use JchOptimize\Core\Platform\PathsInterface;
-use JchOptimize\Core\SystemUri\SystemUri;
 
 use function is_string;
 use function pathinfo;
@@ -31,11 +31,16 @@ use const PATHINFO_FILENAME;
 
 class Utils
 {
+    /**
+     * The site's own domain and the CDN domains that serve its files
+     *
+     * @return list<UriInterface>
+     */
     public static function originDomains(PathsInterface $paths, Cdn $cdn): array
     {
         $cdnDomains = $cdn->getCdnDomains();
 
-        $systemDomain = new Uri(SystemUri::homePageAbsolute($paths));
+        $systemDomain = new Uri(Helper::appendTrailingSlash($paths->homeBaseFullPath()));
         $originDomains = [$systemDomain];
         //We count each configured CDN domain as 'equivalent' to the system domain, so we just
         //build an array by swapping the CDN domains

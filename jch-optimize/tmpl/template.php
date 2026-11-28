@@ -35,6 +35,14 @@ $appName = (new \JchOptimize\WordPress\Service\Edition())->isPro() ? 'JCH Optimi
            class="nav-tab <?= $tab == 'pagecache' ? 'nav-tab-active' : ''; ?>">
             <?php _e('Page Cache', 'jch-optimize'); ?>
         </a>
+        <a href="?page=jch_optimize&tab=pageexperience"
+           class="nav-tab <?= $tab == 'pageexperience' ? 'nav-tab-active' : ''; ?>">
+            <?php _e('Page Experience', 'jch-optimize'); ?>
+        </a>
+        <a href="?page=jch_optimize&tab=logs"
+           class="nav-tab <?= $tab == 'logs' ? 'nav-tab-active' : ''; ?>">
+            <?php _e('Logs', 'jch-optimize'); ?>
+        </a>
         <a href="?page=jch_optimize&tab=configurations"
            class="nav-tab <?= $tab == 'configurations' ? 'nav-tab-active' : ''; ?>">
             <?php _e('Configurations', 'jch-optimize'); ?>

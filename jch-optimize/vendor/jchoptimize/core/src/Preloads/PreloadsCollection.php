@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Preloads;
 
+use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Uri\Utils;
 use SplObjectStorage;
 
@@ -27,9 +28,8 @@ class PreloadsCollection extends SplObjectStorage
     }
 
     /**
-     * @param object&Preload $object
-     * @param mixed $info
-     * @return void
+     * @param Preload $object
+     * @param mixed $info Not kept
      * @psalm-suppress ParamNameMismatch
      */
     public function offsetSet(mixed $object, mixed $info = null): void
@@ -42,6 +42,13 @@ class PreloadsCollection extends SplObjectStorage
             if ($preload->getAs() == 'font') {
                 $existingHref = $preload->getHref();
                 $newHref = $object->getHref();
+
+                if (!$existingHref instanceof UriInterface || !$newHref instanceof UriInterface) {
+                    $this->next();
+
+                    continue;
+                }
+
                 $existingFilename = Utils::filename($existingHref);
                 $existingExt = Utils::fileExtension($existingHref);
                 $newFilename = Utils::filename($newHref);
@@ -78,15 +85,7 @@ class PreloadsCollection extends SplObjectStorage
             $this->next();
         }
 
-        parent::offsetSet($object, $info);
-    }
-
-    /**
-     * @deprecated
-     */
-    public function attach(object $object, mixed $info = null): void
-    {
-        $this->offsetSet($object, $info);
+        parent::offsetSet($object, null);
     }
 
     public function current(): Preload
