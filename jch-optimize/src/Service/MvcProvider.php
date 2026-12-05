@@ -27,6 +27,7 @@ use JchOptimize\Core\Admin\Icons;
 use JchOptimize\Core\Cloudflare\CloudflareVerifyService;
 use JchOptimize\Core\Log\LogChannel;
 use JchOptimize\Core\Log\LogManager;
+use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Cache\ExpiredCacheCleaner;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Mvc\Renderer;
@@ -69,6 +70,7 @@ use JchOptimize\WordPress\Controller\ToggleSetting;
 use JchOptimize\WordPress\ControllerResolver;
 use JchOptimize\WordPress\Log\WordpressNoticeLogger;
 use JchOptimize\WordPress\Model\ExpiredCache;
+use JchOptimize\WordPress\Model\ImageRecordsMigration;
 use JchOptimize\WordPress\Model\BulkSettings;
 use JchOptimize\WordPress\Model\Configure;
 use JchOptimize\WordPress\Model\NotificationIcons;
@@ -153,6 +155,12 @@ class MvcProvider implements ServiceProviderInterface
                 $container->get(ExpiredCacheCleaner::class),
                 $container->get(CacheMaintainer::class),
                 $container->get(LoggerInterface::class)
+            )
+        );
+        $container->share(
+            ImageRecordsMigration::class,
+            fn(Container $container): ImageRecordsMigration => new ImageRecordsMigration(
+                $container->get(OptimizedImages::class)
             )
         );
 

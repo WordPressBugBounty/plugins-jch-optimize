@@ -50,6 +50,17 @@ class CssSelectorList extends \CodeAlfa\Css2Xpath\Selector\CssSelectorList imple
         return $this;
     }
 
+    public function appendPseudoClass(string $pseudoClass): CssSelectorList
+    {
+        foreach ($this->selectors as $selector) {
+            if ($selector instanceof CssSelector) {
+                $selector->appendPseudoClass($pseudoClass);
+            }
+        }
+
+        return $this;
+    }
+
     public function removePseudoElement(): CssSelectorList
     {
         foreach ($this->selectors as $selector) {

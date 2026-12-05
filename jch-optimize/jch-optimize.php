@@ -4,7 +4,7 @@
  * Plugin Name: JCH Optimize
  * Plugin URI: https://www.jch-optimize.net/
  * Description: Boost your WordPress site's performance with JCH Optimize as measured on PageSpeed
- * Version: 7.0.0
+ * Version: 7.1.1
  * Author: Samuel Marshall
  * License: GNU/GPLv3
  * Text Domain: jch-optimize
@@ -26,6 +26,7 @@
 
 use JchOptimize\Core\Preview\PreviewMarker;
 use JchOptimize\Core\Preview\PreviewOverlay;
+use JchOptimize\Core\Preview\PreviewRequest;
 use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Plugin\Loader;
 
@@ -85,6 +86,14 @@ try {
 
     if (PreviewOverlay::install($container, $previewToken) && !headers_sent()) {
         header('X-Jch-Preview: '.PreviewMarker::forToken($previewToken));
+    }
+
+    // The run's own query parameters (the preview token, a measurement sample's, a fresh render's) are hidden from
+    // the site before WordPress parses the request: a site can answer a URL with a query string with another page,
+    // and the run must check and measure the page visitors get (core's PreviewRequest). JCH Optimize still reads the
+    // request as it came. A caching plugin could store the page under the URL without them, so it is told not to.
+    if (PreviewRequest::hide() !== [] && !defined('DONOTCACHEPAGE')) {
+        define('DONOTCACHEPAGE', true);
     }
 
     $loader = $container->get(Loader::class);

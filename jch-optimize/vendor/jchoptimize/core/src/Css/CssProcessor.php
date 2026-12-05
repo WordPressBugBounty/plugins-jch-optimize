@@ -196,9 +196,9 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
             ]);
         }
 
-        $this->extractCriticalCssCallback->getDependencies()->addToPotentialCriticalCssAtRules(
-            $this->cacheObj->getPotentialCriticalCssAtRules()
-        );
+        // The rules reach the critical CSS dependencies with their group's
+        // (CacheManager::addToCriticalCssDependencies()): a file, or a file it imports, taken from the cache isn't
+        // processed here.
     }
 
     public function processDynamicCssFile(string $css): CacheObject
@@ -323,9 +323,8 @@ class CssProcessor implements LoggerAwareInterface, ContainerAwareInterface
             ]);
         }
         $this->cacheObj->merge($callback->getMergedCacheObject());
-        $callback->getDependencies()
-            ->addToCriticalCssAggregate($this->cacheObj->getCriticalCss())
-            ->addToDynamicCriticalCssAggregate($this->cacheObj->getDynamicCriticalCss());
+        // The critical CSS reaches the critical CSS dependencies with its group's
+        // (CacheManager::addToCriticalCssDependencies()).
     }
 
     private function optimizeCssDeliveryEnabled(): bool

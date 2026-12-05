@@ -32,6 +32,7 @@ use JchOptimize\Core\Html\Callbacks\LazyLoad;
 use JchOptimize\Core\Html\FilesManager;
 use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Html\JsLayout\JsLayoutPlanner;
+use JchOptimize\Core\Html\LazySizes;
 use JchOptimize\Core\Platform\ExcludesInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Build\EditionInterface;
@@ -86,7 +87,8 @@ class Callbacks implements ServiceProviderInterface
         return new LazyLoad(
             $container,
             $container->get(SettingsRegistry::class),
-            $container->get(EditionInterface::class)
+            $container->get(EditionInterface::class),
+            $container->get(LazySizes::class)
         );
     }
 

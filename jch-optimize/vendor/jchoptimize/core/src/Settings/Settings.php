@@ -84,6 +84,12 @@ enum Settings: string
     case CRITICAL_SCRIPTS = 'pro_criticalScripts';
     case CRITICAL_MODULES = 'pro_criticalModules';
     case CRITICAL_MODULES_SCRIPTS = 'pro_criticalModulesScripts';
+    /**
+     * Held-back scripts (Reduce Unused JavaScript) that load only on a visitor's interaction, never on the 10-second
+     * fallback that releases the others when nobody interacts: one only an interaction needs, such as a form's
+     * captcha. Matched against a script's file address or an in-page script's text, as part of it (Pro).
+     */
+    case JS_ON_INTERACTION_ONLY = 'js_on_interaction_only';
     case PRELOAD_CRITICAL_JS = 'preload_criticalJs';
     case CRITICAL_JS_CONFIGURE_HELPER = 'critical_js_configure_helper';
     case PAGE_CACHE_LIFETIME = 'page_cache_lifetime';
@@ -153,6 +159,7 @@ enum Settings: string
     case LOAD_AVIF_WEBP_IMAGES = 'load_avif_webp_images';
     case LOAD_WEBP_IMAGES = 'pro_load_webp_images';
     case LOAD_AVIF_IMAGES = 'load_avif_images';
+    case EXCLUDE_AVIF_WEBP_IMAGES = 'exclude_avif_webp_images';
     case UNSUPPORTED_BROWSERS_POLICY = 'unsupported_browsers_policy';
     case GEN_RESPONSIVE_IMAGES = 'pro_gen_responsive_images';
     case LOAD_RESPONSIVE_IMAGES = 'pro_load_responsive_images';
@@ -203,6 +210,9 @@ enum Settings: string
     // persisted by that service.
     case OPTIMIZATION_SITE_ID = 'optimization_site_id';
     case OPTIMIZATION_SITE_SECRET = 'optimization_site_secret';
+    // The analysis service the site enrolled with (ApiEndpoints::apiBaseUrl() then): a site id from one service means
+    // nothing to another, so an enrollment made with another one (a test build's) counts as none
+    case OPTIMIZATION_SITE_API = 'optimization_site_api';
     case OPTIMIZATION_AI_PROVIDER = 'optimization_ai_provider';
     case OPTIMIZATION_AI_API_KEY = 'optimization_ai_api_key';
     // The site's own PageSpeed Insights API key, sent with a run's steps for its measurements; the service keeps it
@@ -264,6 +274,7 @@ enum Settings: string
         return [
             self::OPTIMIZATION_SITE_ID,
             self::OPTIMIZATION_SITE_SECRET,
+            self::OPTIMIZATION_SITE_API,
             self::OPTIMIZATION_AI_PROVIDER,
             self::OPTIMIZATION_AI_API_KEY,
             self::OPTIMIZATION_PAGESPEED_API_KEY,
@@ -370,6 +381,8 @@ enum Settings: string
             self::JS_AFTER_FIRST_PAINT => array (
             ),
             self::JS_ASYNC => array (
+            ),
+            self::JS_ON_INTERACTION_ONLY => array (
             ),
             self::REDUCE_UNUSED_JS_ENABLE => '0',
             self::CRITICAL_JS => array (
@@ -506,6 +519,8 @@ enum Settings: string
             self::LOAD_AVIF_WEBP_IMAGES => '0',
             self::LOAD_WEBP_IMAGES => '1',
             self::LOAD_AVIF_IMAGES => '1',
+            self::EXCLUDE_AVIF_WEBP_IMAGES => array (
+            ),
             self::UNSUPPORTED_BROWSERS_POLICY => '0',
             self::GEN_RESPONSIVE_IMAGES => '1',
             self::LOAD_RESPONSIVE_IMAGES => '0',
@@ -564,6 +579,7 @@ enum Settings: string
             self::PRO_DOWNLOADID => '',
             self::OPTIMIZATION_SITE_ID => '',
             self::OPTIMIZATION_SITE_SECRET => '',
+            self::OPTIMIZATION_SITE_API => '',
             self::OPTIMIZATION_AI_PROVIDER => '',
             self::OPTIMIZATION_AI_API_KEY => '',
             self::OPTIMIZATION_PAGESPEED_API_KEY => '',

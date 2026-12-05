@@ -359,8 +359,45 @@
         return root;
     };
 
+    // ---------------------------
+    // 🙈 What a script adds, hidden by its own rule
+    // ---------------------------
+    //
+    // An element a script adds and a rule of the page hides (display: none, visibility: hidden), such as a lightbox's
+    // container appended to the body, is above the fold by no measure: it has no box, and its parent is the body. But
+    // without that rule it is shown, unstyled, wherever it sits, and can push or widen the first screen: on seenearme's
+    // listing (run 07aa07e5, 2026-12-02) LightGallery's closed thumbnail strip widened the mobile page from 412 to 1,365
+    // pixels with only the critical CSS. Such a rule is kept wherever the element is: only the one that hides it, for
+    // an element the server's HTML doesn't have at all (a panel the HTML hides after the marker stays out).
+
+    /** The server's whole HTML, as a document: what a script did not add. */
+    const parseWhole = (html) => {
+        if (typeof html !== 'string' || html === '') return null;
+
+        try {
+            return new DOMParser().parseFromString(html, 'text/html');
+        } catch {
+            return null;
+        }
+    };
+
+    const hidesElement = (rule) => {
+        const style = rule.style;
+
+        return !!style && (style.getPropertyValue('display').trim() === 'none' || style.getPropertyValue('visibility').trim() === 'hidden');
+    };
+
+    /** Not rendered because of itself: no box of its own while its parent has one (or is the body). */
+    const hiddenItself = (el) => {
+        if (el.getClientRects().length > 0) return false;
+        const parent = el.parentElement;
+
+        return !!parent && (parent === document.body || parent.getClientRects().length > 0);
+    };
+
     // Set by process(): the server's HTML before the marker, or the rendered copy when it couldn't be had.
     let sourceDocument = null;
+    let wholeSourceDocument = null;
     let initialBeforeMarkerRoot = null;
     const initialBeforeMarkerSelectorCache = new Map();
 
@@ -426,6 +463,7 @@
 
         const html = await sourceHtml;
         sourceDocument = parseSource(html);
+        wholeSourceDocument = parseWhole(html);
 
         if (!sourceDocument) {
             log('📄 The server HTML could not be had: comparing with the rendered page instead');
@@ -535,6 +573,35 @@
 
                     if (isDebugTarget(el)) {
                         log('🟢 Server HTML selector added:', selector, el);
+                    }
+
+                    finalSelectors.add(selector);
+                    ruleMatched = true;
+                    break;
+                }
+
+                if (ruleMatched) break;
+
+                // -------------------
+                // 🙈 Hidden Pipeline
+                // -------------------
+                // The rule that hides an element a script added, wherever it is (see hidesElement()).
+
+                if (!wholeSourceDocument || !hidesElement(rule)) continue;
+
+                let inWhole = false;
+                try {
+                    inWhole = !!wholeSourceDocument.querySelector(normalized);
+                } catch {
+                }
+
+                if (inWhole) continue;
+
+                for (const el of renderedMatches(normalized)) {
+                    if (!hiddenItself(el)) continue;
+
+                    if (isDebugTarget(el)) {
+                        log('🟢 Hidden element selector added:', selector, el);
                     }
 
                     finalSelectors.add(selector);

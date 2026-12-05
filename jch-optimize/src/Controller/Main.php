@@ -63,7 +63,7 @@ class Main extends Controller implements WillEnqueueAssets
 
         [$cacheSize, $cacheFiles] = $this->getContainer()->get(CacheMaintainer::class)->getCacheSize();
         $lastCleared = (int)get_option('jch_optimize_cache_last_cleared', 0);
-        $pageCacheItems = $this->getContainer()->get(PageCacheModel::class)->getItems();
+        $pageCacheCount = $this->getContainer()->get(PageCacheModel::class)->getTotal();
         $paths = $this->getContainer()->get(PathsInterface::class);
         $params = $this->getContainer()->get(SettingsRegistry::class);
         $optimizedImages = $this->getContainer()->get(OptimizedImages::class)->count();
@@ -78,7 +78,7 @@ class Main extends Controller implements WillEnqueueAssets
                 'cacheSize'         => $cacheSize,
                 'cacheFiles'        => $cacheFiles,
                 'lastCleared'       => $lastCleared,
-                'pageCacheCount'    => count($pageCacheItems),
+                'pageCacheCount'    => $pageCacheCount,
                 'optimizedImages'   => $optimizedImages,
                 'webpImages'        => $webpImages,
                 'avifImages'        => $avifImages,

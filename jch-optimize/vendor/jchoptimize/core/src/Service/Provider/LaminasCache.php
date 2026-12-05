@@ -32,8 +32,12 @@ use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use JchOptimize\Core\Cache\CacheAdapter;
+use JchOptimize\Core\Cache\CacheRecordsInterface;
 use JchOptimize\Core\Cache\CallbackCache;
 use JchOptimize\Core\Cache\CallbackCacheInterface;
+use JchOptimize\Core\Cache\DatabaseCacheRecords;
+use JchOptimize\Core\Cache\TaggableCacheRecords;
+use JchOptimize\Core\Cloudflare\CloudflareManager;
 use JchOptimize\Core\Exception;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Laminas\CacheConfigurationContainerFactory;
@@ -41,9 +45,9 @@ use JchOptimize\Core\Cache\ExpiredCacheCleaner;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Laminas\RedisSocketResourceManager;
 use JchOptimize\Core\PageCache\PageCacheInvalidator;
-use JchOptimize\Core\PageCache\PageCacheKeyFactory;
 use JchOptimize\Core\PageCache\PageCacheRepository;
 use JchOptimize\Core\Platform\CacheInterface;
+use JchOptimize\Core\Platform\DatabaseInterface;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
@@ -85,6 +89,7 @@ class LaminasCache implements ServiceProviderInterface
                   ->share(Memcached::class, [$this, 'getMemcachedService']);
 
         $container->share(TaggableInterface::class, [$this, 'getTaggableInterfaceService']);
+        $container->share(CacheRecordsInterface::class, [$this, 'getCacheRecordsService']);
         // Run by the platforms' scheduled tasks, never on page requests
         $container->share(ExpiredCacheCleaner::class, [$this, 'getExpiredCacheCleanerService']);
     }
@@ -396,19 +401,36 @@ APACHECONFIG;
         return $cache;
     }
 
+    /**
+     * The cache records: in the site's database where it's MySQL, otherwise in the taggable cache, which is on the
+     * filesystem. Decided by the database alone, never by whether a query worked, so a site never keeps them in both.
+     */
+    public function getCacheRecordsService(Container $container): CacheRecordsInterface
+    {
+        $db = $container->has(DatabaseInterface::class) ? $container->get(DatabaseInterface::class) : null;
+
+        $records = $db instanceof DatabaseInterface && $db->isMySql()
+            ? new DatabaseCacheRecords($db)
+            : new TaggableCacheRecords(self::getTaggableCache($container));
+        $records->setLogger($container->get(LoggerInterface::class));
+
+        return $records;
+    }
+
     public function getExpiredCacheCleanerService(Container $container): ExpiredCacheCleaner
     {
         $service = new ExpiredCacheCleaner(
             $container->get(SettingsRegistry::class),
             $container->get(ProfilerInterface::class),
             $container->get(PageCacheRepository::class),
-            $container->get(PageCacheKeyFactory::class),
             $container->get(PageCacheInvalidator::class),
             $container->get(StorageInterface::class),
-            self::getTaggableCache($container),
+            $container->get(CacheRecordsInterface::class),
             $container->get(PathsInterface::class),
             $container->get(CacheInterface::class),
-            cacheMaintainer: $container->get(CacheMaintainer::class),
+            // Purges the pages that link to deleted items at Cloudflare (null in the free build)
+            $container->get(CloudflareManager::class),
+            $container->get(CacheMaintainer::class),
         );
         $service->setLogger($container->get(LoggerInterface::class));
 

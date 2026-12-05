@@ -96,9 +96,24 @@ class PageCache extends Model
     }
 
     /**
+     * How many pages the list has with its filters, from the cache records
+     */
+    public function getTotal(): int
+    {
+        return $this->prepareQuery()->count($this->captureCacheStore());
+    }
+
+    /**
+     * The rows of a page of the list, from the cache records
+     *
      * @return list<PageCacheItem>
      */
-    public function getItems(): array
+    public function getPage(int $offset, int $limit): array
+    {
+        return $this->prepareQuery()->getPage($offset, $limit, $this->captureCacheStore());
+    }
+
+    private function prepareQuery(): PageCacheItemQuery
     {
         $filters = [
             'time-1',
@@ -125,10 +140,15 @@ class PageCache extends Model
             $this->itemQuery->setList('list_fullordering', str_replace('_', ' ', $fullOrderingList));
         }
 
-        // The free build leaves out the capture cache
-        return $this->itemQuery->getItems(
-            (new Edition())->isPro() ? $this->getContainer()->get(CaptureCacheStore::class) : null
-        );
+        return $this->itemQuery;
+    }
+
+    /**
+     * The free build leaves out the capture cache
+     */
+    private function captureCacheStore(): ?CaptureCacheStore
+    {
+        return (new Edition())->isPro() ? $this->getContainer()->get(CaptureCacheStore::class) : null;
     }
 
     public function delete(array $ids): bool

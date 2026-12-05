@@ -16,7 +16,6 @@ namespace JchOptimize\WordPress\Plugin;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
-use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
@@ -30,16 +29,19 @@ use JchOptimize\Core\Optimize;
 use JchOptimize\Core\PageCache\CaptureCacheHtaccessManager;
 use JchOptimize\Core\PageCache\PageCache;
 use JchOptimize\Core\PageCache\PageCacheInvalidator;
+use JchOptimize\Core\PageCache\PageAssets;
 use JchOptimize\Core\PageCache\PageCachePolicy;
 use JchOptimize\Core\PageCache\UserSessionCookies;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Preview\PreviewOverlay;
+use JchOptimize\Core\Preview\PreviewRequest;
 use JchOptimize\Core\Rum\BeaconEndpoint;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
 use JchOptimize\WordPress\Container\ContainerFactory;
 use JchOptimize\WordPress\Model\ExpiredCache;
+use JchOptimize\WordPress\Model\ImageRecordsMigration;
 use JchOptimize\WordPress\Model\PageExperience;
 use JchOptimize\WordPress\Model\ReCache;
 use JchOptimize\WordPress\Model\ScheduledImageOptimization;
@@ -140,7 +142,8 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
                 add_action('admin_init', [$this->admin, 'registerOptions']);
                 add_filter('plugin_action_links', [$this->admin, 'loadActionLinks'], 10, 2);
                 $this->installer->updateSettings();
-                $this->installer->migrateImageRecords();
+                // Moving the records of optimized images can take hours on a large site, so WP-Cron does it
+                $this->getContainer()->get(ImageRecordsMigration::class)->schedule();
                 $this->installer->ensureSchema();
             }
         } else {
@@ -208,6 +211,12 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         add_filter('pre_update_option_jch-optimize_settings', [self::class, 'keepSiteOwnedSettings'], 10, 2);
         // Tools > Site Health looks for a page cache by response headers it knows: JCH Optimize's is X-Cached-By
         add_filter('site_status_page_cache_supported_cache_headers', [self::class, 'addPageCacheHeader']);
+
+        /** @see ImageRecordsMigration::run() */
+        add_action(
+            ImageRecordsMigration::CRON_HOOK,
+            fn() => $this->getContainer()->get(ImageRecordsMigration::class)->run()
+        );
 
         /** @see ExpiredCache::run() */
         add_action(ExpiredCache::CRON_HOOK, fn() => $this->getContainer()->get(ExpiredCache::class)->run());
@@ -313,12 +322,14 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
     /**
      * The analysis service verifies an enrollment by asking the site for the challenge it issued; only while an
      * enrollment is in flight is there one to answer, otherwise the page loads as usual. Cache plugins must not store
-     * the answer, or they would replay an old challenge. Pro only.
+     * the answer, or they would replay an old challenge. Pro only: the free package leaves the endpoint out, though the
+     * autoloader's class map still lists it, so class_exists() alone tried to include the missing file on every request.
      */
     private function serveDomainChallenge(): void
     {
         if (
             is_admin()
+            || !(new \JchOptimize\WordPress\Service\Edition())->isPro()
             || !class_exists(DomainChallengeEndpoint::class)
             || !DomainChallengeEndpoint::isChallengeRequest($this->getContainer()->get(Input::class))
         ) {
@@ -401,6 +412,7 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         // An update replaced the plugin folder
         if (!file_exists(JCH_PLUGIN_DIR . 'dir.php')) {
             $this->installer->writeDirFile();
+            $this->installer->cleanCacheAfterUpdate();
             $this->installer->schedulePostUpdateTasks();
         }
 
@@ -495,12 +507,21 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
     }
 
     /**
-     * @throws ExceptionInterface
+     * Runs on the init action, where an exception isn't caught and would end the request with a 500: the page is
+     * served uncached instead.
      */
     public function initializeCache(): void
     {
-        $this->pageCache->initialize();
-        $this->pageCache->outputPageCache();
+        try {
+            $this->pageCache->initialize();
+            $this->pageCache->outputPageCache();
+        } catch (Exception $e) {
+            $this->logger?->warning('Page cache is off for this request: it couldn\'t start: {error}', [
+                'url' => (string)$this->container->get(SystemUriResolverInterface::class)->currentUri(),
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
     }
 
     public function runOptimize(string $html): string
@@ -569,9 +590,13 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
             $optimizedHtml = apply_filters('jch_optimize_save_content', $optimizedHtml);
             do_action('jch_optimize_send_headers');
 
-            if (http_response_code() === 200) {
+            $httpStatus = (int)http_response_code();
+
+            if ($httpStatus === 200) {
                 $this->pageCache->store($optimizedHtml);
             }
+
+            $this->storeLinks($httpStatus);
         } catch (Exception $e) {
             $this->logger->error('Optimizing the page failed, so it was served unoptimized: {error}', [
                 'url' => (string)$this->container->get(SystemUriResolverInterface::class)->currentUri(),
@@ -586,6 +611,22 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         return $optimizedHtml;
     }
 
+    /**
+     * A page the page cache doesn't store lists the cache items it uses when Cloudflare is to be purged with them
+     * (core's PageLinksPolicy). A failure leaves the page as it is.
+     */
+    private function storeLinks(int $httpStatus): void
+    {
+        try {
+            $this->pageCache->storeLinks($httpStatus);
+        } catch (Exception $e) {
+            $this->logger?->warning('Couldn\'t list the cache items a page uses: {error}', [
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
+    }
+
     private function optimize(string $html): string
     {
         gc_collect_cycles();
@@ -597,11 +638,14 @@ class Loader implements LoggerAwareInterface, ContainerAwareInterface
         if (PreviewOverlay::isActive($this->container)) {
             PreviewOverlay::install(
                 $container,
-                sanitize_text_field(wp_unslash((string)($_GET[PreviewOverlay::QUERY_PARAM] ?? '')))
+                sanitize_text_field(wp_unslash(PreviewRequest::token() ?? (string)($_GET[PreviewOverlay::QUERY_PARAM] ?? '')))
             );
         }
 
         $optimizedHtml = $container->get(Optimize::class)->process($html);
+
+        // The page cache lists the cache items the page uses, which the optimization's container collected
+        $this->container->get(PageAssets::class)->addAll($container->get(PageAssets::class)->ids());
 
         // Optimize runs in its own container, so pass a failure on to the page cache's policy.
         if ($container->get(OptimizationRequestPolicy::class)->isBypassed()) {

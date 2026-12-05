@@ -15,20 +15,33 @@ namespace JchOptimize\Core\PageCache;
 
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\IterableInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\MetadataCapableInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
 use Closure;
-use JchOptimize\Core\TypeCast;
+use JchOptimize\Core\Cache\CacheRecordsInterface;
+use JchOptimize\Core\Exception\RuntimeException;
 
 use function defined;
-use function is_string;
+use function serialize;
+use function strlen;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
+/**
+ * The pages the page cache stores, in its storage, and their records (CacheRecordsInterface): the URL, device and
+ * adapter of each, and the cache items it uses.
+ */
 class PageCacheRepository
 {
+    /**
+     * The kind of a page the page cache stores
+     */
+    public const PAGE_CACHE_TAG = 'pagecache';
+
+    /**
+     * The kind of a page it doesn't store, listed only for the expired cache cleaner (PageLinksPolicy)
+     */
+    public const PAGE_LINKS_TAG = 'pagelinks';
+
     /**
      * @var (Closure(string): StorageInterface<AdapterOptions>)|null
      */
@@ -36,12 +49,11 @@ class PageCacheRepository
 
     /**
      * @param StorageInterface<AdapterOptions> $pageCacheStorage
-     * @param StorageInterface<AdapterOptions>&TaggableInterface&IterableInterface<array-key, string> $taggableCache
      * @param (callable(string): StorageInterface<AdapterOptions>)|null $storageResolver
      */
     public function __construct(
         private StorageInterface $pageCacheStorage,
-        private StorageInterface&TaggableInterface&IterableInterface $taggableCache,
+        private CacheRecordsInterface $records,
         private string $adapter,
         ?callable $storageResolver = null
     ) {
@@ -62,20 +74,34 @@ class PageCacheRepository
     }
 
     /**
-     * @param non-empty-string $id
-     * @param list<string> $tags
+     * Stores the page once it is recorded with the items it uses: a page without a record couldn't be deleted with
+     * them, or by its URL
+     *
+     * @param list<string> $itemIds
      * @throws ExceptionInterface
      */
-    public function save(string $id, CachedPage $page, array $tags): bool
+    public function save(PageRecord $record, CachedPage $page, array $itemIds): bool
     {
-        $this->taggableCache->setItem($id, '<html lang><head><title></title></head><body></body></html>');
-        $this->taggableCache->setTags($id, $tags);
+        $data = $page->toArray();
+        // The storage serializes the page: its length is what the page takes there, for the dashboard's cache size
+        $record = $record->withSize(strlen(serialize($data)));
 
-        if (empty($this->getTags($id))) {
+        if ($record->id === '' || !$this->records->savePage($record, $itemIds)) {
             return false;
         }
 
-        return $this->pageCacheStorage->setItem($id, $page->toArray());
+        return $this->pageCacheStorage->setItem($record->id, $data);
+    }
+
+    /**
+     * Lists the cache items a page the page cache doesn't store uses, under the id the page cache would store it with
+     * (CacheRecordsInterface::saveLinks())
+     *
+     * @param list<string> $itemIds
+     */
+    public function saveLinks(PageRecord $record, array $itemIds): void
+    {
+        $this->records->saveLinks($record, $itemIds);
     }
 
     /**
@@ -95,71 +121,63 @@ class PageCacheRepository
     }
 
     /**
+     * Deletes the page from its storage, which may be another adapter than the current one, and then its record
+     *
      * @param non-empty-string $id
      */
     public function delete(string $id): bool
     {
-        $result = 1;
-        $tags = $this->getTags($id);
-
-        if (!empty($tags) && isset($tags[3]) && $tags[3] != $this->adapter && $this->storageResolver !== null) {
-            $storage = ($this->storageResolver)($tags[3]);
-            $storage->removeItem($id);
-            $result &= (int)!$storage->hasItem($id);
-        } else {
-            $this->pageCacheStorage->removeItem($id);
-            $result &= (int)!$this->pageCacheStorage->hasItem($id);
+        try {
+            $record = $this->records->getPage($id);
+        } catch (RuntimeException) {
+            return false;
         }
 
-        if ($result) {
-            $this->taggableCache->removeItem($id);
+        $storage = $this->pageCacheStorage;
+
+        if ($record !== null && $record->adapter !== $this->adapter && $this->storageResolver !== null) {
+            $storage = ($this->storageResolver)($record->adapter);
         }
 
-        return (bool)$result;
+        $storage->removeItem($id);
+
+        if ($storage->hasItem($id)) {
+            return false;
+        }
+
+        return $this->records->removePage($id);
     }
 
     /**
-     * @param non-empty-string $id
-     *
-     * @return list<string>
+     * @throws RuntimeException When the records can't be read
      */
-    public function getTags(string $id): array
+    public function getPage(string $id): ?PageRecord
     {
-        $tags = $this->taggableCache->getTags($id);
-
-        return TypeCast::toStringList($tags);
+        return $this->records->getPage($id);
     }
 
     /**
-     * The ids of the items in the taggable cache
+     * Every page the page cache stores
      *
-     * @return iterable<non-empty-string>
+     * @return iterable<PageRecord>
+     * @throws RuntimeException When the records can't be read
      */
-    public function getIterator(): iterable
+    public function cachedPages(): iterable
     {
-        foreach ($this->taggableCache->getIterator() as $id) {
-            if (is_string($id) && $id !== '') {
-                yield $id;
-            }
-        }
+        return $this->records->cachedPages();
     }
 
     /**
-     * @param non-empty-string $id
-     *
-     * @return array{mtime?: int}
+     * @param int $size What the page's static files take, in bytes, when it is captured
      */
-    public function getMetadata(string $id): array
+    public function markCaptured(string $id, bool $captured, int $size = 0): void
     {
-        $metaData = $this->taggableCache instanceof MetadataCapableInterface
-            ? $this->taggableCache->getMetadata($id)
-            : null;
+        $this->records->setCaptured($id, $captured, $size);
+    }
 
-        if (isset($metaData->lastModifiedTime)) {
-            return ['mtime' => TypeCast::toInt($metaData->lastModifiedTime)];
-        }
-
-        return [];
+    public function getRecords(): CacheRecordsInterface
+    {
+        return $this->records;
     }
 
     /**
@@ -172,12 +190,10 @@ class PageCacheRepository
 
     public function getUrlFromId(string $id): string
     {
-        if ($id === '') {
+        try {
+            return $this->records->getPage($id)->url ?? '';
+        } catch (RuntimeException) {
             return '';
         }
-
-        $tags = $this->getTags($id);
-
-        return $tags[1] ?? '';
     }
 }

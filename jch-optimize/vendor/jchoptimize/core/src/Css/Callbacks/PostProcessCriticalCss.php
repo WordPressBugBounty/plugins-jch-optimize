@@ -22,6 +22,7 @@ use JchOptimize\Core\Css\Components\FontFaceAtRule;
 use JchOptimize\Core\Css\Components\KeyFrames;
 use JchOptimize\Core\Css\CssComponents;
 use JchOptimize\Core\Css\ModifyCssUrlsProcessor;
+use JchOptimize\Core\Fonts\BlankFont;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Uri\Utils;
@@ -75,6 +76,11 @@ class PostProcessCriticalCss extends AbstractCallback implements ModifyCssUrlsPr
      * @var int[]|null
      */
     private ?array $usedFontWeights = null;
+
+    /**
+     * @var array<string, true> The at-rules processed outside any nesting at-rule, as they were written
+     */
+    private array $processedAtRules = [];
 
     private function addFontPreloadCandidate(FontFaceAtRule $cssComponent): void
     {
@@ -240,6 +246,25 @@ class PostProcessCriticalCss extends AbstractCallback implements ModifyCssUrlsPr
         return $this->usedFontWeights;
     }
 
+    /**
+     * Leaves out an at-rule written the same way as one before it. Stylesheets that import the same file each carry
+     * its rules, so a page with two of them had every @font-face rule twice in its critical CSS.
+     *
+     * @param array<array-key, string> $matches
+     */
+    public function processMatches(array $matches): string
+    {
+        if ($this->recursionLevel === 0 && !empty($matches[0])) {
+            if (isset($this->processedAtRules[$matches[0]])) {
+                return '';
+            }
+
+            $this->processedAtRules[$matches[0]] = true;
+        }
+
+        return parent::processMatches($matches);
+    }
+
     protected function internalProcessMatches(CssComponents $cssComponent): string
     {
         if ($cssComponent instanceof FontFaceAtRule && $this->fontIncludedInCriticalCss($cssComponent)) {
@@ -247,6 +272,20 @@ class PostProcessCriticalCss extends AbstractCallback implements ModifyCssUrlsPr
 
             // Inline in the critical CSS, the browser finds the font with the HTML, not after another stylesheet loads.
             return $cssComponent->render();
+        }
+
+        // A deferred icon font's placeholder must come before the deferred rule that replaces it, which only the
+        // critical CSS does: the below-the-fold fonts load after it (with Reduce Unused CSS, not until the visitor
+        // interacts), and the placeholder, defined last, then kept the icons blank for good. The icons it would
+        // have kept blank are below the fold; the deferred rule draws them. On seenearme (2026-12-01) Line Awesome
+        // Brands, deferred and used only by the social links below the fold, never drew them.
+        // Pro only: the free packages leave out src/Fonts/, and BlankFont with it, and only Pro writes placeholders.
+        if (
+            $cssComponent instanceof FontFaceAtRule
+            && $this->getContainer()->get(EditionInterface::class)->isPro()
+            && BlankFont::isPlaceholder($cssComponent)
+        ) {
+            return '';
         }
 
         if ($cssComponent instanceof KeyFrames && $this->keyframeIncludedInCriticalCss($cssComponent)) {

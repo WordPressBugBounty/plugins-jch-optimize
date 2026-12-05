@@ -17,6 +17,7 @@ use _JchOptimizeVendor\V91\Joomla\Registry\Registry;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UploadedFileInterface;
 use Exception;
 use JchOptimize\Core\Mvc\Model;
+use JchOptimize\Core\Settings\BulkImportMode;
 use JchOptimize\Core\Settings\LegacySettingValues;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Settings\Settings;
@@ -93,7 +94,7 @@ class BulkSettings extends Model
 
         // A file exported before a setting's format changed is read in the current format.
         $uploadedData = LegacySettingValues::upgrade($uploadedSettings->toArray());
-        $merge = (bool)($uploadedData['merge'] ?? false);
+        $mode = BulkImportMode::fromFile($uploadedData['merge'] ?? false);
         unset($uploadedData['merge']);
 
         // The run panel's enrollment and keys are this site's, whatever the file holds (Settings::siteOwned())
@@ -103,7 +104,9 @@ class BulkSettings extends Model
 
         $uploadedSettings = new SettingsRegistry($uploadedData);
 
-        if ($merge) {
+        if ($mode === BulkImportMode::Overwrite) {
+            $this->overwriteSettings($uploadedSettings);
+        } elseif ($mode === BulkImportMode::Merge) {
             $this->mergeSettings($uploadedSettings);
         } else {
             // Exports leave the credentials out (Settings::secrets()), so the site keeps its own.
@@ -117,6 +120,19 @@ class BulkSettings extends Model
             $this->setState(new Registry($settings));
             update_option('jch-optimize_settings', $settings);
         }
+    }
+
+    /**
+     * Each setting the file holds replaces the site's, lists included; the rest stay as they are (BulkImportMode::
+     * Overwrite).
+     */
+    private function overwriteSettings(SettingsRegistry $uploadedSettings): void
+    {
+        foreach ($uploadedSettings->toArray() as $setting => $value) {
+            $this->state->set(Settings::from($setting)->value, $value);
+        }
+
+        update_option('jch-optimize_settings', $this->state->toArray());
     }
 
     private function mergeSettings(SettingsRegistry $uploadedSettings): void

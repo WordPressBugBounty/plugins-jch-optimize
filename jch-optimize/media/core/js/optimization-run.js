@@ -54,6 +54,14 @@ const DASHBOARD_REFRESHED_EVENT = 'jch-optimize:dashboard-refreshed';
 // Cloudflare's 522 and 524.
 const GATEWAY_TIMEOUTS = [504, 522, 524];
 
+// A step whose answer never arrived (a gateway such as Cloudflare gives up after 100 seconds, while the service goes on
+// with the step) is picked up again by itself, as Continue would (recover()): the run is read again and driven from
+// where it is. The panel stops and says so only after this many recoveries in a row that found the run where it was,
+// or once the service has been out of reach this long.
+const RECOVERIES_WITHOUT_PROGRESS = 3;
+const RECOVERY_GIVE_UP_MS = 5 * 60 * 1000;
+const RECOVERY_WAIT_MS = 5000;
+
 // How close to the bottom (px) the modal body must be for new content to keep it scrolled to the bottom.
 const FOLLOW_SLACK_PX = 32;
 
@@ -94,12 +102,13 @@ async function callStep(step, extra = {}) {
     try {
         decoded = JSON.parse(text);
     } catch {
-        // The web server's own error page rather than the step endpoint's answer. A timeout (a 504 while a step was
-        // still working) is the connection's failure; any other server error is the site's PHP stopping partway, which
-        // happened on a site whose memory limit an image step went over (2026-11-13) and was reported as a timeout.
-        throw response.status >= 500 && !GATEWAY_TIMEOUTS.includes(response.status)
-            ? siteError(response.status)
-            : transientError();
+        throw notStepAnswer(response);
+    }
+
+    // WordPress's admin-ajax.php answers `0` or `-1` itself, not a JSON object, when the login has ended or the nonce
+    // has expired: the step endpoint never ran either.
+    if (decoded === null || typeof decoded !== 'object') {
+        throw response.status >= 500 ? notStepAnswer(response) : sessionError();
     }
 
     // decoded.success is the Ajax transport's own envelope (Core\Admin\Json) - false only when the
@@ -138,12 +147,55 @@ async function callStep(step, extra = {}) {
     return payload;
 }
 
+/**
+ * A page instead of the step endpoint's answer. A timeout (a 504 while a step was still working) is the connection's
+ * failure; any other server error is the site's PHP stopping partway, which happened on a site whose memory limit an
+ * image step went over (2026-11-13) and was reported as a timeout. A page sent as a success is the admin answering
+ * itself: its login has ended, or it wants the login confirmed again. On www.jch-optimize.net (2026-11-27) the
+ * administrator added a two-factor method in another tab partway through a run, Joomla answered every later step with
+ * its two-factor page (HTTP 200), and the panel said the server couldn't be reached, though nothing had gone to the
+ * service at all.
+ */
+function notStepAnswer(response) {
+    if (response.status >= 500 && !GATEWAY_TIMEOUTS.includes(response.status)) {
+        return siteError(response.status);
+    }
+
+    return response.ok ? sessionError() : transientError();
+}
+
+/** The admin's login has ended or must be confirmed again: the run is where it was, and Continue goes on once it is. */
+function sessionError() {
+    const error = new Error(t('sessionError', 'Your site asked for your login again instead of running this step, so the run is waiting where it was. Reload this page and log in, or confirm your login (such as with a two-factor code) if asked. Then open this window again and click Continue.'));
+    error.transient = true;
+    error.session = true;
+
+    return error;
+}
+
 /** A failure of the connection, not of the run: the run may well have gone on, so the panel offers to continue it. */
 function transientError() {
     const error = new Error(t('transientError', 'The server took too long to answer, or couldn’t be reached. The run may still be going: Continue picks it up where it is.'));
     error.transient = true;
+    // The connection's failure, not the site's or its login's: the panel picks the run up again by itself (recover()).
+    error.connection = true;
 
     return error;
+}
+
+/** The service out of reach for minutes, after the panel tried to pick the run up by itself. */
+function unreachableError() {
+    const error = new Error(t('unreachableError', 'Your site couldn’t reach the optimization service for several minutes. The run is safe where it is: Continue picks it up once the connection is back.'));
+    error.transient = true;
+
+    return error;
+}
+
+/** What says a run has moved: its state, step, attempt, investigation round and message. */
+function runFingerprint(run) {
+    const progress = (run && run.progress) || {};
+
+    return JSON.stringify([run && run.state, run && run.next_action, progress.stage, progress.correction_attempt, (progress.investigation || {}).round, run && run.status_message]);
 }
 
 /**
@@ -189,6 +241,9 @@ class OptimizationRunPanel {
         this.feedFoldedFor = null;
         // The run and summary state last brought into view at the top (see renderRun()).
         this.reportShownFor = null;
+        // The run whose summary request got no answer the panel could read, and the service still had it pending after
+        // the panel had looked again for a while (see summarize()): its report offers to write it again.
+        this.summaryLostFor = null;
         // Whether the panel has asked for the site's latest run since the page loaded (see showLatestFinished()).
         this.latestAsked = false;
         this.endedUnseenNotice = false;
@@ -252,7 +307,24 @@ class OptimizationRunPanel {
 
         const run = latest && (latest.run ?? null);
 
-        if (this.run || !run || !TERMINAL_ACTIONS.includes(run.next_action) || !run.summary || run.summary.state !== 'pending') {
+        if (this.run || !run || !run.run_id) {
+            return;
+        }
+
+        // A run still going that no tab here is driving (the page was reloaded, or the window closed with the browser):
+        // shown where it is, with Continue, instead of the start form. Not driven by itself, since another tab may
+        // still be driving it. On www.jch-optimize.net (2026-11-27) the start form offered Start for a run waiting in
+        // fine tuning; Start resumed it, but didn't say it would.
+        if (!TERMINAL_ACTIONS.includes(run.next_action)) {
+            this.run = run;
+            this.waitingNotice = true;
+            this.stopped = true;
+            this.renderRun();
+
+            return;
+        }
+
+        if (!run.summary || run.summary.state !== 'pending') {
             return;
         }
 
@@ -337,7 +409,7 @@ class OptimizationRunPanel {
             text = t('notEnrolled', 'This site is not yet enrolled for AI-assisted optimization.');
             label = t('setUp', 'Set up');
         } else if (!this.status.ai_configured) {
-            text = t('summaryNeedsAi', 'Add your AI provider and API key to start optimizing.');
+            text = t('summaryNeedsAi', 'Add your AI provider and AI API key to start optimizing.');
             label = t('setUp', 'Set up');
         } else if (debugOutput(this.status).length) {
             text = t('summaryDebugOn', 'Turn off your site’s debug mode to start a run.');
@@ -372,7 +444,11 @@ class OptimizationRunPanel {
         }
 
         this.takeService(await service);
-        this.renderIdle();
+
+        // The site's latest run may have been shown while this was waiting (showLatestFinished())
+        if (!this.run) {
+            this.renderIdle();
+        }
     }
 
     /** What the service's `expectations` step said: kept for the start form, and whether a PageSpeed key is required. */
@@ -388,6 +464,37 @@ class OptimizationRunPanel {
     /** A run can't start yet: the service requires the site's own PageSpeed key, and none is saved. */
     needsPagespeedKey() {
         return this.pagespeedRequired === true && !(this.status && this.status.pagespeed_configured === true);
+    }
+
+    /** Asked in the panel, not with a browser dialog: what disconnecting does, and a way back. */
+    renderDisconnect() {
+        this.setActions([]);
+        this.root.innerHTML = `
+            <div class="jch-optimization-run__disconnect-confirm alert alert-warning">
+                <p class="mb-2">${t('disconnectIntro', 'Disconnecting removes this site’s enrollment from JCH Optimize here. Your AI provider and PageSpeed keys are kept, and so are the settings earlier runs applied. To run again, enroll the site again. To move your AI Optimization license to another site, release this one from your account.')}</p>
+                <div class="d-flex align-items-center flex-wrap gap-3">
+                    <button type="button" class="jch-optimization-run__disconnect-yes btn btn-danger button">${t('disconnect', 'Disconnect this site')}</button>
+                    <button type="button" class="jch-optimization-run__disconnect-no btn btn-link button-link p-0">${t('cancel', 'Cancel')}</button>
+                </div>
+            </div>
+        `;
+        this.root.querySelector('.jch-optimization-run__disconnect-yes').addEventListener('click', () => this.disconnect());
+        this.root.querySelector('.jch-optimization-run__disconnect-no').addEventListener('click', () => this.renderIdle());
+    }
+
+    async disconnect() {
+        this.renderLoading();
+
+        try {
+            await callStep('disconnect');
+            this.status = await callStep('status');
+        } catch (e) {
+            this.renderError(e);
+            return;
+        }
+
+        this.run = null;
+        this.renderIdle();
     }
 
     async enroll() {
@@ -559,6 +666,18 @@ class OptimizationRunPanel {
 
         try {
             if (action === 'wait') {
+                // A plan request holds the run for longer than any request can live: its process was stopped (PHP's
+                // time limit, a restart), and a new plan request takes the run over (the service decides).
+                const planning = (this.run.progress || {}).planning;
+
+                if (planning && planning.for_seconds >= planning.taken_over_after_seconds) {
+                    const result = await callStep('plan', { run_id: runId });
+                    this.run = result.run ?? result;
+                    this.recovery = null;
+                    this.driveLoop();
+                    return;
+                }
+
                 const delayMs = Math.max(POLL_MIN_MS, (this.run.poll_after_seconds || 3) * 1000);
                 this.pollTimer = window.setTimeout(() => this.pollAndContinue(runId), delayMs);
                 return;
@@ -588,6 +707,7 @@ class OptimizationRunPanel {
 
                 const result = await callStep(action, { run_id: runId });
                 this.run = result.run ?? result;
+                this.recovery = null;
                 this.driveLoop();
                 return;
             }
@@ -603,13 +723,75 @@ class OptimizationRunPanel {
             // nothing further to do automatically.
             this.renderRun();
         } catch (e) {
+            if (e.connection && this.run && this.run.run_id) {
+                this.recover(runId);
+                return;
+            }
+
             this.handleStepError(e);
+        }
+    }
+
+    /**
+     * A step's answer never arrived: on seenearme (2026-11-30) Cloudflare gave up on a `plan` step after 100 seconds,
+     * while the service took 105 to finish it, and the panel stopped with an error though the run had gone on. The run
+     * is read again and driven from where it is, as Continue does: on to its next step if it moved, waiting while the
+     * service still works on it, the step again if it never reached the service. Only recoveries in a row that find the
+     * run where it was, or the service out of reach for minutes, stop the panel with the error.
+     */
+    async recover(runId) {
+        const fingerprint = runFingerprint(this.run);
+
+        if (this.recovery && this.recovery.fingerprint === fingerprint) {
+            this.recovery.still++;
+        } else {
+            this.recovery = { fingerprint, still: 0 };
+        }
+
+        if (this.recovery.still >= RECOVERIES_WITHOUT_PROGRESS) {
+            this.recovery = null;
+            this.handleStepError(transientError());
+            return;
+        }
+
+        this.renderRun();
+        this.appendBusyNotice(t('recovering', 'The connection to your site was cut off before this step answered (a server or proxy time limit). The run carries on: checking where it is now…'));
+        const since = Date.now();
+
+        while (!this.stopped) {
+            await new Promise((resolve) => window.setTimeout(resolve, RECOVERY_WAIT_MS));
+
+            if (this.stopped) {
+                return;
+            }
+
+            try {
+                const result = await callStep('show', { run_id: runId });
+                this.run = result.run ?? result;
+                break;
+            } catch (e) {
+                if (!e.connection) {
+                    this.handleStepError(e);
+                    return;
+                }
+
+                if (Date.now() - since > RECOVERY_GIVE_UP_MS) {
+                    this.recovery = null;
+                    this.handleStepError(unreachableError());
+                    return;
+                }
+            }
+        }
+
+        if (!this.stopped) {
+            this.driveLoop();
         }
     }
 
     /** Asks for the run's summary in the admin's language, then shows the run with it (or with why it is missing). */
     async summarize(runId) {
         this.summaryAskedFor = runId;
+        this.summaryLostFor = null;
         this.renderRun();
         this.appendBusyNotice(t('summaryBusy', 'Writing the run’s summary with your AI provider - this can take a minute.'));
 
@@ -619,10 +801,47 @@ class OptimizationRunPanel {
         } catch (e) {
             if (e.run) {
                 this.run = e.run;
+            } else {
+                // No answer the panel could read (a dropped connection, a gateway's or the site's own time limit): the
+                // service may well have written it. On seenearme's run c08219df it was written in 67 seconds and the
+                // panel showed the summary as the step still to come until it was reloaded (2026-11-30). The run is
+                // read again until the summary is no longer pending, as recover() does for a step.
+                await this.awaitSummary(runId);
             }
         }
 
         this.renderRun();
+    }
+
+    /**
+     * Reads the run again every few seconds (RECOVERY_WAIT_MS) until its summary is no longer pending, for about as long
+     * as a step's recovery waits (RECOVERY_GIVE_UP_MS). Still pending then, or unreadable, the report offers to write it again.
+     */
+    async awaitSummary(runId) {
+        for (let attempt = 0; attempt < RECOVERY_GIVE_UP_MS / RECOVERY_WAIT_MS && !this.stopped; attempt++) {
+            await new Promise((resolve) => window.setTimeout(resolve, RECOVERY_WAIT_MS));
+
+            if (this.stopped) {
+                return;
+            }
+
+            try {
+                const result = await callStep('show', { run_id: runId });
+                this.run = result.run ?? result;
+            } catch (e) {
+                if (!e.connection) {
+                    break;
+                }
+
+                continue;
+            }
+
+            if (!this.run || !summaryPending(this.run)) {
+                return;
+            }
+        }
+
+        this.summaryLostFor = runId;
     }
 
     async pollAndContinue(runId) {
@@ -634,6 +853,11 @@ class OptimizationRunPanel {
             const result = await callStep('show', { run_id: runId });
             this.run = result.run ?? result;
         } catch (e) {
+            if (e.connection && this.run && this.run.run_id) {
+                this.recover(runId);
+                return;
+            }
+
             this.handleStepError(e);
             return;
         }
@@ -643,7 +867,8 @@ class OptimizationRunPanel {
 
     /**
      * A step failure never retries itself (that's the whole fix - see callStep()'s own comment):
-     * this always stops the loop. When the failure carried the run's current state, that's shown
+     * this always stops the loop. A connection's failure is picked up again first (recover()), which drives the run
+     * from its state as the service has it, and comes here only when that finds no progress. When the failure carried the run's current state, that's shown
      * alongside the error rather than losing it, since the run is often still perfectly healthy
      * (e.g. still `ready`, waiting on the next attempt) - only this one step attempt failed.
      */
@@ -672,6 +897,8 @@ class OptimizationRunPanel {
 
     /** Picks the run up where it is now, after a failed step (the connection, or the AI account once it is fixed). */
     continueRun() {
+        this.recovery = null;
+        this.waitingNotice = false;
         this.stopped = false;
         this.stepError = null;
         this.renderRun();
@@ -723,6 +950,13 @@ class OptimizationRunPanel {
 
         const code = typeof error === 'object' ? error.code : null;
 
+        // Every step would get the login page too until the login is done again, which this page can't do itself
+        if (typeof error === 'object' && error.session) {
+            notice.appendChild(button(t('reloadPage', 'Reload this page'), 'btn btn-outline-secondary button', () => window.location.reload()));
+
+            return notice;
+        }
+
         if (typeof error === 'object' && error.transient) {
             notice.appendChild(button(
                 this.run && this.run.run_id ? t('continueRun', 'Continue') : t('tryAgain', 'Try again'),
@@ -752,8 +986,9 @@ class OptimizationRunPanel {
         actions.className = 'd-flex align-items-center flex-wrap gap-3';
         const continueButton = (className) => button(t('continueRun', 'Continue'), className, () => this.continueRun());
 
-        // A site whose activation is gone (never linked, released, deleted) can only claim one again by enrolling
-        if (['license_required', 'license_released', 'license_not_found'].includes(code)) {
+        // A site whose activation is gone (never linked, released, deleted) can only claim one again by enrolling, as can
+        // one whose enrollment the service doesn't know (made with another service)
+        if (['license_required', 'license_released', 'license_not_found', 'site_auth_failed'].includes(code)) {
             actions.appendChild(button(t('enrollAgain', 'Enroll this site again'), 'btn btn-primary button button-primary', () => this.enroll()));
         } else if (code === 'pagespeed_key_required') {
             // A start the service refused without the site's own key: the form asks for it from now on
@@ -841,8 +1076,17 @@ class OptimizationRunPanel {
         const debug = debugOutput(this.status);
         const development = Boolean(this.status.development_mode);
         const needsKey = this.needsPagespeedKey();
+        // Offered only once a run from scratch has set the site up (the service's `can_keep_settings`, which refuses
+        // `keep_settings` before then with `keep_settings_needs_full_run`); a service out of reach offers nothing.
+        const canKeep = Boolean(this.service && this.service.can_keep_settings === true);
+        // The service is built with a newer core than this site's (its `core`), and refuses to start a run on this one
+        // with `core_update_required`: say so before the owner sets a run up
+        const updateNeeded = Boolean(this.service && this.service.core && this.service.core.compatible === false);
 
         this.root.innerHTML = `
+            ${updateNeeded ? `<div class="jch-optimization-run__update-required alert alert-warning">
+                <p class="mb-0">${escapeHtml(coreUpdateMessage())}</p>
+            </div>` : ''}
             ${notice ? `<div class="jch-optimization-run__notice alert alert-${notice.kind === 'warning' ? 'warning' : 'success'}">${escapeHtml(notice.text)}</div>` : ''}
             ${debug.length ? `<div class="jch-optimization-run__debug alert alert-warning">
                 <p class="mb-2">${t('debugOnIntro', 'A run can’t start while your site shows debug output to visitors: it changes the page on every load, so nothing the run measures could be trusted. Turn off:')}</p>
@@ -867,28 +1111,31 @@ class OptimizationRunPanel {
                 <label class="form-check-label" for="jch-optimization-run__journey-coverage">${t('hasJourneyCoverage', 'Allow Advanced Features (higher risk, but higher optimization)')}</label>
             </div>
             <p class="jch-optimization-run__hint form-text text-muted">${t('hasJourneyCoverageHint', 'They usually gain the most: a run without them may end below the target, and then offers to continue with them. They can break interactive elements (menus, forms) that a visual check won’t catch. For the home page: a run on another page uses the Advanced Features your site already has, ticked or not.')}</p>
-            <div class="form-check mb-1">
+            ${canKeep ? `<div class="form-check mb-1">
                 <input type="checkbox" class="jch-optimization-run__keep-settings form-check-input" id="jch-optimization-run__keep-settings">
                 <label class="form-check-label" for="jch-optimization-run__keep-settings">${t('keepSettings', 'Keep my current settings and fine-tune them')}</label>
             </div>
-            <p class="jch-optimization-run__hint form-text text-muted">${t('keepSettingsHint', 'For the home page, which is otherwise optimized from its default settings. The run only fine-tunes what you have, and won’t turn on Reduce Unused CSS or JavaScript if they are off.')}</p>
+            <p class="jch-optimization-run__hint form-text text-muted">${t('keepSettingsHint', 'For the home page, which is otherwise optimized again from its default settings. The run only fine-tunes the settings an earlier run set up, and won’t turn on Reduce Unused CSS or JavaScript if they are off.')}</p>` : ''}
             <p class="jch-optimization-run__hint form-text text-muted">${t('diagnosticsNotice', 'If the run stops for review, what it observed on your public pages and the AI’s prompts and answers are kept for support, and a support ticket is opened for you. They are deleted once the ticket is closed and reviewed.')}</p>
             <div class="d-flex align-items-center flex-wrap gap-3">
-                <button type="button" class="jch-optimization-run__start btn btn-primary button button-primary"${debug.length || development || needsKey ? ' disabled' : ''}>${t('startRun', 'Start optimization run')}</button>
+                <button type="button" class="jch-optimization-run__start btn btn-primary button button-primary"${debug.length || development || needsKey || updateNeeded ? ' disabled' : ''}>${t('startRun', 'Start optimization run')}</button>
                 <button type="button" class="jch-optimization-run__change-ai btn btn-link button-link p-0">${t('changeAi', 'Change AI provider / keys')}</button>
+                <button type="button" class="jch-optimization-run__disconnect btn btn-link button-link p-0">${t('disconnect', 'Disconnect this site')}</button>
             </div>
             <div class="jch-optimization-run__pagespeed mt-3"></div>
         `;
         this.root.querySelector('.jch-optimization-run__start').addEventListener('click', () => {
             const baselineUrl = this.root.querySelector('.jch-optimization-run__baseline').value.trim();
             const hasJourneyCoverage = this.root.querySelector('.jch-optimization-run__journey-coverage').checked;
-            const keepSettings = this.root.querySelector('.jch-optimization-run__keep-settings').checked;
+            const keep = this.root.querySelector('.jch-optimization-run__keep-settings');
+            const keepSettings = keep !== null && keep.checked;
             this.startRun(baselineUrl, hasJourneyCoverage, keepSettings);
         });
         this.root.querySelector('.jch-optimization-run__change-ai').addEventListener('click', () => {
             this.editingAi = true;
             this.renderIdle();
         });
+        this.root.querySelector('.jch-optimization-run__disconnect').addEventListener('click', () => this.renderDisconnect());
 
         for (const recheck of this.root.querySelectorAll('.jch-optimization-run__debug-recheck, .jch-optimization-run__development-recheck')) {
             recheck.addEventListener('click', () => this.init());
@@ -959,6 +1206,39 @@ class OptimizationRunPanel {
         });
     }
 
+    /**
+     * A past run's Delete button, asked again beside it rather than with a browser dialog (the run's summary line wraps,
+     * so a long page address doesn't push the button out of sight). Deleting removes the run's
+     * row from this site's history, and the list is read again. The service's copy stays, and the panel files the site's
+     * latest run again when it opens only while that run's summary is still to be written (the Ajax `latest` step).
+     */
+    renderDeleteRun(slot, runId, container) {
+        slot.innerHTML = '';
+        slot.append(button(t('deleteRun', 'Delete'), 'jch-optimization-run__delete-run btn btn-sm btn-outline-danger button button-small', () => {
+            slot.innerHTML = `
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <span class="small">${escapeHtml(t('deleteRunConfirm', 'Delete this run from the history?'))}</span>
+                    <button type="button" class="jch-optimization-run__delete-run-yes btn btn-sm btn-danger button button-small">${escapeHtml(t('deleteRun', 'Delete'))}</button>
+                    <button type="button" class="jch-optimization-run__delete-run-no btn btn-sm btn-link button-link p-0">${escapeHtml(t('cancel', 'Cancel'))}</button>
+                </div>
+            `;
+            slot.querySelector('.jch-optimization-run__delete-run-no').addEventListener('click', () => this.renderDeleteRun(slot, runId, container));
+            slot.querySelector('.jch-optimization-run__delete-run-yes').addEventListener('click', async (event) => {
+                event.currentTarget.disabled = true;
+
+                try {
+                    await callStep('delete_run', { run_id: runId });
+                } catch (e) {
+                    slot.innerHTML = `<span class="small text-danger">${escapeHtml(e.message)}</span>`;
+                    return;
+                }
+
+                container.innerHTML = '';
+                this.loadHistory(container);
+            });
+        }));
+    }
+
     /** The site's past runs, newest first, each opening to its report and summary. A local read: no call to the service. */
     async loadHistory(container) {
         let runs;
@@ -976,18 +1256,25 @@ class OptimizationRunPanel {
         container.innerHTML = `
             <p class="fw-bold mb-1">${t('pastRuns', 'Past runs')}</p>
             ${runs.map((past) => `
-                <details class="jch-optimization-run__past-run border-top py-2">
-                    <summary>${escapeHtml([
-                        formatDate(past.finished_at),
-                        past.page_url,
-                        outcomeLabel(past.outcome || past.state),
-                        scoreLine('mobile', past.scores && past.scores.mobile),
-                        scoreLine('desktop', past.scores && past.scores.desktop),
-                    ].filter(Boolean).join(' · '))}</summary>
-                    <div class="mt-2">${past.report ? reportHtml(past.report, past.summary) : ''}</div>
-                </details>
+                <div class="jch-optimization-run__past-run border-top py-2 d-flex align-items-start gap-2" data-run-id="${escapeHtml(past.run_id)}">
+                    <details class="flex-grow-1" style="min-width: 0; overflow-wrap: anywhere;">
+                        <summary>${escapeHtml([
+                            formatDate(past.finished_at),
+                            past.page_url,
+                            outcomeLabel(past.outcome || past.state),
+                            scoreLine('mobile', past.scores && past.scores.mobile),
+                            scoreLine('desktop', past.scores && past.scores.desktop),
+                        ].filter(Boolean).join(' · '))}</summary>
+                        <div class="mt-2">${past.report ? reportHtml(past.report, past.summary) : ''}</div>
+                    </details>
+                    <div class="jch-optimization-run__past-run-delete flex-shrink-0"></div>
+                </div>
             `).join('')}
         `;
+
+        container.querySelectorAll('.jch-optimization-run__past-run').forEach((row) => {
+            this.renderDeleteRun(row.querySelector('.jch-optimization-run__past-run-delete'), row.dataset.runId, container);
+        });
 
         // The last run ended below the target without the Advanced Features: its retry is offered here too, for an
         // owner who comes back later. It carries on from that run; the start form above starts over.
@@ -1019,8 +1306,8 @@ class OptimizationRunPanel {
 
         this.root.innerHTML = `
             <p>${changing
-                ? t('changeAiProvider', 'Change the AI provider or API key used for optimization runs.')
-                : t('needsAiProvider', 'Enter your AI provider and API key to enable optimization runs.')}</p>
+                ? t('changeAiProvider', 'Change the AI provider or AI API key used for optimization runs.')
+                : t('needsAiProvider', 'Enter your AI provider and AI API key to enable optimization runs.')}</p>
             ${changing ? `<p class="form-text text-muted">${t('aiKeyNotShown', 'For security the saved key is never shown - enter it again, or a new one, to save.')}</p>` : ''}
             <div class="jch-optimization-run__form-error"></div>
             <div class="mb-3">
@@ -1030,7 +1317,7 @@ class OptimizationRunPanel {
                 </select>
             </div>
             <div class="mb-3">
-                <label class="form-label">${t('aiApiKey', 'API key')}</label>
+                <label class="form-label">${t('aiApiKey', 'AI API key')}</label>
                 <input type="password" class="jch-optimization-run__apikey form-control" style="box-sizing:border-box;max-width:100%;" autocomplete="new-password">
             </div>
             <div class="mb-3">
@@ -1061,7 +1348,7 @@ class OptimizationRunPanel {
             if (provider === '' || apiKey === '') {
                 const error = this.root.querySelector('.jch-optimization-run__form-error');
                 error.className = 'jch-optimization-run__form-error alert alert-warning';
-                error.textContent = t('aiBothRequired', 'Both an AI provider and an API key are required.');
+                error.textContent = t('aiBothRequired', 'Both an AI provider and an AI API key are required.');
 
                 return;
             }
@@ -1122,6 +1409,8 @@ class OptimizationRunPanel {
         this.resumedNotice = false;
         const endedUnseenNotice = this.endedUnseenNotice === true;
         this.endedUnseenNotice = false;
+        // Kept until Continue, since nothing drives the run before then (showLatestFinished())
+        const waitingNotice = this.waitingNotice === true && this.stopped && !finished && !paused && !pagespeedPaused;
         this.failed = false;
 
         if (finished) {
@@ -1131,8 +1420,17 @@ class OptimizationRunPanel {
 
         const actions = [];
 
+        if (waitingNotice) {
+            actions.push(button(t('continueRun', 'Continue'), 'jch-optimization-run__continue btn btn-primary button button-primary', () => this.continueRun()));
+        }
+
         if (paused) {
-            actions.push(button(t('resumeFixed', 'I fixed it - resume the run'), 'jch-optimization-run__resume btn btn-primary button button-primary', () => this.resume()));
+            // Paused because the page's previews aren't the page visitors get (`preview_differs`): there is nothing to
+            // fix before going on, only the owner's choice to go on or to cancel.
+            const label = pausedFor.kind === 'preview_differs'
+                ? t('continueAnyway', 'Continue anyway')
+                : t('resumeFixed', 'I fixed it - resume the run');
+            actions.push(button(label, 'jch-optimization-run__resume btn btn-primary button button-primary', () => this.resume()));
         }
 
         if (pagespeedPaused) {
@@ -1186,6 +1484,8 @@ class OptimizationRunPanel {
             <div class="jch-optimization-run__header border-bottom mb-2" style="position:sticky;top:-1rem;margin:-1rem -1rem 0;padding:1rem 1rem 0;z-index:2;background:var(--bs-modal-bg, var(--bs-body-bg, #fff));box-shadow:0 -2px 0 var(--bs-modal-bg, var(--bs-body-bg, #fff));">
                 ${resumedNotice ? `<div class="jch-optimization-run__notice alert alert-info">${t('resumedRun', 'This site already had a run in progress - resuming it.')}</div>` : ''}
                 ${endedUnseenNotice ? `<div class="jch-optimization-run__notice alert alert-info">${t('endedUnseen', 'Your last run ended while this window was closed.')}</div>` : ''}
+                ${waitingNotice ? `<div class="jch-optimization-run__notice alert alert-info">${t('runWaiting', 'This run is waiting where it stopped. Continue picks it up from there.')}</div>` : ''}
+                ${targetHtml(run)}
                 ${finished ? finishedHtml(run) + summaryStepHtml(run) : `
                     <p class="jch-optimization-run__state mb-1">${t('state', 'State')}: <strong>${escapeHtml(run.state)}</strong></p>
                     ${progress.stages_total ? `<p class="jch-optimization-run__stage mb-1">${stageHtml(progress)}</p>` : ''}
@@ -1195,7 +1495,7 @@ class OptimizationRunPanel {
                 ${progressHtml(progress, finished)}
                 ${run.result && run.result.outcome ? `<p class="mb-1">${t('outcome', 'Outcome')}: <strong>${escapeHtml(outcomeLabel(run.result.outcome))}</strong></p>` : ''}
             </div>
-            ${run.report ? reportHtml(run.report, run.summary) : siteIssuesHtml(run)}
+            ${run.report ? reportHtml(run.report, run.summary, this.summaryLostFor === run.run_id) : siteIssuesHtml(run)}
             ${conversionPagesHtml(run)}
             ${imagesHtml(run)}
         `;
@@ -1456,12 +1756,20 @@ function refusalMessage(error) {
         license_inactive: t('refusalLicenseInactive', 'The AI Optimization license for this site is no longer active.'),
         license_suspended: t('refusalLicenseSuspended', 'Your license now covers fewer sites than are linked to it. Release a site from your account to continue on this one.'),
         license_not_found: t('refusalLicenseNotFound', 'The license this site was linked to no longer exists. Enroll the site again.'),
+        site_auth_failed: t('refusalSiteAuthFailed', 'The optimization service doesn’t recognise this site’s enrollment. This happens when the site was enrolled with another JCH Optimize service, such as a test server. Enroll the site again to continue.'),
         site_debug_enabled: [t('refusalDebugOn', 'Turn off your site’s debug output before starting a run.'), ...debugLabels(details.debug_output)].join(' '),
         site_in_development_mode: t('refusalDevelopmentMode', 'Switch JCH Optimize to Production mode before starting a run.'),
+        keep_settings_needs_full_run: t('refusalKeepSettingsNeedsFullRun', 'Run the home page from scratch first: keeping your settings and fine-tuning them is for a site an optimization run has already set up. Start the run again without “Keep my current settings”.'),
         pagespeed_key_required: t('refusalPagespeedKeyRequired', 'A run needs your own PageSpeed Insights API key: it measures your pages on it. Add the key, then start the run again.'),
+        core_update_required: coreUpdateMessage(),
     };
 
     return (error.code && messages[error.code]) || error.message || t('unknownError', 'Something went wrong.');
+}
+
+/** Why a run can't start or go on with this version of JCH Optimize (the service's `core_update_required`) */
+function coreUpdateMessage() {
+    return t('refusalCoreUpdateRequired', 'This version of JCH Optimize is too old for the optimization service. Update JCH Optimize to its latest version, then start the run again (a paused run can be continued after the update).');
 }
 
 /**
@@ -1774,6 +2082,25 @@ function stageName(stage) {
 }
 
 /**
+ * The page the run optimizes, and whether as the home page or an inner page, from the service's answer ("target_url",
+ * "mode"), at the top of the header (developer's request, 2026-12-01: which page a run was on wasn't shown until its
+ * report, and a run started on the wrong page looked like any other). Nothing when the answer has no page.
+ */
+function targetHtml(run) {
+    const url = typeof run.target_url === 'string' ? run.target_url : '';
+
+    if (url === '') {
+        return '';
+    }
+
+    const kind = run.mode === 'full' ? t('homePageRun', 'home page') : (run.mode === 'page' ? t('innerPageRun', 'inner page') : '');
+
+    // As text, not a link: escapeHtml() leaves quotes as they are, which an attribute can't take.
+    return `<p class="jch-optimization-run__target mb-1">${escapeHtml(t('optimizingPage', 'Optimizing'))}: <strong>${escapeHtml(url)}</strong>`
+        + (kind ? ` (${escapeHtml(kind)})` : '') + '</p>';
+}
+
+/**
  * "Stage 10 / 11: Fine tuning": where the run is among its stages, and that stage by name (the service numbers
  * Reduce DOM 9, fine tuning 10 and page caching 11 since 2026-11-16; before that fine tuning was 9). The position counts the
  * stages this run has (it may have no stage 0, and the summary is its last), so it isn't the stage's own number, which
@@ -2012,10 +2339,11 @@ function runCostHtml(report) {
  * the overview, what is left for the owner to fix, the settings changed and what was tried and not kept. Every value is
  * escaped: the report's texts partly come from the site's pages, and the write-up is the AI's.
  */
-function reportHtml(report, summary) {
+function reportHtml(report, summary, lost = false) {
     const written = summary && summary.state === 'written' ? summary : null;
     const failed = summary && summary.state === 'failed';
-    const pending = summary && summary.state === 'pending';
+    const pending = summary && summary.state === 'pending' && !lost;
+    const pendingLost = summary && summary.state === 'pending' && lost;
     const aiText = {};
 
     (written && Array.isArray(written.findings) ? written.findings : []).forEach((finding) => {
@@ -2047,6 +2375,7 @@ function reportHtml(report, summary) {
             ${runCostHtml(report)}
             ${written ? `<div class="jch-optimization-run__overview">${paragraphs(written.overview)}</div>` : ''}
             ${pending ? `<p class="text-muted">${t('summaryPending', 'The summary will be written by your AI provider.')}</p>` : ''}
+            ${pendingLost ? `<div class="alert alert-warning py-2"><p class="mb-2">${escapeHtml(t('summaryLost', 'The connection to your site was cut off while the summary was being written, and it hasn’t arrived since.'))}</p><button type="button" class="jch-optimization-run__summary-retry btn btn-outline-secondary button btn-sm">${t('summaryRetry', 'Write the summary again')}</button></div>` : ''}
             ${failed ? `<div class="alert alert-warning py-2"><p class="mb-2">${escapeHtml(t('reportSummaryFailed', 'The summary couldn’t be written: %s').replace('%s', summary.message || ''))}</p><button type="button" class="jch-optimization-run__summary-retry btn btn-outline-secondary button btn-sm">${t('summaryRetry', 'Write the summary again')}</button></div>` : ''}
             ${findings.length ? `
                 <p class="fw-bold mb-1">${t('forYou', 'For you to look at')}</p>

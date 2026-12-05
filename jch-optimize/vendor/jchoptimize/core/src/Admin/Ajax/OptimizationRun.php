@@ -36,11 +36,14 @@ use JchOptimize\Core\Admin\API\OptimizeImages\RateLimitNotice;
 use JchOptimize\Core\Admin\API\OptimizeImages\ScheduledImageOptimizer;
 use JchOptimize\Core\Admin\API\RecordingMessageEvent;
 use JchOptimize\Core\Admin\Json;
+use JchOptimize\Core\Admin\OptimizedImages\ImageProfile;
+use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Database\Schema;
 use JchOptimize\Core\Log\LogChannel;
 use JchOptimize\Core\Log\LogManager;
 use JchOptimize\Core\PageCache\CaptureCacheHtaccessManager;
+use JchOptimize\Core\PageCache\CaptureCacheStore;
 use JchOptimize\Core\PageCache\PageCacheInvalidator;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\ConversionPagesInterface;
@@ -62,7 +65,11 @@ use JchOptimize\Core\Uri\UriConverter;
 use RuntimeException;
 use Throwable;
 
+use function array_diff;
+use function array_filter;
 use function array_key_exists;
+use function array_values;
+use function count;
 use function in_array;
 use function is_array;
 use function is_file;
@@ -99,11 +106,12 @@ defined('_JCH_EXEC') or die('Restricted access');
  * write, not a fresh read from the platform's own storage - a real
  * persistence bug in `saveSettings()` would not be caught here.
  *
- * Three more steps set up a site before a run can start, and are answered
+ * Four more steps set up a site before a run can start, and are answered
  * entirely from local state or a different (Download ID) auth scheme, never
  * touching the run routes above: `status` (a local read only - is this site
  * enrolled, is an AI provider configured), `enroll` (registers the site's
  * per-site secret with the analysis service - see `OptimizationSiteEnroller`),
+ * `disconnect` (forgets that enrollment, locally only),
  * and `configure` (saves the site's own AI provider name and BYOK API key,
  * which never leave this site except as a per-request field on `plan`).
  */
@@ -112,6 +120,7 @@ class OptimizationRun extends Ajax
     /** Steps that change something on the site or the service, logged at info when they succeed. */
     private const LOGGED_STEPS = [
         'enroll',
+        'disconnect',
         'configure',
         'start',
         'apply_preview',
@@ -120,6 +129,7 @@ class OptimizationRun extends Ajax
         'rollback',
         'set_development',
         'cancel',
+        'delete_run',
     ];
 
     /** How long one optimize_images step may run batches before reporting back, in seconds. */
@@ -154,6 +164,7 @@ class OptimizationRun extends Ajax
             $result = match ($step) {
                 'status' => $this->status(),
                 'enroll' => $this->enroll(),
+                'disconnect' => $this->disconnect(),
                 'configure' => $this->configure(),
                 'start' => $this->start(),
                 'show' => $this->steps()->show($runId),
@@ -170,6 +181,7 @@ class OptimizationRun extends Ajax
                 'resume' => $this->resume($runId),
                 'summarize' => $this->summarize($runId),
                 'history' => $this->history(),
+                'delete_run' => $this->deleteRun($runId),
                 default => throw new InvalidArgumentException("Unknown optimization run step \"{$step}\"."),
             };
         } catch (Throwable $e) {
@@ -185,12 +197,16 @@ class OptimizationRun extends Ajax
 
         if (in_array($result->value('run', 'state'), ['completed', 'needs_review', 'needs_owner_action', 'cancelled'], true)) {
             $this->endPageCacheForPreviews();
+            $this->endCapturedPreviews();
         }
 
-        // A finished run's report, and its summary once written, go into the site's run history
+        // A finished run's report, and its summary once written, go into the site's run history. The site's latest run,
+        // asked for each time the panel opens, is filed only while its summary is still to be written: once it is
+        // written (or failed) the run is in the history already, unless the owner has since deleted it.
         $run = $result->value('run');
+        $summarized = in_array($result->value('run', 'summary', 'state'), ['written', 'failed'], true);
 
-        if (is_array($run) && is_array($run['report'] ?? null)) {
+        if (is_array($run) && is_array($run['report'] ?? null) && !($step === 'latest' && $summarized)) {
             $this->runHistory()?->save($run);
         }
 
@@ -218,7 +234,8 @@ class OptimizationRun extends Ajax
     {
         return new ApiResponse(200, [
             'success' => true,
-            'enrolled' => $this->params->getString(Settings::OPTIMIZATION_SITE_ID) !== '',
+            // Not with an enrollment made with another service (a test build's), whose site id this one doesn't know
+            'enrolled' => OptimizationSiteEnroller::isEnrolled($this->params),
             'ai_configured' => $this->params->getString(Settings::OPTIMIZATION_AI_PROVIDER) !== ''
                 && $this->params->getString(Settings::OPTIMIZATION_AI_API_KEY) !== '',
             // The provider's *name* only, so the change form can pre-fill it. The key is never
@@ -253,13 +270,27 @@ class OptimizationRun extends Ajax
         $downloadId = $this->getContainer()->get(DownloadIdInterface::class)->getCredentials();
         $siteUrl = $this->getContainer()->get(PathsInterface::class)->liveSite();
 
-        $enroller = new OptimizationSiteEnroller(
+        return $this->enroller()->enroll($this->params, $downloadId['dlid'], $downloadId['secret'], $siteUrl);
+    }
+
+    /**
+     * Forgets the site's enrollment, so it can be enrolled again from the start: with the service it talks to now,
+     * or after the site moved. A local change only (see OptimizationSiteEnroller::disconnect()).
+     */
+    private function disconnect(): ApiResponse
+    {
+        $this->enroller()->disconnect($this->params);
+
+        return new ApiResponse(200, ['success' => true]);
+    }
+
+    private function enroller(): OptimizationSiteEnroller
+    {
+        return new OptimizationSiteEnroller(
             new OptimizationEnrollmentClient($this->getContainer()->get(ClientInterface::class)),
             $this->getContainer()->get(PluginInterface::class),
             new DomainChallengeStore($this->getContainer()->get(StorageInterface::class)),
         );
-
-        return $enroller->enroll($this->params, $downloadId['dlid'], $downloadId['secret'], $siteUrl);
     }
 
     private function configure(): ApiResponse
@@ -272,7 +303,7 @@ class OptimizationRun extends Ajax
         $removePagespeedKey = $this->input->getBool('remove_pagespeed_key', false);
 
         if ($provider === '' || $apiKey === '') {
-            throw new InvalidArgumentException('Both an AI provider and an API key are required.');
+            throw new InvalidArgumentException('Both an AI provider and an AI API key are required.');
         }
 
         if (AiProvider::tryFrom($provider) === null) {
@@ -286,9 +317,7 @@ class OptimizationRun extends Ajax
 
         // Asked before saving, so a key the provider refuses is found while the admin is still at the form, and isn't
         // saved over one that worked. A check that couldn't be made doesn't stop the save: the run checks again.
-        $enrolled = $this->params->getString(Settings::OPTIMIZATION_SITE_ID) !== ''
-            && $this->params->getString(Settings::OPTIMIZATION_SITE_SECRET) !== '';
-        $check = $enrolled
+        $check = OptimizationSiteEnroller::isEnrolled($this->params)
             ? AiKeyCheck::ask($this->steps(), $provider, $apiKey, false)
             : null;
 
@@ -459,6 +488,22 @@ class OptimizationRun extends Ajax
         ]);
     }
 
+    /** Deletes a past run from the site's history: a local change, no call to the service. */
+    private function deleteRun(string $runId): ApiResponse
+    {
+        $history = $this->runHistory();
+
+        if ($history === null) {
+            return new ApiResponse(503, ['success' => false, 'error' => 'history_unavailable', 'message' => 'The run history is unavailable.']);
+        }
+
+        if (!$history->delete($runId)) {
+            return new ApiResponse(404, ['success' => false, 'error' => 'run_not_found', 'message' => 'That run is not in the history.']);
+        }
+
+        return new ApiResponse(200, ['success' => true]);
+    }
+
     private function runHistory(): ?RunHistory
     {
         $container = $this->getContainer();
@@ -492,6 +537,7 @@ class OptimizationRun extends Ajax
 
         if (is_string($token) && is_array($preview['settings'] ?? null)) {
             $this->runPageCacheForPreviews($preview);
+            $this->capturePreviews($preview);
 
             $expiresAt = $preview['expires_at'] ?? null;
             $ttl = max(1, is_string($expiresAt) && $expiresAt !== '' ? (int)strtotime($expiresAt) - time() : 0);
@@ -552,12 +598,6 @@ class OptimizationRun extends Ajax
             // The LCP image, optimized again with the run's settings: images checked one by one are always sent, and
             // from their originals when they are kept.
             $files = $this->imageFiles(TypeCast::toStringList($job['files'] ?? []));
-
-            if ($files === []) {
-                return new ImageBatchReport(true, $cursor, $counts);
-            }
-
-            $batch['filepack'] = array_map(static fn(string $file): object => (object)['path' => $file], $files);
         } else {
             // Crawl only the run's page; the images up to date with the run's settings are skipped, and the others
             // optimized (from their originals when they are kept), so every copy the run's settings ask for is made.
@@ -572,6 +612,27 @@ class OptimizationRun extends Ajax
             if (array_key_exists($setting->value, $settings)) {
                 $this->params->set($setting, $settings[$setting->value]);
             }
+        }
+
+        if ($lcp) {
+            // The service asks for the LCP image to be skipped when it is already up to date with the run's settings
+            // (step 2 optimized it, or an earlier run did): sending it again only makes the same copies, and the
+            // service then measures the page again for nothing. Fine tuning's crops leave it out: they always send.
+            if (!empty($job['skip_up_to_date']) && $files !== []) {
+                $optimizedImages = $container->get(OptimizedImages::class);
+                $upToDate = array_values(array_filter(
+                    $files,
+                    fn(string $file): bool => $optimizedImages->isUpToDate($file, ImageProfile::fromSettings($this->params, $file))
+                ));
+                $counts->add(new ImageCounts(alreadyOptimized: count($upToDate), found: count($upToDate)));
+                $files = array_values(array_diff($files, $upToDate));
+            }
+
+            if ($files === []) {
+                return new ImageBatchReport(true, $cursor, $counts);
+            }
+
+            $batch['filepack'] = array_map(static fn(string $file): object => (object)['path' => $file], $files);
         }
 
         $apiParams = $container->get(ImageApiParamsInterface::class)->get($this->params);
@@ -838,6 +899,56 @@ class OptimizationRun extends Ajax
         $container->get(PageCacheSwitchInterface::class)->setPageCacheEnabled(true);
     }
 
+    /**
+     * A preview whose settings turn capture cache on is captured, as the live page will be (the analysis service's
+     * docs/decisions/runs.md, "A preview is served as the live page is, from the capture cache"): the capture cache's
+     * rules are written for it, whatever visitors have (CaptureCacheHtaccessManager::update(); .htaccess is written
+     * only when that changes it).
+     *
+     * @param array<array-key, mixed> $preview
+     */
+    private function capturePreviews(array $preview): void
+    {
+        if (TypeCast::toString(self::settingsOf($preview['settings'] ?? [])[Settings::CAPTURE_CACHE_ENABLE->value] ?? '0') !== '1') {
+            return;
+        }
+
+        try {
+            $container = $this->getContainer();
+
+            if ($container->get(EditionInterface::class)->isPro()) {
+                $container->get(CaptureCacheHtaccessManager::class)->update(forPreviews: true);
+            }
+        } catch (Throwable $e) {
+            // The preview is then served by PHP, as before.
+            $this->logger?->warning('Optimization run: couldn\'t write the capture cache rules for its previews: {error}', [
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
+    }
+
+    /**
+     * A run that ended deletes its previews' captured files, and leaves the capture cache's rules as visitors'
+     * settings say (CaptureCacheHtaccessManager::update()).
+     */
+    private function endCapturedPreviews(): void
+    {
+        try {
+            $container = $this->getContainer();
+
+            if ($container->get(EditionInterface::class)->isPro()) {
+                $container->get(CaptureCacheStore::class)->deletePreviews();
+                $container->get(CaptureCacheHtaccessManager::class)->update();
+            }
+        } catch (Throwable $e) {
+            $this->logger?->warning('Optimization run: couldn\'t clear its captured previews: {error}', [
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
+    }
+
     /** A run that ended without applying its settings leaves the page cache as it found it: off. */
     private function endPageCacheForPreviews(): void
     {
@@ -930,7 +1041,7 @@ class OptimizationRun extends Ajax
         $siteId = $this->params->getString(Settings::OPTIMIZATION_SITE_ID);
         $secret = $this->params->getString(Settings::OPTIMIZATION_SITE_SECRET);
 
-        if ($siteId === '' || $secret === '') {
+        if (!OptimizationSiteEnroller::isEnrolled($this->params)) {
             throw new RuntimeException('This site is not enrolled for AI-assisted optimization runs yet.');
         }
 

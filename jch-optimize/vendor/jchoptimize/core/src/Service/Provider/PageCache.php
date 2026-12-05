@@ -22,20 +22,24 @@ use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
 use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Build\VersionInterface;
+use JchOptimize\Core\Cache\CacheRecordsInterface;
 use JchOptimize\Core\Cloudflare\CloudflareManager;
 use JchOptimize\Core\OptimizationRequestPolicy;
 use JchOptimize\Core\PageCache\CachedResponseEmitter;
+use JchOptimize\Core\PageCache\CaptureCacheFolder;
 use JchOptimize\Core\PageCache\CaptureCacheHtaccessManager;
 use JchOptimize\Core\PageCache\CaptureCachePolicy;
 use JchOptimize\Core\PageCache\CaptureCacheStore;
 use JchOptimize\Core\PageCache\CurrentPageResolver;
 use JchOptimize\Core\PageCache\DefaultCookieOptions;
+use JchOptimize\Core\PageCache\PageAssets;
 use JchOptimize\Core\PageCache\PageCache as CorePageCache;
 use JchOptimize\Core\PageCache\PageCacheInvalidator;
 use JchOptimize\Core\PageCache\PageCacheItemQuery;
 use JchOptimize\Core\PageCache\PageCacheKeyFactory;
 use JchOptimize\Core\PageCache\PageCachePolicy;
 use JchOptimize\Core\PageCache\PageCacheRepository;
+use JchOptimize\Core\PageCache\PageLinksPolicy;
 use JchOptimize\Core\PageCache\UserSessionCookies;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\CookieOptionsInterface;
@@ -62,6 +66,15 @@ class PageCache implements ServiceProviderInterface
         $container->share(PageCacheKeyFactory::class, [$this, 'getPageCacheKeyFactoryService']);
         $container->share(PageCachePolicy::class, [$this, 'getPageCachePolicyService']);
         $container->share(PageCacheRepository::class, [$this, 'getPageCacheRepositoryService']);
+        // The items the page being built uses: one list for the request, which the page cache's entry is made from
+        $container->share(PageAssets::class, static fn(): PageAssets => new PageAssets());
+        $container->share(
+            PageLinksPolicy::class,
+            static fn(Container $container): PageLinksPolicy => new PageLinksPolicy(
+                $container->get(PageCachePolicy::class),
+                $container->get(CloudflareManager::class)
+            )
+        );
         $container->set(PageCacheItemQuery::class, [$this, 'getPageCacheItemQueryService']);
         $container->share(CachedResponseEmitter::class, [$this, 'getCachedResponseEmitterService']);
         $container->set(PageCacheInvalidator::class, [$this, 'getPageCacheInvalidatorService']);
@@ -79,6 +92,7 @@ class PageCache implements ServiceProviderInterface
         }
         $container->share(CaptureCacheStore::class, [$this, 'getCaptureCacheStoreService']);
         $container->set(CaptureCacheHtaccessManager::class, [$this, 'getCaptureCacheHtaccessManagerService']);
+        $container->set(CaptureCacheFolder::class, [$this, 'getCaptureCacheFolderService']);
         $container->set(
             UserSessionCookies::class,
             static fn(Container $container): UserSessionCookies => new UserSessionCookies(
@@ -105,6 +119,8 @@ class PageCache implements ServiceProviderInterface
             $container->get(PageCacheKeyFactory::class),
             $container->get(PageCachePolicy::class),
             $container->get(PageCacheRepository::class),
+            $container->get(PageAssets::class),
+            $container->get(PageLinksPolicy::class),
             $container->get(CachedResponseEmitter::class),
             $isPro ? $container->get(CaptureCacheStore::class) : null,
             $isPro ? $container->get(CaptureCachePolicy::class) : null
@@ -156,7 +172,7 @@ class PageCache implements ServiceProviderInterface
     {
         return new PageCacheRepository(
             self::storage($container, 'page_cache'),
-            LaminasCache::getTaggableCache($container),
+            $container->get(CacheRecordsInterface::class),
             $this->getPageCacheAdapterName($container),
             fn(string $adapter): StorageInterface => self::storage($container, $adapter)
         );
@@ -190,7 +206,8 @@ class PageCache implements ServiceProviderInterface
             $container->get(UtilityInterface::class),
             $container->get(CurrentPageResolver::class),
             $container->get(CookieOptionsInterface::class),
-            $container->get(SystemUriResolverInterface::class)
+            $container->get(SystemUriResolverInterface::class),
+            PreviewOverlay::isActive($container)
         );
     }
 
@@ -201,11 +218,21 @@ class PageCache implements ServiceProviderInterface
             $container->get(PathsInterface::class),
             $container->get(CurrentPageResolver::class),
             $container->get(SettingsRegistry::class),
-            $container->get(UtilityInterface::class)
+            $container->get(UtilityInterface::class),
+            $container->get(CaptureCacheFolder::class)
         );
         $store->setLogger($container->get(LoggerInterface::class));
 
         return $store;
+    }
+
+    public function getCaptureCacheFolderService(Container $container): CaptureCacheFolder
+    {
+        return new CaptureCacheFolder(
+            $container->get(PathsInterface::class),
+            $container->get(SettingsRegistry::class),
+            $container->get(VersionInterface::class)
+        );
     }
 
     public function getCaptureCacheHtaccessManagerService(Container $container): CaptureCacheHtaccessManager
@@ -216,7 +243,7 @@ class PageCache implements ServiceProviderInterface
             $container->get(PathsInterface::class),
             $container->get(CaptureCachePolicy::class),
             $container->get(UtilityInterface::class),
-            $container->get(VersionInterface::class)
+            $container->get(CaptureCacheFolder::class)
         );
         $manager->setLogger($container->get(LoggerInterface::class));
 

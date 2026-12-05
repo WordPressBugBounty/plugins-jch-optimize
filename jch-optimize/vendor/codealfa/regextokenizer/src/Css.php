@@ -34,13 +34,32 @@ trait Css
         $sqStr = self::singleQuoteStringToken();
         return "url\\(\\s*+(?>{$dqStr}|{$sqStr}|(?:{$esc}|[^)\\\\]++)++)\\s*+\\)";
     }
-    public static function cssSelectorListToken(): string
+    /**
+     * Regex token for one selector of a selector list: everything up to a comma that isn't inside parentheses
+     * (nested to any depth), an attribute selector, a string, an escape or a comment. `{`, `}`, `@` and `;` end
+     * it everywhere but in strings and comments, so an unclosed bracket can't run into the next block.
+     *
+     * Leading and trailing whitespace is part of the match. To split a selector list, match every selector in it
+     * with preg_match_all() and trim each one.
+     */
+    //language=RegExp
+    public static function cssSelectorToken(): string
     {
         $bc = self::blockCommentToken();
         $esc = self::cssEscapedString();
         $dqStr = self::doubleQuoteStringToken();
         $sqStr = self::singleQuoteStringToken();
-        return "(?<=^|[{}/\\s;])[^{}@/\\\\'\"\\s;]++(?>[^{}@/\\\\'\";]++|{$esc}|{$bc}|{$sqStr}|{$dqStr})*+(?={)";
+        // A unique name, so that the token can be used more than once in a regex
+        static $cnt = 0;
+        $paren = 'cssSelectorParen' . $cnt++;
+        $atom = "{$esc}|{$dqStr}|{$sqStr}|{$bc}";
+        $attr = "\\[(?>[^\\]{}@;\"'\\\\/]++|{$atom})*+\\]";
+        return "(?>[^,()\\[\\]{}@;\"'\\\\/]++|{$atom}|{$attr}" . "|(?<{$paren}>\\((?>[^()\\[\\]{}@;\"'\\\\/]++|{$atom}|{$attr}|(?&{$paren}))*+\\)))++";
+    }
+    public static function cssSelectorListToken(): string
+    {
+        $selector = self::cssSelectorToken();
+        return "(?<=^|[{}/\\s;])(?=[^{}@/\\\\'\"\\s;])(?>{$selector}|,)++(?={)";
     }
     public static function cssDeclarationToken(): string
     {

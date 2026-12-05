@@ -18,6 +18,7 @@ use _JchOptimizeVendor\V91\Joomla\Input\Input;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\Platform\PathsInterface;
+use JchOptimize\Core\Preview\PreviewRequest;
 use JchOptimize\Core\Uri\UriNormalizer;
 use JchOptimize\Core\Uri\Utils;
 
@@ -96,7 +97,7 @@ final class SystemUriResolver implements SystemUriResolverInterface
 
         $uri = Utils::uriFor($this->requestUrl);
 
-        $requestUri = $this->input->server->getString('REQUEST_URI', '');
+        $requestUri = $this->server('REQUEST_URI');
 
         // If we are working from a CGI SAPI with the 'cgi.fix_pathinfo' directive disabled we use PHP_SELF.
         if (str_contains(PHP_SAPI, 'cgi') && !ini_get('cgi.fix_pathinfo') && !empty($requestUri)) {
@@ -131,6 +132,19 @@ final class SystemUriResolver implements SystemUriResolverInterface
      *
      * @return  string  The requested URI
      */
+    /**
+     * REQUEST_URI or QUERY_STRING as the request came: PreviewRequest hides the run's own parameters from the site,
+     * while the page cache and everything else here must still see them.
+     */
+    private function server(string $key): string
+    {
+        $original = PreviewRequest::server($key);
+
+        return $original === null
+            ? $this->input->server->getString($key, '')
+            : (new Input([$key => $original]))->getString($key, '');
+    }
+
     private function detectRequestUri(): string
     {
         // First we need to detect the URI scheme.
@@ -143,7 +157,7 @@ final class SystemUriResolver implements SystemUriResolverInterface
          */
 
         $phpSelf = $this->input->server->getString('PHP_SELF', '');
-        $requestUri = $this->sanitizeRequestTarget($this->input->server->getString('REQUEST_URI', ''));
+        $requestUri = $this->sanitizeRequestTarget($this->server('REQUEST_URI'));
         $host = self::resolveHost(
             $this->input->server->getString('HTTP_HOST', ''),
             $this->input->server->getString('SERVER_NAME', ''),
@@ -158,7 +172,7 @@ final class SystemUriResolver implements SystemUriResolverInterface
             // If not in "Apache Mode" we will assume that we are in an IIS environment and proceed.
             // IIS uses the SCRIPT_NAME variable instead of a REQUEST_URI variable... thanks, MS
             $uri = $scheme . $host . $this->input->server->getString('SCRIPT_NAME');
-            $queryHost = $this->input->server->getString('QUERY_STRING', '');
+            $queryHost = $this->server('QUERY_STRING');
 
             // If the QUERY_STRING variable exists append it to the URI string.
             if (!empty($queryHost)) {

@@ -523,6 +523,11 @@ abstract class FieldCallbacks
         ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'modulesScripts', 'script');
     }
 
+    public static function js_on_interaction_only(): void
+    {
+        ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'js', 'file');
+    }
+
     public static function critical_js_configure_helper(): void
     {
         ControlRenderer::render('criticaljsmodalbutton.pro', __FUNCTION__, '');
@@ -749,6 +754,11 @@ abstract class FieldCallbacks
     public static function load_avif_images(): void
     {
         ControlRenderer::render('switch.pro', __FUNCTION__, '1');
+    }
+
+    public static function exclude_avif_webp_images(): void
+    {
+        ControlRenderer::render('multiselect.pro', __FUNCTION__, [], 'lazyload', 'file');
     }
 
     public static function unsupported_browsers_policy(): void

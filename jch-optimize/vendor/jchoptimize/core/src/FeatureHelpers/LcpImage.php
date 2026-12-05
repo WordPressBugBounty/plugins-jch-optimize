@@ -53,6 +53,15 @@ final class LcpImage
     }
 
     /**
+     * The image as one the settings configure: a candidate for Page Experience, preloaded because LCP Id/Class names
+     * its element
+     */
+    public function asConfigured(): self
+    {
+        return new self($this->src, $this->media, $this->as, '', $this->imageSrcset);
+    }
+
+    /**
      * The attributes of the preload link besides its href and type
      *
      * @param string $imageSizes The sizes the image's srcset is read with (ResponsiveImages::sizes()), so the preload

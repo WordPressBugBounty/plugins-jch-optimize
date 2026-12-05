@@ -16,28 +16,23 @@ namespace JchOptimize\Core\Cache;
 use _JchOptimizeVendor\V91\Joomla\Filesystem\File;
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\IterableInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\OptimizableInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\MetadataCapableInterface;
 use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use Exception;
-use InvalidArgumentException;
 use JchOptimize\Core\Cloudflare\CloudflareManager;
+use JchOptimize\Core\Exception\RuntimeException;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\PageCache\PageCacheInvalidator;
-use JchOptimize\Core\PageCache\PageCacheKeyFactory;
 use JchOptimize\Core\PageCache\PageCacheRepository;
+use JchOptimize\Core\PageCache\PageRecord;
 use JchOptimize\Core\Platform\CacheInterface;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Settings\HtaccessMode;
 use JchOptimize\Core\Settings\SettingsSchema;
 use JchOptimize\Core\Settings\SettingsRegistry;
-use JchOptimize\Core\Uri\Utils;
-use JchOptimize\Core\TypeCast;
 
 use function array_keys;
 use function array_unique;
@@ -47,7 +42,6 @@ use function defined;
 use function filemtime;
 use function glob;
 use function ini_get;
-use function is_array;
 use function is_int;
 use function is_numeric;
 use function microtime;
@@ -121,16 +115,14 @@ class ExpiredCacheCleaner implements LoggerAwareInterface
 
     /**
      * @param StorageInterface<AdapterOptions> $storage
-     * @param StorageInterface<AdapterOptions>&TaggableInterface&IterableInterface<array-key, string> $taggableCache
      */
     public function __construct(
         private SettingsRegistry $params,
         private ProfilerInterface $profiler,
         private PageCacheRepository $pageCacheRepository,
-        private PageCacheKeyFactory $pageCacheKeyFactory,
         private PageCacheInvalidator $pageCacheInvalidator,
         private StorageInterface $storage,
-        private StorageInterface&TaggableInterface&IterableInterface $taggableCache,
+        private CacheRecordsInterface $cacheRecords,
         private PathsInterface $paths,
         private CacheInterface $cacheUtilities,
         private ?CloudflareManager $cloudflarePurger = null,
@@ -262,10 +254,6 @@ class ExpiredCacheCleaner implements LoggerAwareInterface
             $s->optimize();
         }
 
-        if ($this->taggableCache instanceof OptimizableInterface) {
-            $this->taggableCache->optimize();
-        }
-
         $result = new ExpiredCacheCleanResult(
             $complete ? ExpiredCacheCleanOutcome::Cleaned : ExpiredCacheCleanOutcome::CacheTooLarge,
             $this->pagesDeleted,
@@ -290,138 +278,67 @@ class ExpiredCacheCleaner implements LoggerAwareInterface
      */
     private function clearExpiredItems(): bool
     {
-        $ttl = $this->storage->getOptions()->getTtl();
-        $pageCacheTtl = $this->pageCacheRepository->getStorage()->getOptions()->getTtl();
+        $ttl = (int)$this->storage->getOptions()->getTtl();
+        $pageCacheTtl = (int)$this->pageCacheRepository->getStorage()->getOptions()->getTtl();
         $time = time();
         $itemDeletedFlag = false;
         $expiredPageUrls = [];
-        /** @var array<string, list<non-empty-string>> $pageCacheIdsByUrl */
-        $pageCacheIdsByUrl = [];
-        /** @var list<array{non-empty-string, list<string>}> $expiredAssets */
-        $expiredAssets = [];
+        /** @var array<string, true> $deletedPages */
+        $deletedPages = [];
 
-        foreach ($this->taggableCache as $item) {
-            //Without every item, it isn't known which pages link to an expired asset
-            if ($this->timeIsUp()) {
-                //Cleaning the whole cache deletes the files too. The expired pages seen so far are deleted.
-                if ($this->keepFiles) {
-                    break;
-                }
+        try {
+            //Without every item, it isn't known which pages link to an expired item
+            $expired = $this->cacheRecords->findExpired($time - $ttl, $time - $pageCacheTtl, $this->timeIsUp(...));
+        } catch (RuntimeException $e) {
+            $this->logger?->warning('Deleting expired cache: the cache records couldn\'t be read: {error}', [
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+            !JCH_DEBUG ?: $this->profiler->stop('ClearExpired', true);
 
-                $this->cleanCacheTooLargeToScan();
-                !JCH_DEBUG ?: $this->profiler->stop('ClearExpired', true);
+            return true;
+        }
 
-                return false;
-            }
+        //Cleaning the whole cache deletes the files too. With the files kept, the expired pages found are deleted.
+        if (!$expired->complete && !$this->keepFiles) {
+            $this->cleanCacheTooLargeToScan();
+            !JCH_DEBUG ?: $this->profiler->stop('ClearExpired', true);
 
-            if ($item === '') {
-                continue;
-            }
+            return false;
+        }
 
-            $metaData = $this->taggableCache instanceof MetadataCapableInterface
-                ? $this->taggableCache->getMetadata($item)
-                : null;
+        foreach ($expired->pages as $page) {
+            if ($this->pageCacheInvalidator->deleteItemById($page->id)) {
+                $this->pagesDeleted++;
+                $deletedPages[$page->id] = true;
 
-            if (!isset($metaData->lastModifiedTime)) {
-                continue;
-            }
-
-            $mtime = TypeCast::toInt($metaData->lastModifiedTime);
-
-            //Canonical content rows are tagged with the current page URL the same as
-            //any other cache entry (see CacheManager::loadCache()/storeCriticalCssOutput()),
-            //so they fall through to the same multi-referrer-safe tag-based expiry below
-            //rather than being purged purely by age regardless of what still references them.
-            $tags = TypeCast::toStringList($this->taggableCache->getTags($item));
-
-            if (empty($tags)) {
-                continue;
-            }
-
-            if ($tags[0] == 'pagecache') {
-                $deleted = false;
-
-                if ($mtime && $time > $mtime + (int)$pageCacheTtl) {
-                    $deleted = $this->pageCacheInvalidator->deleteItemById($item);
-
-                    if ($deleted) {
-                        $this->pagesDeleted++;
-                    }
-
-                    if (isset($tags[1])) {
-                        $expiredPageUrls[] = $tags[1];
-                    }
-                }
-
-                //Pages still cached, so they're deleted with any expired asset they link to
-                if (!$deleted && isset($tags[1])) {
-                    $pageCacheIdsByUrl[$tags[1]][] = $item;
-                }
-
-                continue;
-            }
-
-            //Assets are deleted after every page has been seen, so all pages linking to them are known
-            if ($mtime && $time > $mtime + (int)$ttl) {
-                if ($this->keepFiles) {
-                    $this->itemsKept++;
-                } else {
-                    $expiredAssets[] = [$item, $tags];
+                if ($page->url !== '') {
+                    $expiredPageUrls[] = $page->url;
                 }
             }
         }
 
-        foreach ($expiredAssets as [$item, $tags]) {
-            //Each asset is deleted with its pages, so the rest can wait for the next run
-            if ($this->timeIsUp()) {
-                break;
-            }
-
-            $allRelatedPageCachesSuccessfullyProcessed = true; // Initialize flag
-
-            foreach ($tags as $pageCacheUrl) {
-                //A page is cached under a different id for each device, and for each set of settings
-                //and platform key parts it was cached with, so the ids the current request would use
-                //aren't enough: every page cached for the URL links to the asset.
-                $cachedPageIds = $pageCacheIdsByUrl[$pageCacheUrl] ?? [];
-                $pageCacheIds = $cachedPageIds;
-
-                try {
-                    $pageCacheIds[] = $this->pageCacheKeyFactory->create(Utils::uriFor($pageCacheUrl));
-                } catch (InvalidArgumentException) {
-                    //Pages aren't cached under a URL the page cache key rejects (e.g. an invalid
-                    //Host header). Throwing here would stop every run at this item, leaving it
-                    //and everything after it in the cache.
-                    if ($pageCacheIds === []) {
-                        continue;
-                    }
+        if ($this->keepFiles) {
+            $this->itemsKept = count($expired->items);
+        } else {
+            //Items are deleted with the pages that use them (PageAssets)
+            foreach ($expired->items as $item) {
+                //Each item is deleted with its pages, so the rest can wait for the next run
+                if ($this->timeIsUp()) {
+                    break;
                 }
 
-                foreach (array_unique($pageCacheIds) as $pageCacheId) {
-                    if (!$this->pageCacheInvalidator->deleteItemById($pageCacheId)) {
-                        $allRelatedPageCachesSuccessfullyProcessed = false;
-                        $this->logger?->warning(
-                            "ExpiredCacheCleaner: Failed to delete page cache '$pageCacheUrl'
-                                 when processing asset '$item'. Asset will not be deleted in this run."
-                        );
-                        break 2; // Break from iterating this asset's tags
-                    }
+                $pages = $expired->pagesByItem[$item] ?? [];
+
+                if (!$this->deletePagesUsing($pages, $deletedPages, $expiredPageUrls, $item)) {
+                    continue;
                 }
 
-                //Only the pages the scan found were cached are counted
-                $this->pagesDeleted += count(array_unique($cachedPageIds));
-                unset($pageCacheIdsByUrl[$pageCacheUrl]);
-                // The page at Cloudflare still links to the asset that is about to be deleted
-                $expiredPageUrls[] = $pageCacheUrl;
-            }
-
-            if ($allRelatedPageCachesSuccessfullyProcessed) {
                 $this->assetsDeleted = true;
                 $this->storage->removeItem($item);
-                $deleteTag = !$this->storage->hasItem($item);
 
-                if ($deleteTag) {
-                    $this->taggableCache->removeItem($item);
+                if (!$this->storage->hasItem($item)) {
+                    $this->cacheRecords->removeItem($item);
                     $itemDeletedFlag = true; // Set if item and its related files are successfully deleted
                     $this->itemsDeleted++;
                 }
@@ -445,6 +362,50 @@ class ExpiredCacheCleaner implements LoggerAwareInterface
         return true;
     }
 
+    /**
+     * Deletes the copies of the pages that use an expired item: a page the page cache stored, with its static file,
+     * and a page it didn't store, whose record only listed its items (PageLinksPolicy). Both are purged at Cloudflare.
+     *
+     * @param list<PageRecord> $pages
+     * @param array<string, true> $deletedPages The pages deleted already, which those deleted here are added to
+     * @param list<string> $expiredPageUrls
+     * @return bool False when a page couldn't be deleted, so the item must be kept
+     * @throws ExceptionInterface
+     */
+    private function deletePagesUsing(array $pages, array &$deletedPages, array &$expiredPageUrls, string $item): bool
+    {
+        foreach ($pages as $page) {
+            //Deleted already, with another item it uses
+            if (isset($deletedPages[$page->id])) {
+                continue;
+            }
+
+            if ($page->isCachedPage()) {
+                if (!$this->pageCacheInvalidator->deleteItemById($page->id)) {
+                    $this->logger?->warning(
+                        'Deleting expired cache kept {item}: its cached page {url} couldn\'t be deleted',
+                        ['item' => $item, 'url' => $page->url]
+                    );
+
+                    return false;
+                }
+
+                $this->pagesDeleted++;
+            } else {
+                $this->cacheRecords->removePage($page->id);
+            }
+
+            $deletedPages[$page->id] = true;
+
+            // The page at Cloudflare still links to the item that is about to be deleted
+            if ($page->url !== '') {
+                $expiredPageUrls[] = $page->url;
+            }
+        }
+
+        return true;
+    }
+
     private function cleanUnreferencedStaticArtifacts(): void
     {
         if ($this->params->getEnum(SettingsSchema::htaccessMode()) !== HtaccessMode::StaticFiles) {
@@ -454,20 +415,18 @@ class ExpiredCacheCleaner implements LoggerAwareInterface
         $cutoff = time();
         $referencedArtifacts = [];
 
-        foreach ($this->taggableCache as $item) {
-            //Files missing from an incomplete snapshot would be deleted while still in use
-            if ($this->timeIsUp()) {
-                return;
-            }
+        try {
+            foreach ($this->cacheRecords->itemIds() as $item) {
+                //Files missing from an incomplete snapshot would be deleted while still in use
+                if ($this->timeIsUp()) {
+                    return;
+                }
 
-            if ($item === '') {
-                continue;
+                $value = $this->storage->getItem($item);
+                CallbackCache::collectContentReferences($value, $referencedArtifacts);
             }
-
-            //The real payload lives in $storage; $taggableCache only ever holds the
-            //tag-bookkeeping placeholder written by CacheManager::tagStorage().
-            $value = $this->storage->getItem($item);
-            CallbackCache::collectContentReferences($value, $referencedArtifacts);
+        } catch (RuntimeException) {
+            return;
         }
 
         foreach (array_keys($referencedArtifacts) as $reference) {

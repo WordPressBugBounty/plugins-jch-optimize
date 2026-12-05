@@ -17,14 +17,16 @@ namespace CodeAlfa\Css2Xpath\Selector;
 
 use CodeAlfa\Css2Xpath\Collections\CssSelectorCollection;
 use CodeAlfa\Css2Xpath\SelectorFactoryInterface;
+use CodeAlfa\RegexTokenizer\Css;
 
 use function implode;
-use function preg_split;
-
-use const PREG_SPLIT_NO_EMPTY;
+use function preg_match_all;
+use function trim;
 
 class CssSelectorList extends \CodeAlfa\Css2Xpath\Selector\AbstractSelector
 {
+    use Css;
+
     final public function __construct(protected CssSelectorCollection $selectors)
     {
     }
@@ -39,7 +41,14 @@ class CssSelectorList extends \CodeAlfa\Css2Xpath\Selector\AbstractSelector
     public static function create(SelectorFactoryInterface $selectorFactory, string $css): static
     {
         $selectors = new CssSelectorCollection();
-        $selectorStrings = preg_split('#(?:[^,(\s]++|(?<fn>\((?>[^()]++|(?&fn))*+\))|\s++)*?\K(?:\s*+,\s*+|$)+#', trim($css), -1, PREG_SPLIT_NO_EMPTY);
+        $selector = self::cssSelectorToken();
+        preg_match_all("#{$selector}#s", $css, $matches);
+        $selectorStrings = [];
+        foreach ($matches[0] as $match) {
+            if (($selectorString = trim($match)) !== '') {
+                $selectorStrings[] = $selectorString;
+            }
+        }
         foreach ($selectorStrings as $selectorString) {
             $selectors->add($selectorFactory->createCssSelector($selectorFactory, $selectorString));
         }

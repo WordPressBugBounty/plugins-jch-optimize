@@ -27,6 +27,7 @@ use JchOptimize\Core\Platform\HooksInterface;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\UtilityInterface;
 use JchOptimize\Core\Preview\PreviewOverlay;
+use JchOptimize\Core\Preview\PreviewRequest;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\Uri\Utils;
@@ -143,7 +144,8 @@ class PageCachePolicy implements LoggerAwareInterface
         // is ever served a preview. Its own settings decide (the run sends CACHE_ENABLE with every preview),
         // whatever switches the page cache on for visitors. Only a preview this site issued counts: with any other
         // value of the parameter nothing is cached, so arbitrary parameters can't fill the cache.
-        if ($this->input->getString(PreviewOverlay::QUERY_PARAM, '') !== '') {
+        // The token as the request came, when PreviewRequest hid it from the site.
+        if ((PreviewRequest::token() ?? $this->input->getString(PreviewOverlay::QUERY_PARAM, '')) !== '') {
             if (!$this->previewActive) {
                 $this->disable('the preview token isn\'t one this site issued');
 
@@ -193,6 +195,23 @@ class PageCachePolicy implements LoggerAwareInterface
 
         $this->enabled = true;
         $this->isCachingSet = true;
+    }
+
+    /**
+     * Whether the page cache would store this page if it were on: the same conditions as setCaching(), less the
+     * switches that turn it on (a preview is never stored for visitors, so it isn't counted). Nothing is logged:
+     * PageLinksPolicy asks on pages the page cache doesn't store, where there is nothing to explain.
+     */
+    public function wouldCacheIfEnabled(): bool
+    {
+        return $this->hooks->onPageCacheSetCaching()
+            && $this->input->server->get('REQUEST_METHOD') === 'GET'
+            && $this->input->cookie->get(UserSessionCookies::USER_ACTIVITY) != 'user_posted_form'
+            && !$this->optimizationRequestPolicy->isBypassed()
+            && $this->input->getString(PreviewOverlay::QUERY_PARAM, '') === ''
+            && $this->utility->isGuest()
+            && $this->isConfiguredHost()
+            && !$this->isExcluded();
     }
 
     /**

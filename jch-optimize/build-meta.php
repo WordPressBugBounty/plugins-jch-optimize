@@ -18,6 +18,6 @@
 defined('_JCH_EXEC') or die;
 
 return [
-    'JCHOPTIMIZE_VERSION' => '7.0.0',
-    'JCHOPTIMIZE_DATE'    => '2026-11-27',
+    'JCHOPTIMIZE_VERSION' => '7.1.1',
+    'JCHOPTIMIZE_DATE'    => '2026-12-05',
 ];

@@ -15,11 +15,12 @@ namespace JchOptimize\Core\PageCache;
 
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use JchOptimize\Core\Cloudflare\CloudflareManager;
+use JchOptimize\Core\Exception\RuntimeException;
 use JchOptimize\Core\Uri\Utils;
 
-use function defined;
-use function in_array;
 use function array_map;
+use function array_values;
+use function defined;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -42,14 +43,16 @@ class PageCacheInvalidator
      */
     public function deleteItemsByUrls(array $urls): void
     {
-        $urls = array_map(static fn($url): string => (string)$url, $urls);
+        $urls = array_values(array_map(static fn($url): string => (string)$url, $urls));
 
-        foreach ($this->repository->getIterator() as $item) {
-            $tags = $this->repository->getTags($item);
+        try {
+            $pages = $this->repository->getRecords()->cachedPagesAt($urls);
+        } catch (RuntimeException) {
+            return;
+        }
 
-            if (isset($tags[0], $tags[1]) && $tags[0] == 'pagecache' && in_array($tags[1], $urls)) {
-                $this->deleteItemById($item);
-            }
+        foreach ($pages as $page) {
+            $this->deleteItemById($page->id);
         }
     }
 
@@ -85,17 +88,22 @@ class PageCacheInvalidator
             return false;
         }
 
-        $tags = $this->repository->getTags($id);
-        $url = $tags[1] ?? '';
-        //Look for the item's own variant, not the one of the request doing the deleting, or the
-        //other variant's file is left behind with nothing pointing to it
-        $mobile = ($tags[2] ?? '') === 'Mobile';
+        try {
+            $page = $this->repository->getPage($id);
+        } catch (RuntimeException) {
+            return false;
+        }
+
+        $url = $page->url ?? '';
+        //Only the item's own variant, not the one of the request doing the deleting: the other variant's file is
+        //left behind otherwise. The other variant's cached page stays, so its file stays too.
+        $mobile = $page?->isMobile() ?? false;
 
         if (
             $this->captureCacheStore !== null
             && $url !== ''
             && $this->captureCacheStore->has(Utils::uriFor($url), $mobile)
-            && !$this->captureCacheStore->delete(Utils::uriFor($url))
+            && !$this->captureCacheStore->delete(Utils::uriFor($url), $mobile)
         ) {
                 return false;
         }
@@ -111,11 +119,20 @@ class PageCacheInvalidator
             return false;
         }
 
-        foreach ($this->repository->getIterator() as $item) {
-            $tags = $this->repository->getTags($item);
+        try {
+            // Collected first: deleting while the records are read could skip some
+            $ids = [];
 
-            if (!empty($tags) && $tags[0] == 'pagecache') {
-                $return &= (int)$this->repository->delete($item);
+            foreach ($this->repository->cachedPages() as $page) {
+                $ids[] = $page->id;
+            }
+        } catch (RuntimeException) {
+            return false;
+        }
+
+        foreach ($ids as $id) {
+            if ($id !== '') {
+                $return &= (int)$this->repository->delete($id);
             }
         }
 

@@ -29,6 +29,11 @@ class CssSelector extends \CodeAlfa\Css2Xpath\Selector\CssSelector implements Cs
 {
     protected ?ClassSelector $appendedClass = null;
 
+    /**
+     * A pseudo-class added to the last compound selector, rendered before its pseudo-element
+     */
+    protected string $appendedPseudoClass = '';
+
     public static function load(string $css): static
     {
         $selectorFactory = new CssSelectorFactory();
@@ -44,6 +49,7 @@ class CssSelector extends \CodeAlfa\Css2Xpath\Selector\CssSelector implements Cs
             . $this->renderAttributeSelector()
             . $this->renderPseudoClassSelector()
             . $this->renderAppendedClass()
+            . $this->appendedPseudoClass
             . $this->renderPseudoElementSelector()
             . $this->renderDescendant();
     }
@@ -144,6 +150,22 @@ class CssSelector extends \CodeAlfa\Css2Xpath\Selector\CssSelector implements Cs
         }
 
         $this->appendedClass = new ClassSelector($class);
+
+        return $this;
+    }
+
+    /**
+     * @param string $pseudoClass A pseudo-class with its colon, such as `:where(.a)`
+     */
+    public function appendPseudoClass(string $pseudoClass): static
+    {
+        if (($descendant = $this->getDescendant()) instanceof CssSelector) {
+            $descendant->appendPseudoClass($pseudoClass);
+
+            return $this;
+        }
+
+        $this->appendedPseudoClass .= $pseudoClass;
 
         return $this;
     }

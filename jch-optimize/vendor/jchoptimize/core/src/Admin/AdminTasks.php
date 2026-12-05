@@ -28,7 +28,9 @@ use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Exception;
 use JchOptimize\Core\FeatureHelpers\AvifWebp;
 use JchOptimize\Core\Helper as CoreHelper;
+use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Htaccess;
+use JchOptimize\Core\PageCache\CaptureCacheHtaccessManager;
 use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Platform\PluginInterface;
 use JchOptimize\Core\Settings\SettingsRegistry;
@@ -67,6 +69,12 @@ class AdminTasks implements LoggerAwareInterface, ContainerAwareInterface
     public static string $startHtaccessLine = '## BEGIN EXPIRES CACHING - JCH OPTIMIZE ##';
 
     public static string $endHtaccessLine = '## END EXPIRES CACHING - JCH OPTIMIZE ##';
+
+    /**
+     * The lines around the capture cache's rules (CaptureCacheHtaccessManager), here since the free WordPress plugin
+     * leaves the capture cache's classes out and its deactivation still removes them
+     */
+    public const CAPTURE_CACHE_LINES = ['## BEGIN CAPTURE CACHE - JCH OPTIMIZE ##', '## END CAPTURE CACHE - JCH OPTIMIZE ##'];
 
     public function leverageBrowserCaching(?bool &$success = null): ?string
     {
@@ -197,6 +205,7 @@ APACHECONFIG;
                 $expires,
                 [self::$startHtaccessLine, self::$endHtaccessLine]
             );
+            $this->writeCaptureCacheRules();
 
             return null;
         } catch (Exception\FileNotFoundException $e) {
@@ -209,6 +218,27 @@ APACHECONFIG;
     public function cleanHtaccess(): void
     {
         Htaccess::cleanHtaccess($this->pathsUtils, [self::$startHtaccessLine, self::$endHtaccessLine]);
+        Htaccess::cleanHtaccess($this->pathsUtils, self::CAPTURE_CACHE_LINES);
+    }
+
+    /**
+     * In Pro, the capture cache's rules go in with these whether or not capture cache is on, since they don't change
+     * with it (CaptureCacheHtaccessManager::update()), and what they serve is set from the settings.
+     */
+    private function writeCaptureCacheRules(): void
+    {
+        try {
+            $container = $this->getContainer();
+
+            if ($container->get(EditionInterface::class)->isPro()) {
+                $container->get(CaptureCacheHtaccessManager::class)->update();
+            }
+        } catch (Throwable $e) {
+            $this->logger?->warning('Couldn\'t add the capture cache rules to .htaccess: {error}', [
+                'error' => $e->getMessage(),
+                'exception' => $e,
+            ]);
+        }
     }
 
 

@@ -17,8 +17,14 @@ use JchOptimize\Core\Css\Components\CssUrl;
 use JchOptimize\Core\Exception\InvalidArgumentException;
 use JchOptimize\Core\Helper;
 
+use function array_map;
+use function max;
 use function preg_match;
 use function preg_replace_callback;
+use function strpos;
+use function strrpos;
+use function substr;
+use function trim;
 
 trait ModifyCssUrlsTrait
 {
@@ -28,7 +34,11 @@ trait ModifyCssUrlsTrait
     {
         $regex = '(' . self::cssUrlToken() . ')(\s*,)?';
 
-        $css = preg_replace_callback("#{$regex}#i", function ($matches) use ($cssUrlProcessor, $css) {
+        $css = preg_replace_callback("#{$regex}#i", function (array $captures) use ($cssUrlProcessor, $css): string {
+            // With PREG_OFFSET_CAPTURE each group is its text and its offset
+            $offset = (int)$captures[0][1];
+            $matches = array_map(static fn(array $capture): string => (string)$capture[0], $captures);
+
             if (empty($matches[0])) {
                 return $matches[0];
             }
@@ -40,6 +50,7 @@ trait ModifyCssUrlsTrait
             }
 
             $cssUrl->setImportantContext($this->evaluateImportantContext($css));
+            $cssUrl->setPropertyContext(self::propertyBefore($css, $offset));
             $originalCssUrl = clone $cssUrl;
             $modifiedCssUrl = $cssUrlProcessor->processCssUrls($cssUrl);
 
@@ -54,7 +65,7 @@ trait ModifyCssUrlsTrait
             $trailingComma = $matches[2] ?? '';
 
             return $modifiedCssUrl->render() . $trailingComma;
-        }, $css) ?? $css;
+        }, $css, -1, $count, PREG_OFFSET_CAPTURE) ?? $css;
 
         //Remove any empty background declarations, or trailing commas from multiple URLs
         return Helper::removeEmptyBackgroundDeclarations($css);
@@ -70,6 +81,20 @@ trait ModifyCssUrlsTrait
         $cssBlock = Parser::cssBlockToken();
 
         return "(?>[^u/'\"\\\\{}]++|{$bc}|{$esc}|{$dqStr}|{$sqStr}|{$cssBlock}|[/u]++)*?\K(?:{$url}|$)";
+    }
+
+    /**
+     * The name of the property whose value the url() at this offset is in: what is between the start of the
+     * declaration and its colon
+     */
+    private static function propertyBefore(string $css, int $offset): string
+    {
+        $before = substr($css, 0, $offset);
+        $start = max(strrpos($before, ';'), strrpos($before, '{'), strrpos($before, '}'));
+        $declaration = $start === false ? $before : substr($before, $start + 1);
+        $colon = strpos($declaration, ':');
+
+        return $colon === false ? '' : trim(substr($declaration, 0, $colon));
     }
 
     private function evaluateImportantContext(string $cssDeclaration): bool

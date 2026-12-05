@@ -30,6 +30,7 @@ use Exception;
 use FilesystemIterator;
 use JchOptimize\Core\Cache\CacheAdapter;
 use JchOptimize\Core\Cloudflare\CloudflareManager;
+use JchOptimize\Core\Exception\RuntimeException;
 use JchOptimize\Core\Helper;
 use JchOptimize\Core\PageCache\PageCacheInvalidator;
 use JchOptimize\Core\PageCache\PageCacheRepository;
@@ -45,12 +46,14 @@ use function defined;
 use function file_exists;
 use function floor;
 use function in_array;
+use function log10;
+use function max;
 use function md5;
 use function microtime;
+use function min;
 use function number_format;
 use function pow;
 use function sprintf;
-use function str_split;
 use function strlen;
 
 use const INF;
@@ -99,7 +102,7 @@ class CacheMaintainer implements LoggerAwareInterface
     /**
      * Whether the cache storage fell back to the filesystem because the configured adapter couldn't be reached from
      * this process, such as APCu on the command line. Cleaning the cache then doesn't clean the site's cache, but
-     * does delete the Page Cache tags, which are always stored on the filesystem.
+     * does delete the cache records (in the database, or in the taggable cache, which is always on the filesystem).
      */
     public function isUsingFallbackStorage(): bool
     {
@@ -114,12 +117,29 @@ class CacheMaintainer implements LoggerAwareInterface
     {
         $this->sizeDeadline = microtime(true) + $this->sizeTimeLimit;
         $this->sizeIncomplete = false;
+        $this->size = 0;
+        $this->numFiles = 0;
+
+        // The cached pages, which on a large site are most of the cache, from the sizes recorded with them in the
+        // database: reading each of their files didn't finish in time on a site with 36,000 of them
+        $cachedPages = null;
+
+        try {
+            $cachedPages = $this->pageCacheRepository->getRecords()->cachedPagesSize();
+        } catch (RuntimeException $e) {
+            $this->logger?->debug('Couldn\'t read the cached pages\' size: {error}', ['error' => $e->getMessage()]);
+        }
+
+        if ($cachedPages !== null) {
+            $this->size += $cachedPages->bytes;
+            $this->numFiles += $cachedPages->files;
+        }
 
         if ($this->cache instanceof IterableInterface) {
             $this->getIterableCacheSize($this->cache);
         }
 
-        if ($this->pageCacheStorage instanceof IterableInterface) {
+        if ($cachedPages === null && $this->pageCacheStorage instanceof IterableInterface) {
             $this->getIterableCacheSize($this->pageCacheStorage);
         }
 
@@ -146,21 +166,46 @@ class CacheMaintainer implements LoggerAwareInterface
             }
         }
 
-        $decimals = 2;
-        $sz = 'BKMGTP';
-        $factor = (int)floor((strlen((string)$this->size) - 1) / 3);
+        return self::formatCacheSize($this->size, $this->numFiles, $this->sizeIncomplete);
+    }
 
+    /**
+     * The size with a unit, and the number of files. When counting stopped before the end they are only a lower
+     * bound, so each is rounded down to its first digit (173.81M to 100M, 6,847 to 6,000) and marked with a '+',
+     * which reads as at least that much rather than as a figure that changes every time it is counted.
+     *
+     * @return array{string, string}
+     */
+    public static function formatCacheSize(int $size, int $numFiles, bool $incomplete): array
+    {
+        $units = 'BKMGTP';
+        $factor = $size > 0 ? min(strlen($units) - 1, (int)floor((strlen((string)$size) - 1) / 3)) : 0;
+        $value = $size / pow(1024, $factor);
+        $unit = $units[$factor];
 
-        $size = sprintf("%.{$decimals}f", $this->size / pow(1024, $factor)) . (str_split($sz))[$factor];
-        $numFiles = number_format($this->numFiles);
-
-        //The counts are only a lower bound
-        if ($this->sizeIncomplete) {
-            $size .= '+';
-            $numFiles .= '+';
+        if (!$incomplete) {
+            return [sprintf('%.2f', $value) . $unit, number_format($numFiles)];
         }
 
-        return [$size, $numFiles];
+        [$value, $decimals] = self::roundDownToFirstDigit($value);
+        [$files] = self::roundDownToFirstDigit((float)$numFiles);
+
+        return [number_format($value, $decimals, '.', '') . $unit . '+', number_format($files) . '+'];
+    }
+
+    /**
+     * @return array{float, int} The value, and the decimals that show it
+     */
+    private static function roundDownToFirstDigit(float $value): array
+    {
+        if ($value <= 0) {
+            return [0.0, 0];
+        }
+
+        $magnitude = (int)floor(log10($value));
+        $step = pow(10, $magnitude);
+
+        return [floor($value / $step + 1e-9) * $step, max(0, -$magnitude)];
     }
 
     /**
@@ -301,8 +346,11 @@ class CacheMaintainer implements LoggerAwareInterface
             }
         }
 
-        //If all goes well, also delete tags
+        //If all goes well, also delete the cache's records, and the taggable cache, where sites without MySQL keep them
+        //and earlier versions kept them on every site
         if ($success) {
+            $this->pageCacheRepository->getRecords()->clear();
+
             if ($this->taggableCache instanceof ClearByNamespaceInterface) {
                 $this->taggableCache->clearByNamespace($this->cacheUtils->getTaggableCacheNamespace());
             } elseif ($this->taggableCache instanceof FlushableInterface) {

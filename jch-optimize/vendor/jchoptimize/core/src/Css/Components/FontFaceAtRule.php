@@ -132,11 +132,12 @@ class FontFaceAtRule implements CssComponents
         $dqStr = self::doubleQuoteStringToken();
         $sqStr = self::singleQuoteStringToken();
         $esc = self::cssEscapedString();
+        $url = self::cssUrlToken();
         $ws = "(?>\s++|{$bc})*+";
 
         // An unquoted descriptor value can contain @, for example in a scoped font URL.
         return "{$ws}(?<descriptor>[a-zA-Z-]++){$ws}"
-            . ":(?<value>(?>[^;{}/'\"\\\\]++|{$bc}|{$dqStr}|{$sqStr}|{$esc}|/)*+)(?:;|$)";
+            . ":(?<value>(?>[^;{}/'\"\\\\u]++|{$bc}|{$dqStr}|{$sqStr}|{$esc}|{$url}|[u/])*+)(?:;|$)";
     }
 
     public function getDeclarationList(): string

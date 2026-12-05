@@ -16,14 +16,10 @@ namespace JchOptimize\Core\Html;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareInterface;
 use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface as LaminasCacheExceptionInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\Adapter\AdapterOptions;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\IterableInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\StorageInterface;
-use _JchOptimizeVendor\V91\Laminas\Cache\Storage\TaggableInterface;
-use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerAwareTrait;
 use Exception;
+use JchOptimize\Core\Cache\CacheRecordsInterface;
 use JchOptimize\Core\Cache\CallbackCache;
 use JchOptimize\Core\Cache\CallbackCacheInterface;
 use JchOptimize\Core\CacheObject;
@@ -38,6 +34,7 @@ use JchOptimize\Core\FeatureHelpers\ScriptsAfterFirstPaint;
 use JchOptimize\Core\FeatureHelpers\LazyLoadExtended;
 use JchOptimize\Core\FeatureHelpers\LCPImages;
 use JchOptimize\Core\FileInfo;
+use JchOptimize\Core\Helper;
 use JchOptimize\Core\Fonts\FallbackFonts;
 use JchOptimize\Core\Html\CssLayout\CssLayoutPlanner;
 use JchOptimize\Core\Html\Elements\Link;
@@ -45,7 +42,7 @@ use JchOptimize\Core\Html\Elements\Script;
 use JchOptimize\Core\Html\JsLayout\JsLayoutPlanner;
 use JchOptimize\Core\Html\OptimizeCssDelivery\OptimizeCssDeliveryCacheKeyPayload;
 use JchOptimize\Core\ImageAttributes;
-use JchOptimize\Core\PageCache\CurrentPageResolver;
+use JchOptimize\Core\PageCache\PageAssets;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\SerializableTrait;
@@ -56,7 +53,6 @@ use JchOptimize\Core\TypeCast;
 
 use function array_key_last;
 use function array_keys;
-use function array_merge;
 use function defined;
 use function hash;
 use function in_array;
@@ -78,14 +74,14 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         private Combiner $combiner,
         private FilesManager $filesManager,
         private CallbackCacheInterface $callbackCache,
-        /** @var StorageInterface<AdapterOptions>&TaggableInterface&IterableInterface<array-key, string> */
-        private StorageInterface&TaggableInterface&IterableInterface $taggableCache,
+        private CacheRecordsInterface $cacheRecords,
         private HtmlProcessor $processor,
         private ImageAttributes $imageAttributes,
         private ProfilerInterface $jProfiler,
         private CssLayoutPlanner $cssLayoutPlanner,
         private JsLayoutPlanner $jsLayoutPlanner,
-        private EditionInterface $edition
+        private EditionInterface $edition,
+        private PageAssets $pageAssets
     ) {
     }
 
@@ -157,8 +153,8 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
             foreach ($cssTimeLine as $item) {
                 if ($item->isSensitive && $item->node !== null) {
                     $fileInfo = new FileInfo(clone $item->node);
-                    $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css', false, $hit);
-                    $this->updateOptimizeCssDelivery($cacheObj, $item->node, $hit, false);
+                    $cacheObj = $this->getCombinedFiles([$fileInfo], $id, 'css', false);
+                    $this->updateOptimizeCssDelivery($cacheObj, $item->node, false);
                     if ($cacheObj->getDynamicCriticalCss() !== '') {
                         $sensitiveDynamicCriticalCssByOrds[$item->ordinal] = $this->getDynamicCriticalCssEl($cacheObj);
                     }
@@ -171,7 +167,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
             $isLastKey = array_key_last($aCssLinksArray) == $cssLinksKey;
             $this->combiner->setIsLastKey($isLastKey);
 
-            $cssCacheObj = $this->getCombinedFiles($cssInfosArray, $cssCacheId, 'css', $isLastKey, $hit);
+            $cssCacheObj = $this->getCombinedFiles($cssInfosArray, $cssCacheId, 'css', $isLastKey);
             $element = $this->getCssElementFromCacheId($cssCacheId, $cssInfosArray, $cssCacheObj);
             $combinedByGroup[$cssLinksKey] = $element;
             $cacheObjByGroup[$cssLinksKey] = $cssCacheObj;
@@ -179,7 +175,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
             //If Optimize CSS Delivery feature not enabled then we'll need to insert the link to
             //the combined css file in the HTML
             if ($optimizeDelivery) {
-                $this->updateOptimizeCssDelivery($cssCacheObj, $element, $hit, $isLastKey);
+                $this->updateOptimizeCssDelivery($cssCacheObj, $element, $isLastKey);
                 if ($cssCacheObj->getDynamicCriticalCss() !== '') {
                     $dynamicCriticalCssByGroup[$cssLinksKey] = $this->getDynamicCriticalCssEl($cssCacheObj);
                 }
@@ -234,6 +230,31 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
     }
 
     /**
+     * Whether every file of a group to combine is one Settings::JS_ON_INTERACTION_ONLY lists, by its address or, for
+     * an in-page script, its text.
+     *
+     * @param list<FileInfo> $fileInfos
+     */
+    private function onInteractionOnly(array $fileInfos): bool
+    {
+        $list = $this->params->getStringList(Settings::JS_ON_INTERACTION_ONLY);
+
+        if ($list === [] || $fileInfos === []) {
+            return false;
+        }
+
+        foreach ($fileInfos as $fileInfo) {
+            $subject = $fileInfo->hasUri() ? (string)$fileInfo->getUri() : $fileInfo->getContent();
+
+            if (!Helper::findExcludes($list, $subject)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * @param array<int, list<FileInfo>> $aJsLinksArray The files of each group to combine
      */
     private function handleJs(array $aJsLinksArray, string $section): void
@@ -250,6 +271,13 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
                     $jsInfosArray,
                     $jsCacheObj
                 );
+
+                // A combined file of scripts that each load on an interaction only (Settings::JS_ON_INTERACTION_ONLY):
+                // marked as such, so held back by Reduce Unused JavaScript, the fallback timer never releases it.
+                // Only when all of it is listed: one listed script in a file of others is released with them.
+                if ($this->edition->isPro() && $this->onInteractionOnly($jsInfosArray)) {
+                    $combinedByGroup[$aJsLinksKey]->data('jch-on-interaction', '1');
+                }
             }
         }
 
@@ -398,6 +426,7 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
             Settings::LOAD_AVIF_WEBP_IMAGES,
             Settings::LOAD_WEBP_IMAGES,
             Settings::LOAD_AVIF_IMAGES,
+            Settings::EXCLUDE_AVIF_WEBP_IMAGES,
             Settings::CDN_SCHEME,
             Settings::CUSTOMCDNEXTENSIONS,
         ];
@@ -578,43 +607,36 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
     }
 
     /**
+     * Gives the expired cache cleaner the item, and the page being built the item's id
+     *
+     * The item is recorded once, when it is first used: the cleaner finds the item and its age through its record.
+     * The pages that use the item list it in their own records (PageAssets), so nothing is written here for each page
+     * that uses it.
+     *
      * @param non-empty-string $id
      */
-    public function tagStorage(string $id, ?UriInterface $currentUrl = null): void
+    public function tagStorage(string $id): void
     {
-        //If item not already set for tagging, set it
-        $this->taggableCache->addItem($id, 'tag');
-        if ($currentUrl === null) {
-            $currentUrl = $this->getContainer()->get(CurrentPageResolver::class)->resolve();
-        }
-
-        //Always attempt to store tags, item could be set on another page
-        $this->setStorageTags($id, (string)$currentUrl);
-    }
-
-    /**
-     * @param non-empty-string $id
-     */
-    private function setStorageTags(string $id, string $tag): void
-    {
-        $tags = $this->taggableCache->getTags($id);
-
-        //If current tag not yet included, add it.
-        if (is_array($tags) && !in_array($tag, $tags)) {
-            $this->taggableCache->setTags($id, array_merge($tags, [$tag]));
-        } elseif (empty($tags)) {
-            $this->taggableCache->setTags($id, [$tag]);
+        if ($this->pageAssets->add($id)) {
+            $this->cacheRecords->addItems([$id]);
         }
     }
 
     /**
+     * The group's critical CSS, and the background LCP images found in it, for this page: from the cache under this
+     * page's key, or extracted again for this page. Never the ones the combined file came with, even when it was
+     * combined in this request: its files, each cached with the critical CSS of the page that first loaded it, may
+     * come from their own cache entries (CacheManager::cacheContent(), whose key leaves the page out), and a combined
+     * file taken from the cache was combined on whichever page first loaded the group. On seenearme (2026-12-01),
+     * with the cache cleared, the home page loaded after an inner page had the inner page's critical CSS, without its
+     * LCP image's rules, and kept it under its own key until the cache was cleared again.
+     *
      * @throws PregErrorException
      * @throws LaminasCacheExceptionInterface
      */
     private function updateOptimizeCssDelivery(
         CacheObject $cssCacheObj,
         HtmlElementInterface $element,
-        bool $cssPreviouslyCached,
         bool $isLastKey
     ): void {
         /** @var CssProcessor $cssProcessor */
@@ -628,24 +650,26 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         $inputCssId = $keyPayload->toCacheId();
         $cssCacheObj->setCriticalCssId($inputCssId);
 
-        if ($cssPreviouslyCached) {
-            $criticalCssObj = $this->loadCriticalCssCache($inputCssId, $function, $args, $criticalCssAlreadyExisted);
+        $criticalCssObj = $this->loadCriticalCssCache($inputCssId, $function, $args, $criticalCssAlreadyExisted);
+        $this->addToCriticalCssDependencies($criticalCssObj);
 
-            if ($criticalCssAlreadyExisted) {
-                $this->getContainer()->get(CriticalCssDependencies::class)
-                    ->addToCriticalCssAggregate($criticalCssObj->getCriticalCss())
-                    ->addToDynamicCriticalCssAggregate($criticalCssObj->getDynamicCriticalCss())
-                    ->addToPotentialCriticalCssAtRules($criticalCssObj->getPotentialCriticalCssAtRules());
+        $cssCacheObj->setCriticalCss($criticalCssObj->getImports() . $criticalCssObj->getCriticalCss());
+        $cssCacheObj->setDynamicCriticalCss($criticalCssObj->getDynamicCriticalCss());
+        $cssCacheObj->setCriticalCssId($criticalCssObj->getCriticalCssId());
+        // Collected from the rules that are critical (CorrectUrls), so they are this page's as much as its critical CSS
+        $cssCacheObj->setLcpImages($criticalCssObj->getLcpImages());
+
+        if ($isLastKey && $criticalCssAlreadyExisted) {
+            // Cached after it was post-processed: post-processing it again added every @font-face and @keyframes
+            // rule it had inlined a second time.
+            $cssCacheObj->setBelowFoldFontsKeyFrame($criticalCssObj->getBelowFoldFontsKeyFrame());
+
+            foreach ($criticalCssObj->getFontPreloads() as $uri) {
+                $cssCacheObj->addFontPreload($uri);
             }
 
-            $cssCacheObj->setCriticalCss($criticalCssObj->getImports() . $criticalCssObj->getCriticalCss());
-            $cssCacheObj->setDynamicCriticalCss($criticalCssObj->getDynamicCriticalCss());
-            $cssCacheObj->setCriticalCssId($criticalCssObj->getCriticalCssId());
-        } else {
-            $criticalCssAlreadyExisted = false;
-        }
-
-        if ($isLastKey) {
+            $this->getContainer()->get(CriticalCssDependencies::class)->reset();
+        } elseif ($isLastKey) {
             $cssProcessor->postProcessCriticalCss();
         }
 
@@ -660,11 +684,27 @@ class CacheManager implements LoggerAwareInterface, ContainerAwareInterface
         OptimizeCssDeliveryCacheKeyPayload $keyPayload
     ): CacheObject {
         $cssProcessor->setCssInfos(new FileInfo($element));
-        $this->getContainer()->get(CriticalCssDependencies::class)
-            ->addToPotentialCriticalCssAtRules($cssProcessor->getCacheObj()->getPotentialCriticalCssAtRules());
+        // Extracting adds the LCP images of this page's critical rules to the ones the combined file came with
+        $cssProcessor->getCacheObj()->setLcpImages([]);
         $cssProcessor->optimizeCssDelivery();
 
         return $cssProcessor->getCacheObj();
+    }
+
+    /**
+     * Gives the post-processing of the critical CSS a group's critical CSS and its @font-face and @keyframes rules,
+     * from the group's combined file, or its critical CSS when that was cached. Its files aren't always processed in
+     * this request: when the combined file is new, a file in it, or a file it imports, may come from its own cache
+     * entry, cached on another page. Each page of havenofhope (2026-12-01) has a stylesheet of its own importing the
+     * same Google Fonts, and a page whose stylesheet wasn't cached yet lost their @font-face rules, the menu showing in
+     * its fallback font until the page was reloaded. Added after the group's cache key, whichever way it was built.
+     */
+    private function addToCriticalCssDependencies(CacheObject $cacheObj): void
+    {
+        $this->getContainer()->get(CriticalCssDependencies::class)
+            ->addToCriticalCssAggregate($cacheObj->getCriticalCss())
+            ->addToDynamicCriticalCssAggregate($cacheObj->getDynamicCriticalCss())
+            ->addToPotentialCriticalCssAtRules($cacheObj->getPotentialCriticalCssAtRules());
     }
 
     /**

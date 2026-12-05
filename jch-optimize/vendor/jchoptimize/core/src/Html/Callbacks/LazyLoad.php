@@ -13,6 +13,7 @@
 
 namespace JchOptimize\Core\Html\Callbacks;
 
+use _JchOptimizeVendor\V91\GuzzleHttp\Psr7\UriResolver;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use Exception;
@@ -38,16 +39,24 @@ use JchOptimize\Core\Html\Elements\Source;
 use JchOptimize\Core\Html\Elements\Style;
 use JchOptimize\Core\Html\Elements\Video;
 use JchOptimize\Core\Html\HtmlElementInterface;
+use JchOptimize\Core\Html\LazySizes;
 use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\PageCache\CurrentPageResolver;
+use JchOptimize\Core\Platform\PathsInterface;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
+use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
+use JchOptimize\Core\Uri\OriginClassifier;
+use JchOptimize\Core\Uri\UriConverter;
 use JchOptimize\Core\Uri\Utils;
 
 use function array_merge;
 use function defined;
+use function file_exists;
 use function implode;
 use function in_array;
+use function json_encode;
+use function md5;
 use function preg_match;
 use function trim;
 
@@ -95,7 +104,9 @@ class LazyLoad extends AbstractCallback
     public function __construct(
         Container $container,
         SettingsRegistry $params,
-        private EditionInterface $edition
+        private EditionInterface $edition,
+        // Shared: it tells LazySizes::loadAssets() whether an image on the page is lazy-loaded with it
+        private LazySizes $lazySizes
     )
     {
         parent::__construct($container, $params);
@@ -182,7 +193,7 @@ class LazyLoad extends AbstractCallback
             && ($this->section == 'below_fold') || $this->elementIncluded($element)
         ) {
             if ($element instanceof Img) {
-                $element->loading('lazy');
+                $this->lazySizes->lazyLoadImage($element);
             }
 
             if ($element instanceof Iframe) {
@@ -196,7 +207,7 @@ class LazyLoad extends AbstractCallback
             }
 
             if ($element instanceof Picture && $element->hasChildren()) {
-                $this->lazyLoadChildren($element);
+                $this->lazyLoadPicture($element);
             }
 
             if ($isChild) {
@@ -289,6 +300,31 @@ class LazyLoad extends AbstractCallback
     }
 
     /**
+     * Its image is lazy-loaded by lazysizes, and its sources with it: the browser would load a source whatever the
+     * image's src is.
+     */
+    private function lazyLoadPicture(Picture $element): void
+    {
+        $lazyLoaded = false;
+
+        foreach ($element->getChildren() as $child) {
+            if ($child instanceof Img) {
+                $lazyLoaded = $this->lazySizes->lazyLoadImage($child) || $lazyLoaded;
+            }
+        }
+
+        if (!$lazyLoaded) {
+            return;
+        }
+
+        foreach ($element->getChildren() as $child) {
+            if ($child instanceof Source) {
+                $this->lazySizes->lazyLoadSource($child);
+            }
+        }
+    }
+
+    /**
      * @param string $section above_fold or below_fold
      * @param bool $lazyLoad Whether Lazy Load Images is on
      */
@@ -362,6 +398,10 @@ class LazyLoad extends AbstractCallback
                         $lcpImageObj = $this->getContainer()->get(LCPImages::class);
 
                         if ($lcpImageObj->preloadLcpImagePerViewPort($imageUri)) {
+                            return true;
+                        }
+
+                        if ($lcpImageObj->identifies($element) && $lcpImageObj->preloadIdentifiedLcpImage($imageUri)) {
                             return true;
                         }
                     }
@@ -445,12 +485,23 @@ class LazyLoad extends AbstractCallback
                 $style->addChild(".{$class}{background-image: {$bgUrlStr} !important;}");
                 $fileInfo = new FileInfo($style);
                 $fileInfo->setAboveFold(true);
+                // The copies of its images go into the style's cache key, so the copies Optimize Images makes later
+                // are used, and preloaded when the image is the LCP image
+                $fileInfo->setCacheVariant($this->copiesSignature($bgUrls));
                 /** @see Combiner::combineFiles() */
                 $cacheObject = $this->getContainer()->get(Combiner::class)->combineFiles([$fileInfo]);
+                $lcpImages = $this->getContainer()->get(LCPImages::class);
+                // An element LCP Id/Class names has its background preloaded as a configured LCP image: the
+                // candidates kept for Page Experience are the image and its copies, each with its media
+                $identified = $this->params->isEnabled(Settings::LCP_IMAGES_ENABLE) && $lcpImages->identifies($element);
 
                 foreach ($cacheObject->getLcpImages() as $lcpImage) {
+                    if ($identified && $lcpImage->fieldOriginal !== null) {
+                        $lcpImage = $lcpImage->asConfigured();
+                    }
+
                     /** @see LCPImages::processCssLcpImage() */
-                    $this->getContainer()->get(LCPImages::class)->processCssLcpImage($lcpImage);
+                    $lcpImages->processCssLcpImage($lcpImage);
                 }
 
                 $style->replaceChild(0, $cacheObject->getContents());
@@ -470,6 +521,63 @@ class LazyLoad extends AbstractCallback
         }
 
         $this->getContainer()->get(ResponsiveImages::class)->convert($element);
+    }
+
+    /**
+     * Which copies of the images exist: their AVIF and WebP copies and their responsive images. Empty when there are
+     * none, so the key of a style whose images have no copies is the same as before copies counted.
+     *
+     * @param list<string> $cssUrls The url() tokens of the images
+     */
+    private function copiesSignature(array $cssUrls): string
+    {
+        $c = $this->getContainer();
+        $copies = [];
+
+        foreach ($cssUrls as $cssUrl) {
+            try {
+                $uri = CssUrl::load($cssUrl)->getUri();
+            } catch (InvalidArgumentException) {
+                continue;
+            }
+
+            if (!$uri instanceof UriInterface) {
+                continue;
+            }
+
+            $uri = UriResolver::resolve($c->get(SystemUriResolverInterface::class)->documentBaseUri(), $uri);
+
+            if (!$c->get(OriginClassifier::class)->isInternal($uri)) {
+                continue;
+            }
+
+            $found = [];
+
+            if ($this->params->isEnabled(Settings::LOAD_AVIF_WEBP_IMAGES)) {
+                $avifWebp = $c->get(AvifWebp::class);
+                $path = UriConverter::uriToFilePath(
+                    $uri,
+                    $c->get(PathsInterface::class),
+                    $c->get(SystemUriResolverInterface::class)
+                );
+
+                foreach ([$avifWebp->getAvifPath($path), $avifWebp->getWebpPath($path)] as $copy) {
+                    if (file_exists($copy)) {
+                        $found[] = $copy;
+                    }
+                }
+            }
+
+            if ($this->params->isEnabled(Settings::LOAD_RESPONSIVE_IMAGES)) {
+                $found = array_merge($found, $c->get(ResponsiveImages::class)->getResponsiveImages($uri));
+            }
+
+            if ($found !== []) {
+                $copies[(string)$uri] = $found;
+            }
+        }
+
+        return $copies === [] ? '' : md5((string)json_encode($copies));
     }
 
     private function hasSources(Picture $picture): bool

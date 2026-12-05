@@ -28,8 +28,10 @@ function jchLazyLoadBgImages(root = document) {
             const elements = root.querySelectorAll(valid.join(','));
 
             elements.forEach((element) => {
+                // lazysizes reads the visibility of an element's parent, and the root element's is the document
                 if (
                     element
+                    && element !== document.documentElement
                     && !element.classList.contains('jch-lazyload')
                     && !element.classList.contains('jch-lazyloaded')
                 ) {
@@ -42,29 +44,15 @@ function jchLazyLoadBgImages(root = document) {
     }
 }
 
-// Initial run on full document
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => jchLazyLoadBgImages(document));
-} else {
+// Marks what is in the page once it has loaded, then lets the CSS give its background to whatever is added to it later:
+// what a script adds, Reduce DOM's sections among them, is shown on demand or only read for its style
+function jchLazyLoadBgImagesReady() {
     jchLazyLoadBgImages(document);
+    document.documentElement.classList.add('jch-lazyload-ready');
 }
 
-// Respond to lazy DOM block loads
-document.addEventListener('jch:domBlockLoaded', (event) => {
-    const target = event.detail && event.detail.target ? event.detail.target : document;
-
-    // Process only inside the new block (or entire doc if no target provided)
-    jchLazyLoadBgImages(target);
-
-    // Run LazySizes refresh. Some versions of LazySizes accept a subtree arg.
-    if (window.jchLazySizes && window.jchLazySizes.loader) {
-        const loader = window.jchLazySizes.loader;
-        if (typeof loader.checkElems === 'function') {
-            // Some LazySizes builds support a parameter (root) to limit scanning;
-            loader.checkElems(target);
-        } else if (typeof window.lazySizes !== 'undefined' && window.lazySizes.autoSizer) {
-            // fallback if using plain lazySizes
-            window.lazySizes.autoSizer.checkElems(target);
-        }
-    }
-});
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', jchLazyLoadBgImagesReady);
+} else {
+    jchLazyLoadBgImagesReady();
+}

@@ -13,26 +13,19 @@
 
 namespace JchOptimize\Core\PageCache;
 
-use _JchOptimizeVendor\V91\Laminas\Cache\Exception\ExceptionInterface;
-use JchOptimize\Core\Preview\PreviewOverlay;
+use JchOptimize\Core\Exception\RuntimeException;
 use JchOptimize\Core\Uri\Utils;
 
-use function array_slice;
-use function count;
+use function array_map;
 use function defined;
-use function explode;
-use function is_string;
-use function parse_str;
-use function parse_url;
-use function str_contains;
-use function str_starts_with;
 use function time;
-use function usort;
-
-use const PHP_URL_QUERY;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
+/**
+ * The Page Cache list: a page of it, and how many pages it has, from the cache records
+ * (Cache\CacheRecordsInterface::findCachedPages()), which only read the rows shown where they are in the database.
+ */
 class PageCacheItemQuery
 {
     /**
@@ -60,117 +53,66 @@ class PageCacheItemQuery
     }
 
     /**
+     * How many pages the list has with its filters
+     *
+     * @return int<0, max>
+     * @throws RuntimeException When the records can't be read
+     */
+    public function count(?CaptureCacheStore $captureCacheStore = null): int
+    {
+        return $this->repository->getRecords()->countCachedPages($this->criteria($captureCacheStore));
+    }
+
+    /**
+     * A page of the list. Whether the capture cache holds each page shown is checked, and its record corrected when
+     * it's wrong, such as after the capture cache's folder was deleted.
+     *
+     * @param int $limit 0 for all
      * @return list<PageCacheItem>
-     * @throws ExceptionInterface
+     * @throws RuntimeException When the records can't be read
+     */
+    public function getPage(int $offset, int $limit, ?CaptureCacheStore $captureCacheStore = null): array
+    {
+        $pages = $this->repository->getRecords()->findCachedPages(
+            $this->criteria($captureCacheStore),
+            $offset,
+            $limit
+        );
+
+        if ($captureCacheStore !== null) {
+            foreach ($pages as $i => $page) {
+                $uri = Utils::uriFor($page->url);
+                $captured = $captureCacheStore->has($uri, $page->isMobile());
+
+                if ($captured !== $page->captured) {
+                    $size = $captured ? $captureCacheStore->size($uri, $page->isMobile()) : 0;
+                    $this->repository->markCaptured($page->id, $captured, $size);
+                    $pages[$i] = $page->withCaptured($captured, $size);
+                }
+            }
+        }
+
+        return array_map(static fn(PageRecord $page): PageCacheItem => $page->toItem(), $pages);
+    }
+
+    /**
+     * The first page of the list, of list_limit rows, or all of them
+     *
+     * @return list<PageCacheItem>
+     * @throws RuntimeException When the records can't be read
      */
     public function getItems(?CaptureCacheStore $captureCacheStore = null): array
     {
-        $items = [];
-
-        foreach ($this->repository->getIterator() as $cacheItem) {
-            $tags = $this->repository->getTags($cacheItem);
-            $metaData = $this->repository->getMetadata($cacheItem);
-
-            if (count($tags) < 4 || $tags[0] != 'pagecache') {
-                continue;
-            }
-
-            $url = $tags[1];
-
-            if (self::isPreview($url)) {
-                continue;
-            }
-
-            $mtime = $metaData['mtime'] ?? 0;
-
-            if (!empty($this->filters['filter_time-1']) && time() < $mtime + (int)$this->filters['filter_time-1']) {
-                continue;
-            }
-
-            if (!empty($this->filters['filter_time-2']) && time() >= $mtime + (int)$this->filters['filter_time-2']) {
-                continue;
-            }
-
-            if (!empty($this->filters['filter_search']) && !str_contains($url, $this->filters['filter_search'])) {
-                continue;
-            }
-
-            if (!empty($this->filters['filter_device']) && $tags[2] != $this->filters['filter_device']) {
-                continue;
-            }
-
-            if (!empty($this->filters['filter_adapter']) && $tags[3] != $this->filters['filter_adapter']) {
-                continue;
-            }
-
-            $items[] = new PageCacheItem($cacheItem, $tags[1], $tags[2], $tags[3], 'no', $mtime);
-        }
-
-        $this->sortItems($items, $this->lists['list_fullordering']);
-
-        if (!empty($this->lists['list_limit'])) {
-            $items = array_slice($items, 0, (int)$this->lists['list_limit']);
-        }
-
-        if ($captureCacheStore === null) {
-            return $items;
-        }
-
-        $filteredItems = [];
-        foreach ($items as $item) {
-            $item = $item->withHttpRequest($captureCacheStore->has(
-                Utils::uriFor($item->url),
-                $item->device === 'Mobile'
-            ) ? 'yes' : 'no');
-
-            if (
-                !empty($this->filters['filter_http-request'])
-                && $item->httpRequest != $this->filters['filter_http-request']
-            ) {
-                continue;
-            }
-
-            $filteredItems[] = $item;
-        }
-
-        if (str_starts_with($this->lists['list_fullordering'], 'http-request')) {
-            $this->sortItems($filteredItems, $this->lists['list_fullordering']);
-        }
-
-        return $filteredItems;
+        return $this->getPage(0, (int)($this->lists['list_limit'] ?? 0), $captureCacheStore);
     }
 
-    /**
-     * An optimization run caches its previews (PreviewOverlay::QUERY_PARAM) like any page, so it measures them as
-     * visitors would get them. They are the run's, not the site's pages, so the list leaves them out; they expire
-     * with the cache, and deleting all the cache deletes them too.
-     */
-    private static function isPreview(string $url): bool
+    private function criteria(?CaptureCacheStore $captureCacheStore): PageListCriteria
     {
-        $query = parse_url($url, PHP_URL_QUERY);
-
-        if (!is_string($query) || $query === '') {
-            return false;
-        }
-
-        parse_str($query, $params);
-
-        return isset($params[PreviewOverlay::QUERY_PARAM]);
-    }
-
-    /**
-     * @param list<PageCacheItem> $items
-     */
-    private function sortItems(array &$items, string $fullOrdering): void
-    {
-        [$orderBy, $dir] = explode(' ', $fullOrdering) + [1 => 'ASC'];
-
-        usort($items, function (PageCacheItem $a, PageCacheItem $b) use ($orderBy, $dir): int {
-            if ($dir == 'ASC') {
-                return $a->orderingValue($orderBy) <=> $b->orderingValue($orderBy);
-            }
-
-            return $b->orderingValue($orderBy) <=> $a->orderingValue($orderBy);
-        });
+        return PageListCriteria::fromFilters(
+            $this->filters,
+            $this->lists['list_fullordering'],
+            $captureCacheStore !== null,
+            time()
+        );
     }
 }

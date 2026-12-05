@@ -20,6 +20,7 @@ use _JchOptimizeVendor\V91\Joomla\DI\ContainerAwareTrait;
 use _JchOptimizeVendor\V91\Psr\Http\Message\UriInterface;
 use CodeAlfa\Minify\Css;
 use CodeAlfa\Minify\Js;
+use JchOptimize\Core\FeatureHelpers\ScriptsAfterFirstPaint;
 use JchOptimize\Core\Exception\PropertyNotFoundException;
 use JchOptimize\Core\FeatureHelpers\Fonts;
 use JchOptimize\Core\FileInfo;
@@ -513,6 +514,18 @@ class FilesManager implements ContainerAwareInterface
             }
         } else {
             $content = implode('', array_map('strval', $script->getChildren()));
+
+            // An in-page script that loads a file listed to load after the first paint (Google Tag Manager's snippet)
+            // stays where it is, out of the bundles, as the file would (FeatureHelpers\ScriptsAfterFirstPaint)
+            if (
+                $this->edition->isPro()
+                && ScriptsAfterFirstPaint::inlineLoadsListedFile($content, $this->params->getStringList(Settings::JS_AFTER_FIRST_PAINT))
+            ) {
+                $decision->isExcluded = true;
+                $decision->isIeo = true;
+
+                return $decision;
+            }
 
             if ($this->sectionExcludes !== null) {
                 $content = Js::optimize($content);

@@ -609,6 +609,13 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                     __('Critical inline modules', 'jch-optimize'),
                     __('You can exclude inline modules in a similar manner as outlined above.', 'jch-optimize')
                 ],
+                'js_on_interaction_only'       => [
+                    __('Load these only on interaction', 'jch-optimize'),
+                    __(
+                        'Scripts held back by Reduce Unused JavaScript that are only needed once a visitor uses the page, such as a form\'s captcha. They load on the visitor\'s first interaction and never after the 10 seconds that load the other held-back scripts when nobody interacts. Don\'t list a script anything on the page needs without an interaction, such as a slider that plays by itself. Enter part of each file\'s address, or of an in-page script\'s text.',
+                        'jch-optimize'
+                    )
+                ],
                 'critical_js_configure_helper' => [
                     __('Configure helper', 'jch-optimize'),
                     __('Open the modal to help configure the Critical JavaScript', 'jch-optimize')
@@ -854,6 +861,13 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                     __('Load AVIF images', 'jch-optimize'),
                     __('Loads available AVIF images, if \'Loads AVIF/WEBP images\' is enabled.', 'jch-optimize'),
                 ],
+                'exclude_avif_webp_images'    => [
+                    __('Exclude these images', 'jch-optimize'),
+                    __(
+                        'Images that keep their own format, in the page and in stylesheets, when a script reads an image\'s address and needs it as written. For example, Leaflet maps find their marker icons from the address of marker-icon.png in Leaflet\'s stylesheet, and show no markers when it is an AVIF or WEBP copy\'s. Select an image or enter part of its address, for example marker-icon.png.',
+                        'jch-optimize'
+                    )
+                ],
                 'unsupported_browsers_policy' => [
                     __('WEBP load policy', 'jch-optimize'),
                     __(
@@ -950,7 +964,7 @@ In some cases when Remove Unused CSS is enabled, you may need to add the CSS Sel
                 'pro_lcp_identifiers'   => [
                     __('LCP id/class', 'jch-optimize'),
                     __(
-                        'Add the id or class of your LCP images here. Ensure the class is only shared by other LCP images, you only need one per page.',
+                        'Add the id or class of your LCP images here, or of the element whose background image is the LCP image when the image is in its style attribute. Ensure the class is only shared by other LCP images, you only need one per page.',
                         'jch-optimize'
                     )
                 ],

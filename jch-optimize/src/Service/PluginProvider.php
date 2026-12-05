@@ -5,7 +5,6 @@ namespace JchOptimize\WordPress\Service;
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\DI\ServiceProviderInterface;
 use _JchOptimizeVendor\V91\Psr\Log\LoggerInterface;
-use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Admin\AdminTasks;
 use JchOptimize\Core\Cloudflare\CloudflareManager;
 use JchOptimize\Core\Model\CacheMaintainer;
@@ -125,7 +124,6 @@ class PluginProvider implements ServiceProviderInterface
         return new Installer(
             $container->get(SettingsRegistry::class),
             $container->get(AdminTasks::class),
-            $container->get(OptimizedImages::class),
             $container->get(CacheMaintainer::class),
             $container
         );

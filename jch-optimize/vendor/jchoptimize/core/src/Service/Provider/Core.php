@@ -29,6 +29,7 @@ use JchOptimize\Core\Admin\Icons;
 use JchOptimize\Core\Admin\MultiSelectItems;
 use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Build\VersionInterface;
+use JchOptimize\Core\Cache\CacheRecordsInterface;
 use JchOptimize\Core\Cache\CallbackCacheInterface;
 use JchOptimize\Core\Cdn\Cdn;
 use JchOptimize\Core\Cloudflare\CloudflareApiClient;
@@ -59,11 +60,13 @@ use JchOptimize\Core\Html\FilesManager;
 use JchOptimize\Core\Html\HtmlManager;
 use JchOptimize\Core\Html\HtmlProcessor;
 use JchOptimize\Core\Html\JsLayout\JsLayoutPlanner;
+use JchOptimize\Core\Html\LazySizes;
 use JchOptimize\Core\Html\SmartCombinePlanner;
 use JchOptimize\Core\ImageAttributes;
 use JchOptimize\Core\Model\CacheMaintainer;
 use JchOptimize\Core\Optimize;
 use JchOptimize\Core\OptimizationRequestPolicy;
+use JchOptimize\Core\PageCache\PageAssets;
 use JchOptimize\Core\PageCache\PageCacheInvalidator;
 use JchOptimize\Core\PageCache\PageCacheRepository;
 use JchOptimize\Core\Platform\AdminInterface;
@@ -148,6 +151,14 @@ class Core implements ServiceProviderInterface
         $container->share(CssLayoutPlanner::class, fn() => new CssLayoutPlanner());
         $container->share(JsLayoutPlanner::class, fn() => new JsLayoutPlanner());
 
+        $container->share(LazySizes::class, fn(Container $container): LazySizes => new LazySizes(
+            $container->get(SettingsRegistry::class),
+            $container->get(EditionInterface::class),
+            $container->get(CacheManager::class),
+            $container->get(PathsInterface::class),
+            $container->get(VersionInterface::class)
+        ));
+
         //Set up events management
         /** @var SharedEventManager $sharedEvents */
         $sharedEvents = $container->get(SharedEventManager::class);
@@ -160,6 +171,18 @@ class Core implements ServiceProviderInterface
                 'listener' => ImageAttributes::class,
                 'method' => 'loadImageAttributesCss'
             ], $container)
+        );
+
+        // After the Pro listeners that add what lazysizes reads (LazyLoadExtended::lazyLoadCssBackgroundImages())
+        $sharedEvents->attach(
+            HtmlManager::class,
+            'postProcessHtml',
+            new LazyListener([
+                /** @see LazySizes::loadAssets() */
+                'listener' => LazySizes::class,
+                'method' => 'loadAssets'
+            ], $container),
+            -100
         );
 
         $sharedEvents->attach(
@@ -228,13 +251,14 @@ class Core implements ServiceProviderInterface
             $container->get(Combiner::class),
             $container->get(FilesManager::class),
             $container->get(CallbackCacheInterface::class),
-            LaminasCache::getTaggableCache($container),
+            $container->get(CacheRecordsInterface::class),
             $container->get(HtmlProcessor::class),
             $container->get(ImageAttributes::class),
             $container->get(ProfilerInterface::class),
             $container->get(CssLayoutPlanner::class),
             $container->get(JsLayoutPlanner::class),
-            $container->get(EditionInterface::class)
+            $container->get(EditionInterface::class),
+            $container->get(PageAssets::class)
         );
         $cacheManager->setContainer($container);
         $cacheManager->setLogger($container->get(LoggerInterface::class));

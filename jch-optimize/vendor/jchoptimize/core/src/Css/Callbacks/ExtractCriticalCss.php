@@ -28,10 +28,7 @@ use JchOptimize\Core\Settings\SettingsRegistry;
 
 use function defined;
 use function in_array;
-use function preg_split;
 use function str_contains;
-
-use const PREG_SPLIT_NO_EMPTY;
 
 defined('_JCH_EXEC') or die('Restricted access');
 
@@ -96,7 +93,7 @@ class ExtractCriticalCss extends AbstractCallback
         $selectorList = $cssComponent->getSelectorList();
         $selectorListKey = $this->normalizeSelectorList($selectorList);
 
-        $selectors = $this->getSelectorsFromList($selectorList);
+        $selectors = CssRule::splitSelectorList($selectorList);
 
         foreach ($selectors as $selector) {
             if (
@@ -257,13 +254,5 @@ class ExtractCriticalCss extends AbstractCallback
         $this->cacheObject->merge($this->correctUrls->getCacheObject());
 
         return $this->cacheObject;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function getSelectorsFromList(string $selectorList): array
-    {
-        return preg_split("#(?>[^,(]++|\([^)]*+\))*?\K(?:,|$)#", $selectorList, 0, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 }

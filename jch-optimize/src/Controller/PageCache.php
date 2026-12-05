@@ -15,10 +15,8 @@ namespace JchOptimize\WordPress\Controller;
 
 use _JchOptimizeVendor\V91\Joomla\DI\Container;
 use _JchOptimizeVendor\V91\Joomla\Input\Input;
-use _JchOptimizeVendor\V91\Laminas\Paginator\Adapter\ArrayAdapter;
-use _JchOptimizeVendor\V91\Laminas\Paginator\Paginator;
-use _JchOptimizeVendor\V91\Laminas\Paginator\ScrollingStyle\Sliding;
 use JchOptimize\Core\Mvc\Controller;
+use JchOptimize\Core\PageCache\PageListPages;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Contracts\WillEnqueueAssets;
@@ -118,15 +116,15 @@ class PageCache extends Controller implements WillEnqueueAssets
         $limit = (int)$this->model->getState()->get('list_limit', '20');
         $page = (int)$input->get('list_page', '1');
 
-        $paginator = new Paginator(new ArrayAdapter($this->model->getItems()));
-        $paginator->setCurrentPageNumber($page)
-                  ->setItemCountPerPage($limit);
+        $total = $this->model->getTotal();
+        $pages = PageListPages::create($total, $limit, $page);
 
         $this->view->setData([
-            'items'       => $paginator,
+            // Only the page shown is read from the cache records
+            'items'       => $this->model->getPage($pages->offset, $pages->limit),
+            'total'       => $total,
             'tab'         => 'pagecache',
-            // Passing the style avoids Paginator's ScrollingStyleFactory, which isn't scoped: only Sliding is shipped.
-            'paginator'   => $paginator->getPages(new Sliding()),
+            'paginator'   => $pages,
             'pageLink'    => $this->redirect,
             'action'      => $this->redirect,
             'adapter'     => $this->model->getAdapterName(),

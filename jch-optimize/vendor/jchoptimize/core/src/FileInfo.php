@@ -41,6 +41,11 @@ class FileInfo
 
     private ?bool $aboveFold = null;
 
+    /**
+     * Part of the file's cache key besides its contents, such as which copies of its images exist
+     */
+    private string $cacheVariant = '';
+
     public function __construct(
         protected HtmlElementInterface|CssComponents $element,
         protected ?bool $isSensitive = false
@@ -156,13 +161,20 @@ class FileInfo
      */
     public function __serialize(): array
     {
-        return [
+        $data = [
             'uri' => (string)$this->uri,
             'content' => $this->content,
             'media' => $this->media,
             'layer' => $this->layer,
             'supports' => $this->supports,
         ];
+
+        // Only when there is one, so the cache keys of the other files stay as they were
+        if ($this->cacheVariant !== '') {
+            $data['cache_variant'] = $this->cacheVariant;
+        }
+
+        return $data;
     }
 
     /**
@@ -175,6 +187,12 @@ class FileInfo
         $this->media = TypeCast::toString($data['media'] ?? '');
         $this->layer = TypeCast::toString($data['layer'] ?? '');
         $this->supports = TypeCast::toString($data['supports'] ?? '');
+        $this->cacheVariant = TypeCast::toString($data['cache_variant'] ?? '');
+    }
+
+    public function setCacheVariant(string $cacheVariant): void
+    {
+        $this->cacheVariant = $cacheVariant;
     }
 
     public function isAboveFold(): ?bool

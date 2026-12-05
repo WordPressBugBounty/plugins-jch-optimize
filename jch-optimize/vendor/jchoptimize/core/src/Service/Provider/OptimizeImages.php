@@ -19,6 +19,7 @@ use JchOptimize\Container\ContainerFactory;
 use JchOptimize\Core\Admin\AdminHelper;
 use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Admin\Ajax\OptimizeImage;
+use JchOptimize\Core\Admin\API\Optimization\Enrollment\OptimizationSiteEnroller;
 use JchOptimize\Core\Admin\API\Optimization\Run\SignedRequestSigner;
 use JchOptimize\Core\Admin\API\OptimizeImages\ClockInterface;
 use JchOptimize\Core\Admin\API\OptimizeImages\DeferredImagePackages;
@@ -125,15 +126,25 @@ class OptimizeImages implements ServiceProviderInterface
     private function siteSigner(Container $container): ?SignedRequestSigner
     {
         // Free builds leave the optimization classes out
-        if (!class_exists(SignedRequestSigner::class) || !$container->has(SettingsRegistry::class)) {
+        if (
+            !class_exists(SignedRequestSigner::class)
+            || !class_exists(OptimizationSiteEnroller::class)
+            || !$container->has(SettingsRegistry::class)
+        ) {
             return null;
         }
 
         $params = $container->get(SettingsRegistry::class);
-        $siteId = $params->getString(Settings::OPTIMIZATION_SITE_ID);
-        $secret = $params->getString(Settings::OPTIMIZATION_SITE_SECRET);
 
-        return $siteId !== '' && $secret !== '' ? new SignedRequestSigner($siteId, $secret) : null;
+        // Not with an enrollment made with another service, which doesn't know the site's id
+        if (!OptimizationSiteEnroller::isEnrolled($params)) {
+            return null;
+        }
+
+        return new SignedRequestSigner(
+            $params->getString(Settings::OPTIMIZATION_SITE_ID),
+            $params->getString(Settings::OPTIMIZATION_SITE_SECRET)
+        );
     }
 
     public function getImageOptimizationBatchBuilderService(Container $container): ImageOptimizationBatchBuilder

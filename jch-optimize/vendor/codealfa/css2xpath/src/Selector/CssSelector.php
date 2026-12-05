@@ -134,7 +134,11 @@ class CssSelector extends \CodeAlfa\Css2Xpath\Selector\AbstractSelector
     }
     private static function cssPseudoSelectorWithCaptureValueToken(): string
     {
-        return "(?<pseudoPrefix>::?)" . "(?<pseudoSelector>[a-zA-Z0-9-]++)(?<fn>\\((?<pseudoSelectorList>(?>[^()]++|(?&fn))*+)\\))?";
+        $e = self::cssEscapedString();
+        $dqStr = self::doubleQuoteStringToken();
+        $sqStr = self::singleQuoteStringToken();
+        // Strings and escapes are read whole, so a parenthesis in `:is([title=")"])` or `.a\(` doesn't end it
+        return "(?<pseudoPrefix>::?)" . "(?<pseudoSelector>[a-zA-Z0-9-]++)" . "(?<fn>\\((?<pseudoSelectorList>(?>[^()\"'\\\\]++|{$e}|{$dqStr}|{$sqStr}|(?&fn))*+)\\))?";
     }
     private static function cssDescendantSelectorWithCaptureValueToken(): string
     {

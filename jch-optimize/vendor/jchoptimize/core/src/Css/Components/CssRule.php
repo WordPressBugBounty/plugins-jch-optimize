@@ -21,16 +21,25 @@ use JchOptimize\Core\Css\ModifyCssUrlsTrait;
 use JchOptimize\Core\Exception\InvalidArgumentException;
 
 use function array_filter;
+use function array_map;
 use function array_values;
+use function implode;
 use function preg_match_all;
 use function preg_replace_callback;
 use function rtrim;
 use function str_contains;
+use function str_replace;
+use function trim;
 
 class CssRule implements CssComponents, LoadableFromMatch
 {
     use Css;
     use ModifyCssUrlsTrait;
+
+    /**
+     * The regex splitSelectorList() matches each selector with, built once
+     */
+    private static ?string $selectorRegex = null;
 
     protected string $selectorList;
 
@@ -42,6 +51,11 @@ class CssRule implements CssComponents, LoadableFromMatch
      * CSS rendered right after the rule, at the same level of nesting, for what can't be nested in it
      */
     protected string $followingCss = '';
+
+    /**
+     * The rule this one is nested in, when it is
+     */
+    protected ?CssRule $parentRule = null;
 
     final public function __construct(string $selectorList = '', string $declarationList = '')
     {
@@ -96,6 +110,59 @@ class CssRule implements CssComponents, LoadableFromMatch
     public function getSelectorList(): string
     {
         return $this->selectorList;
+    }
+
+    public function setParentRule(CssRule $parentRule): static
+    {
+        $this->parentRule = $parentRule;
+
+        return $this;
+    }
+
+    /**
+     * The selectors as they would read without nesting, for selecting elements from a script: a nested rule's
+     * selector is relative to its parent's, `&` standing for it and a selector without one being its descendant
+     */
+    public function getResolvedSelectorList(): string
+    {
+        if ($this->parentRule === null) {
+            return $this->selectorList;
+        }
+
+        $parentSelectorList = trim($this->parentRule->getResolvedSelectorList());
+
+        if ($parentSelectorList === '') {
+            return $this->selectorList;
+        }
+
+        $parent = ":is({$parentSelectorList})";
+
+        return implode(',', array_map(
+            fn(string $selector): string => str_contains($selector, '&')
+                ? str_replace('&', $parent, $selector)
+                : "{$parent} {$selector}",
+            self::splitSelectorList($this->selectorList)
+        ));
+    }
+
+    /**
+     * The selectors of a selector list, split at its top-level commas and trimmed: a comma inside brackets,
+     * nested to any depth (`:is(:not(.a, .b), .c)`), inside an attribute selector (`[data-x="a,b"]`), a string,
+     * an escape (`.a\,b`) or a comment doesn't split it. Each selector is matched with the tokenizer's
+     * cssSelectorToken(), which cssSelectorListToken(), and so the rule's own selector list, is built on.
+     *
+     * @return list<string>
+     */
+    public static function splitSelectorList(string $selectorList): array
+    {
+        self::$selectorRegex ??= '#' . self::cssSelectorToken() . '#s';
+
+        preg_match_all(self::$selectorRegex, $selectorList, $matches);
+
+        return array_values(array_filter(
+            array_map('trim', $matches[0]),
+            fn(string $selector): bool => $selector !== ''
+        ));
     }
 
     public function setSelectorList(string $selectorList): static
@@ -208,7 +275,7 @@ class CssRule implements CssComponents, LoadableFromMatch
 
                 if (!empty($matches['cssRule'])) {
                     try {
-                        $cssRule = CssRule::load($matches['cssRule']);
+                        $cssRule = CssRule::load($matches['cssRule'])->setParentRule($this);
                         $cssRule->modifyCssUrls($cssUrlsProcessor);
 
                         return $cssRule->render();

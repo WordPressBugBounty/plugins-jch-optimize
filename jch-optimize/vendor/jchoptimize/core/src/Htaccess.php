@@ -27,6 +27,7 @@ use function preg_match_all;
 use function preg_quote;
 use function preg_replace;
 use function strlen;
+use function substr;
 use function substr_replace;
 
 use const PHP_EOL;
@@ -71,8 +72,13 @@ abstract class Htaccess
     ): string {
         $delimitedContent = $delimiters[0] . PHP_EOL . $directives . PHP_EOL . $delimiters[1];
 
-        //Get existing content of file, removing previous contents within delimiters if existing
-        $cleanedContents = self::cleanHtaccessContents($existingContents, $delimiters);
+        $inPlace = self::replaceInPlace($existingContents, $delimiters, $delimitedContent);
+
+        if ($inPlace !== null) {
+            return $inPlace;
+        }
+
+        $cleanedContents = $existingContents;
 
         switch ($position) {
             case 'append':
@@ -103,6 +109,30 @@ abstract class Htaccess
         }
 
         return $updatedContents;
+    }
+
+    /**
+     * A section already in the file is updated where it is, so a site owner can move it (into the custom rules of a
+     * security extension that writes .htaccess itself, such as Admin Tools) and keep it there: the file changes only
+     * when the section's contents do. Any other copy of the section is removed.
+     *
+     * @param array{string, string} $delimiters
+     * @return string|null Null when the section isn't in the file
+     */
+    private static function replaceInPlace(string $existingContents, array $delimiters, string $delimitedContent): ?string
+    {
+        $section = '#' . preg_quote($delimiters[0], '#') . '.*?' . preg_quote($delimiters[1], '#') . '#s';
+
+        if (!preg_match($section, $existingContents, $match, PREG_OFFSET_CAPTURE)) {
+            return null;
+        }
+
+        [$found, $offset] = $match[0];
+        $end = $offset + strlen($found);
+
+        return substr($existingContents, 0, $offset)
+            . $delimitedContent
+            . self::cleanHtaccessContents(substr($existingContents, $end), $delimiters);
     }
 
     /**

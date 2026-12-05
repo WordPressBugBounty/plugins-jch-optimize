@@ -13,7 +13,10 @@
 
 defined('_JCH_EXEC') or die('Restricted Access');
 
-$recordCount = method_exists($items, 'getTotalItemCount') ? $items->getTotalItemCount() : count($items);
+/**
+ * @var int $total
+ */
+$recordCount = $total;
 ?>
 <!-- Administrator form for browse views -->
 <form action="<?= $action ?>" method="post" name="adminForm" id="adminForm">

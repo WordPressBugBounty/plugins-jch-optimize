@@ -23,6 +23,7 @@ use function add_filter;
 use function add_query_arg;
 use function headers_sent;
 use function home_url;
+use function is_file;
 use function is_wp_error;
 use function json_decode;
 use function set_url_scheme;
@@ -46,10 +47,9 @@ class Updater
     private SettingsRegistry $params;
 
     /**
-     * Class constructor
-     *
+     * @param string $pluginFile The plugin's main file, which tells whether the plugin is still installed
      */
-    public function __construct(SettingsRegistry $params)
+    public function __construct(SettingsRegistry $params, private string $pluginFile = JCH_PLUGIN_FILE)
     {
         $this->params = $params;
     }
@@ -69,6 +69,12 @@ class Updater
      */
     public function filterTransient(object $transient): object
     {
+        // Uninstalling deletes the plugin's files and then saves this transient in the same request, with the filter
+        // still hooked: the classes it would load next are gone, which was a fatal error.
+        if (!is_file($this->pluginFile)) {
+            return $transient;
+        }
+
         $downloadId = (string)$this->params->get(Settings::PRO_DOWNLOADID, '');
 
         if (empty($downloadId) || ! $this->queryUpdateSite()) {

@@ -32,6 +32,11 @@ class CssUrl implements CssComponents
 
     protected bool $importantContext = false;
 
+    /**
+     * The property whose value holds the url(), lowercase, or '' when it isn't known
+     */
+    protected string $propertyContext = '';
+
     final public function __construct(UriInterface|string $uri, string $delimiter = '"')
     {
         $this->uri = $uri;
@@ -94,5 +99,17 @@ class CssUrl implements CssComponents
     public function getImportantContext(): bool
     {
         return $this->importantContext;
+    }
+
+    public function setPropertyContext(string $property): static
+    {
+        $this->propertyContext = strtolower(trim($property));
+
+        return $this;
+    }
+
+    public function getPropertyContext(): string
+    {
+        return $this->propertyContext;
     }
 }

@@ -34,9 +34,11 @@ use JchOptimize\Core\Html\Callbacks\LazyLoad;
 use JchOptimize\Core\Html\Elements\Img;
 use JchOptimize\Core\Html\Elements\Source;
 use JchOptimize\Core\Optimize;
+use JchOptimize\Core\PageCache\CurrentPageResolver;
 use JchOptimize\Core\Platform\ProfilerInterface;
 use JchOptimize\Core\Build\EditionInterface;
 use JchOptimize\Core\Preview\PreviewOverlay;
+use JchOptimize\Core\Preview\PreviewRequest;
 use JchOptimize\Core\Settings\Settings;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\Core\SystemUri\SystemUriResolverInterface;
@@ -829,8 +831,17 @@ HTML;
         $currentUrl = (string)$this->systemUri()->currentUri();
         $default = $this->params->getInt(Settings::ELEMENTS_ABOVE_FOLD);
 
-        // A preview of the home page is still the home page, so an optimization run can check the home page's count
-        $page = (string)Uri::withoutQueryValue($this->systemUri()->currentUri(), PreviewOverlay::QUERY_PARAM);
+        // A preview of the home page is still the home page, so an optimization run can check the home page's count;
+        // so is a measurement sample of it, or a fresh render (the run's own parameters, PreviewRequest). Until
+        // 2026-11-30 only the preview's token was taken out, and a sample the page cache didn't answer was rendered
+        // with the site-wide count (719 against the home page's 218 on seenearme.com).
+        $page = $this->systemUri()->currentUri();
+
+        foreach ([PreviewOverlay::QUERY_PARAM, CurrentPageResolver::SAMPLE_QUERY, PreviewRequest::FRESH_QUERY] as $param) {
+            $page = Uri::withoutQueryValue($page, $param);
+        }
+
+        $page = (string)$page;
 
         if ($this->systemUri()->homePageAbsolute() == $page) {
             //Use default here for backwards compatibility

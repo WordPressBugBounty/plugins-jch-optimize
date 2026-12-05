@@ -40,13 +40,15 @@ class PageCacheKeyFactory
 
     /**
      * @return non-empty-string
+     * @throws InvalidPageCacheUriException For a host that isn't a domain name (an IP address), user info, or a
+     *                                      scheme other than http(s)
      */
     public function create(UriInterface $currentUri): string
     {
         if (!in_array($currentUri->getScheme(), ['http', 'https'], true)
             || $currentUri->getUserInfo() !== ''
             || !filter_var($currentUri->getHost(), FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
-            throw new \InvalidArgumentException('Invalid page cache host');
+            throw new InvalidPageCacheUriException('Invalid page cache host');
         }
         $parts = $this->hooks->onPageCacheGetKey([]);
         $parts[] = $this->adapter;

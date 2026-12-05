@@ -7,7 +7,6 @@ $baseDir = dirname($vendorDir);
 
 return array(
     'f09001a6b850e1a3105617486d88a6f66e3fae29631ef280660b3cdad06f25a8' => $vendorDir . '/symfony/deprecation-contracts/function.php',
-    'f09001a6b850e1a3105617486d88a6f6a4a119a56e50fbb293281d9a48007e0e' => $vendorDir . '/symfony/polyfill-php80/bootstrap.php',
     'f09001a6b850e1a3105617486d88a6f62fb9d6f23c8e8faefc193a4cde0cab4f' => $vendorDir . '/joomla/string/src/phputf8/utf8.php',
     'f09001a6b850e1a3105617486d88a6f6e6851e0ae7328fe5412fcec73928f3d9' => $vendorDir . '/joomla/string/src/phputf8/ord.php',
     'f09001a6b850e1a3105617486d88a6f6d9ad1b7c85c100a18c404a13824b846e' => $vendorDir . '/joomla/string/src/phputf8/str_ireplace.php',

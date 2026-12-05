@@ -23,12 +23,14 @@ use _JchOptimizeVendor\V91\Joomla\Filesystem\Folder;
 use Exception;
 use FilesystemIterator;
 use JchOptimize\Core\Activity\ActivityLog;
-use JchOptimize\Core\Admin\OptimizedImages\OptimizedImages;
 use JchOptimize\Core\Admin\AdminTasks;
+use JchOptimize\Core\Database\Schema;
 use JchOptimize\Core\Model\CacheMaintainer;
+use JchOptimize\Core\Platform\DatabaseInterface;
 use JchOptimize\Core\Settings\LegacySettingValues;
 use JchOptimize\Core\Settings\SettingsRegistry;
 use JchOptimize\WordPress\Model\ExpiredCache;
+use JchOptimize\WordPress\Model\ImageRecordsMigration;
 use JchOptimize\WordPress\Model\PageExperience;
 use JchOptimize\WordPress\Model\ReCache;
 use JchOptimize\WordPress\Model\ScheduledImageOptimization;
@@ -87,7 +89,6 @@ class Installer implements ContainerAwareInterface
     public function __construct(
         private SettingsRegistry $params,
         private AdminTasks $tasks,
-        private OptimizedImages $optimizedImages,
         private CacheMaintainer $cacheMaintainer,
         Container $container
     ) {
@@ -183,6 +184,19 @@ PHPCODE;
         @touch(self::postUpdateFlagFile());
     }
 
+    /**
+     * The cache a previous version left can't be read the same way by this one (since 7.1.0, a cached page lists the
+     * cache items it uses, and the items no longer list their pages), so it's cleared on the first request after an
+     * update, of any kind, before a page is stored. A failure is left for the next cache clear.
+     */
+    public function cleanCacheAfterUpdate(): void
+    {
+        try {
+            $this->cacheMaintainer->cleanCache();
+        } catch (Exception) {
+        }
+    }
+
     public function runPostUpdateTasks(): void
     {
         if (!current_user_can('activate_plugins')) {
@@ -273,6 +287,7 @@ PHPCODE;
 
         try {
             $this->pageExperience()?->dropSchema();
+            $this->dropTables();
             delete_option(self::VERSION_OPTION);
         } catch (Exception $e) {
         }
@@ -427,15 +442,6 @@ PHPCODE;
         }
     }
 
-    /**
-     * Turns the list of optimized images of earlier versions (.jch/jch-api2.txt) into the image records
-     * (.jch/jch.json), once; does nothing when there is no list.
-     */
-    public function migrateImageRecords(): void
-    {
-        $this->optimizedImages->migrate();
-    }
-
     private function rescheduleRecacheCron(): void
     {
         $this->expiredCache()->reSchedule();
@@ -447,6 +453,7 @@ PHPCODE;
     private function clearRecacheCron(): void
     {
         $this->expiredCache()->clearSchedule();
+        $this->getContainer()->get(ImageRecordsMigration::class)->clearSchedule();
         $this->recache?->clearSchedule();
         $this->scheduledImages?->clearSchedule();
         $this->pageExperience()?->clearSchedule();
@@ -463,6 +470,18 @@ PHPCODE;
     /**
      * Resolved when needed, so ordinary page requests don't build the page experience services.
      */
+    /**
+     * Every table the plugin creates, which in the free edition are the cache records' (Schema::FREE_TABLES)
+     */
+    private function dropTables(): void
+    {
+        $db = $this->getContainer()->get(DatabaseInterface::class);
+
+        if ($db->isMySql()) {
+            (new Schema($db))->uninstall();
+        }
+    }
+
     private function pageExperience(): ?PageExperience
     {
         return $this->getContainer()->has(PageExperience::class)
